@@ -49,6 +49,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import app as app_module  # noqa: E402
 import photo_factory  # noqa: E402
 
+# Point the app at this test's temp dir even when another test module
+# imported app first: app reads DRIVER_PHOTOS_DIR once at import, so
+# the env var above is too late in a multi-module run and the files
+# would land in the default /var/data/driver-photos instead.
+app_module.DRIVER_PHOTOS_DIR = _photos_dir
+
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 FIELDS = [

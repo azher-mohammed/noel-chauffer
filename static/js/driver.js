@@ -3350,7 +3350,8 @@
      list the server validates against. Type to filter; tap a
      suggestion to choose it. Free text is not accepted: the chosen
      value must match a list entry exactly. The year select is filled
-     from the same response (2022 through current year + 1). */
+     from the same response (rolling: current year - 4 through
+     current year + 1), and the hint under it shows the exact floor. */
   var carModels = [];
   var carListLoaded = false;
 
@@ -3488,7 +3489,9 @@
         .then(function (j) {
           carModels = j.models || [];
           carListLoaded = carModels.length > 0;
-          fillYearSelect(j.min_year || 2022, j.max_year || new Date().getFullYear() + 1);
+          var floorYear = j.min_year || (new Date().getFullYear() - 4);
+          fillYearSelect(floorYear, j.max_year || new Date().getFullYear() + 1);
+          note.textContent = "Only cars from " + floorYear + " or newer can be registered.";
           if (!carListLoaded) { throw new Error("empty list"); }
           if (input.value && carModels.indexOf(input.value.trim()) === -1) {
             input.value = "";

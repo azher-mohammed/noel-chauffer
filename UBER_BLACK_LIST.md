@@ -36,6 +36,6 @@ Cadillac CT5/CT4, Genesis G80/G70, Lexus ES, Tesla Model 3 / Model Y, BMW 3 Seri
 
 ## Open decision — RESOLVED 16 Nov 2026 (owner, voice call ~08:39 EST)
 
-- Car-model dropdown uses this list with a **2022-or-newer** year floor ("2022 se rakhna"), stricter than Uber's 2020+ rule.
+- Car-model dropdown uses this list with a **rolling** year floor (owner rule 2026-12-03): oldest is current year - 4, newest is current year + 1 — always the 6 newest model years (2022-2027 in 2026, 2023-2028 in 2027). It replaced the fixed 2022 floor ("2022 se rakhna", 2026-11-16), stricter than Uber's 2020+ rule.
 - **Tesla Model 3 is added ONLY as a TEMPORARY exception under the owner's name (Azhar Mohammed)** so he can try the system with his own 2023 Model 3 ("mere vaaste rakhna Model 3, Azhar Mohammed ke naam se, temporary ke vaaste, mere ko try karna hai"). Remove it when he says so.
 - **Model Y stays OUT.** No other additions beyond this list + Model 3.

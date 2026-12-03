@@ -11,8 +11,13 @@ full "Make Model" display names; the "(SUV)" markers in the source
 file are eligibility notes, not part of any model name.
 
 Owner decisions (voice call 2026-11-16):
-- Year floor: 2022 or newer ("2022 se rakhna") — stricter than
-  Uber's 2020+ rule.
+- Year floor (owner rule, voice call 2026-12-03, "Kardo"): ROLLING —
+  oldest acceptable model year is always current year - 4, newest is
+  current year + 1, so the list is always the 6 newest model years
+  and shifts by one every year: 2022-2027 in 2026, 2023-2028 in 2027,
+  2024-2029 in 2028, and so on. A car stays eligible for its 5 years
+  (age 0-4), then drops out. This replaces the fixed 2022 floor
+  ("2022 se rakhna", 2026-11-16) — stricter than Uber's 2020+ rule.
 - TEMPORARY exception: "Tesla Model 3" is included ONLY so the owner
   (Azhar Mohammed) can try the system with his own 2023 Model 3.
   Remove it when he says so. It is NOT on Uber's Black list.
@@ -53,7 +58,15 @@ Owner decisions (voice call 2026-11-16):
 
 from datetime import date
 
-MIN_CAR_YEAR = 2022
+def min_car_year():
+    """Oldest acceptable model year: current year - 4 (rolling).
+
+    Owner rule 2026-12-03: the year list is always the 6 newest model
+    years and shifts by one every year — 2022-2027 in 2026, 2023-2028
+    in 2027, 2024-2029 in 2028. A model year drops out once the car
+    is 5 years old.
+    """
+    return date.today().year - 4
 
 
 def max_car_year():
@@ -348,8 +361,8 @@ def validate_car_year(value):
         year = int(str(value).strip())
     except (TypeError, ValueError):
         return None, "Please choose a valid model year."
-    if year < MIN_CAR_YEAR:
-        return None, "Only cars from %d or newer can be registered." % MIN_CAR_YEAR
+    if year < min_car_year():
+        return None, "Only cars from %d or newer can be registered." % min_car_year()
     if year > max_car_year():
         return None, "Please choose a valid model year."
     return year, None

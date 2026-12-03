@@ -9,8 +9,11 @@
   even sees Model 3 — the endpoint serves it only when ?email=
   belongs to one of the two, and registration rejects it for anyone
   else even if posted directly.
-- Model year floor: 2022 or newer ("2022 se rakhna"), up to the
-  current year + 1. The server rejects unlisted models and old years.
+- Model year floor (owner rule 2026-12-03, "Kardo"): ROLLING — oldest
+  is current year - 4, newest is current year + 1, so the list is
+  always the 6 newest model years and shifts by one every year
+  (2022-2027 in 2026, 2023-2028 in 2027, 2024-2029 in 2028). The
+  server rejects unlisted models and years outside the window.
 - Registration with a listed model + valid year works end to end, and
   the year is stored on the driver record.
 - Driver rows created before the year field existed (car_year NULL)
@@ -152,15 +155,22 @@ class CarModelsCase(unittest.TestCase):
 
     def test_year_bounds(self):
         payload = self.client.get("/api/car-models").get_json()
-        self.assertEqual(payload["min_year"], 2022)
+        self.assertEqual(payload["min_year"], date.today().year - 4)
         self.assertEqual(payload["max_year"], date.today().year + 1)
 
+    def test_rolling_window_is_six_years(self):
+        # Owner rule 2026-12-03: always the 6 newest model years.
+        from car_models import max_car_year, min_car_year
+        self.assertEqual(min_car_year(), date.today().year - 4)
+        self.assertEqual(max_car_year() - min_car_year(), 5)
+
     # -- server validation ---------------------------------------------------
-    def test_year_floor_2021_rejected_2022_accepted(self):
-        resp = self.register(car_year="2021")
+    def test_year_floor_rolls_with_current_year(self):
+        floor = date.today().year - 4
+        resp = self.register(car_year=str(floor - 1))
         self.assertEqual(resp.status_code, 400, resp.get_data(as_text=True)[:200])
-        self.assertIn("2022", resp.get_json()["error"])
-        resp = self.register(car_year="2022")
+        self.assertIn(str(floor), resp.get_json()["error"])
+        resp = self.register(car_year=str(floor))
         self.assertEqual(resp.status_code, 201, resp.get_data(as_text=True)[:200])
 
     def test_year_too_new_rejected(self):
@@ -259,7 +269,7 @@ class CarModelsCase(unittest.TestCase):
             html = fh.read()
         self.assertIn('id="car-model-list"', html)
         self.assertIn('id="reg-car-year"', html)
-        self.assertIn("2022 or newer", html)
+        self.assertIn("newest six model years", html)
         # No more free-text placeholder for the model.
         self.assertNotIn("e.g. Cadillac Escalade", html)
         with open(os.path.join(REPO_DIR, "static", "js", "driver.js"),

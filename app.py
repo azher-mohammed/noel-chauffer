@@ -66,12 +66,12 @@ from werkzeug.security import check_password_hash, generate_password_hash
 import geo as geo_module
 import stripe_payments
 from car_models import (
-    MIN_CAR_YEAR,
     allowed_models,
     class_for_model,
     is_first_class_model,
     location_exempt_for,
     max_car_year,
+    min_car_year,
     suspension_exempt_for,
     validate_car_model,
     validate_car_year,
@@ -7013,7 +7013,7 @@ def car_models():
     """
     return jsonify({
         "models": allowed_models(request.args.get("email", "")),
-        "min_year": MIN_CAR_YEAR,
+        "min_year": min_car_year(),
         "max_year": max_car_year(),
     })
 
@@ -7186,7 +7186,8 @@ def register_driver():
         return err("Please choose your city from the list.")
 
     # Car model must come from the eligible list (dropdown), and the
-    # model year must be 2022 or newer (owner decision 2026-11-16).
+    # model year must be in the rolling window (owner rule 2026-12-03:
+    # oldest = current year - 4, newest = current year + 1).
     # The temporary Model 3 is rejected here for anyone but the two
     # allowed drivers (owner decision 2026-11-19), even if it is
     # posted directly instead of picked from the dropdown.

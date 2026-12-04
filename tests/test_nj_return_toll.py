@@ -178,7 +178,7 @@ class GeocodeStateCase(unittest.TestCase):
             self.assertEqual(geo_module.geocode_state("JFK Airport"), "US-NY")
 
     def test_uncached_address_returns_none_without_fetching(self):
-        def boom(url):
+        def boom(url, *args, **kwargs):
             raise AssertionError("geocode_state must never fetch")
         with mock.patch.object(geo_module, "_http_get_json", side_effect=boom):
             self.assertIsNone(geo_module.geocode_state("Somewhere, NY"))

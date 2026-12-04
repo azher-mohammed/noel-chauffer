@@ -84,7 +84,7 @@ geo_module._route_cache.clear()
 _real_http = geo_module._http_get_json
 
 
-def _boom(url):
+def _boom(url, *args, **kwargs):
     raise RuntimeError("network down (simulated)")
 
 

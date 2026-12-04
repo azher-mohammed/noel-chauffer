@@ -203,7 +203,7 @@ class TestNyFirst(SuggestNyFirstTestCase):
         urls = []
         with mock.patch.object(
                 geo_module, "_http_get_json",
-                side_effect=lambda url: urls.append(url) or []):
+                side_effect=lambda url, *args, **kwargs: urls.append(url) or []):
             geo_module.search_places("180 green acres")
         nom = [u for u in urls if "nominatim" in u]
         self.assertEqual(len(nom), 1)
@@ -216,7 +216,7 @@ class TestNyFirst(SuggestNyFirstTestCase):
     def test_photon_fallback_carries_bias_lat_lon(self):
         urls = []
 
-        def fake_get(url):
+        def fake_get(url, *args, **kwargs):
             urls.append(url)
             if "photon.komoot.io" in url:
                 return {"type": "FeatureCollection", "features": []}
@@ -256,7 +256,7 @@ class TestEndpointBias(SuggestNyFirstTestCase):
         urls = []
         with mock.patch.object(
                 geo_module, "_http_get_json",
-                side_effect=lambda url: urls.append(url) or []):
+                side_effect=lambda url, *args, **kwargs: urls.append(url) or []):
             resp = self.client.get(
                 "/api/places/search?q=180%20green%20acres"
                 "&lat=40.2206&lon=-74.7597")
@@ -271,7 +271,7 @@ class TestEndpointBias(SuggestNyFirstTestCase):
         urls = []
         with mock.patch.object(
                 geo_module, "_http_get_json",
-                side_effect=lambda url: urls.append(url) or []):
+                side_effect=lambda url, *args, **kwargs: urls.append(url) or []):
             resp = self.client.get(
                 "/api/places/search?q=180%20green%20acres"
                 "&lat=abc&lon=999")

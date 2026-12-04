@@ -192,7 +192,7 @@ class TestSearchFallsBackOnEmpty(HouseNumberTestCase):
     def _routed(self, photon_payload):
         """Nominatim answers with an empty list (the Render
         behaviour for ordinary streets); Photon has the house."""
-        def fake_get(url):
+        def fake_get(url, *args, **kwargs):
             if "photon.komoot.io" in url:
                 return photon_payload
             return []  # Nominatim: genuine-looking empty answer
@@ -220,7 +220,7 @@ class TestSearchFallsBackOnEmpty(HouseNumberTestCase):
             results[0]["display_name"])
 
     def test_both_empty_still_returns_empty_list(self):
-        def fake_get(url):
+        def fake_get(url, *args, **kwargs):
             if "photon.komoot.io" in url:
                 return {"type": "FeatureCollection", "features": []}
             return []
@@ -243,7 +243,7 @@ class TestSearchFallsBackOnEmpty(HouseNumberTestCase):
 
 class TestGeocodeFallsBackOnEmpty(HouseNumberTestCase):
     def test_geocode_house_when_nominatim_empty(self):
-        def fake_get(url):
+        def fake_get(url, *args, **kwargs):
             if "photon.komoot.io" in url:
                 return PHOTON_DROPOFF
             return []  # Nominatim matched nothing

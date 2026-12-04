@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-19",
+  "generated": "2026-12-04",
   "source": "Nominatim via geo.search_places (see scripts/generate_places_snapshot.py)",
   "notes": "Regenerate with: ~/workspace/.venv-noel/bin/python scripts/generate_places_snapshot.py",
   "queries": {
@@ -180,6 +180,163 @@
             "country_code": "us"
           },
           "airport": false
+        }
+      ]
+    },
+    "jfk airport": {
+      "results": [
+        {
+          "display_name": "John F. Kennedy International Airport, JFK Access Road, Queens, Queens County, New York, 11430, United States",
+          "lat": 40.6429479,
+          "lon": -73.7793734,
+          "address": {
+            "road": "JFK Access Road",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11430",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": true,
+          "kind": "airport"
+        },
+        {
+          "display_name": "213 (Former Tower Air Terminal, West Hangar Road, Queens, Queens County, New York, 11420, United States",
+          "lat": 40.6566896,
+          "lon": -73.8116953,
+          "address": {
+            "road": "West Hangar Road",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11420",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Eero Saarinen TWA Terminal Building, Idlewild Drive, Queens, Queens County, New York, 11430, United States",
+          "lat": 40.6457748,
+          "lon": -73.7776703,
+          "address": {
+            "road": "Idlewild Drive",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11430",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Terminal 4, JFK Expressway, Queens, Queens County, New York, 11430, United States",
+          "lat": 40.6407036,
+          "lon": -73.7821366,
+          "address": {
+            "road": "JFK Expressway",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11430",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Terminal 5, 8, Queens, Queens County, New York, 11430, United States",
+          "lat": 40.64628,
+          "lon": -73.7760551,
+          "address": {
+            "road": "8",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11430",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Terminal 6, JFK Access Road, Queens, Queens County, New York, 11430, United States",
+          "lat": 40.6479641,
+          "lon": -73.7796536,
+          "address": {
+            "road": "JFK Access Road",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11430",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Terminal 7, Terminal 7 Parking, Queens, Queens County, New York, 11430, United States",
+          "lat": 40.649618,
+          "lon": -73.7827844,
+          "address": {
+            "road": "Terminal 7 Parking",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11430",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Terminal 8 Arrivals, Queens, Queens County, New York, 11430, United States",
+          "lat": 40.6468219,
+          "lon": -73.7896325,
+          "address": {
+            "road": "Terminal 8 Arrivals",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11430",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Terminal 8 Departures, Queens, Queens County, New York, 11430, United States",
+          "lat": 40.6474565,
+          "lon": -73.7875864,
+          "address": {
+            "road": "Terminal 8 Departures",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11430",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
         }
       ]
     },
@@ -552,6 +709,197 @@
             "country_code": "us"
           },
           "airport": false
+        }
+      ]
+    },
+    "laguardia airport": {
+      "results": [
+        {
+          "display_name": "LaGuardia Airport, Grand Central Parkway, Queens, Queens County, New York, 11371, United States",
+          "lat": 40.7757145,
+          "lon": -73.873364,
+          "address": {
+            "road": "Grand Central Parkway",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11371",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": true,
+          "kind": "airport"
+        },
+        {
+          "display_name": "Central Terminal Drive, Queens, Queens County, New York, 11371, United States",
+          "lat": 40.7733572,
+          "lon": -73.8761413,
+          "address": {
+            "road": "Central Terminal Drive",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11371",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Marine Terminal Road, Queens, Queens County, New York, 11371, United States",
+          "lat": 40.7715772,
+          "lon": -73.8856427,
+          "address": {
+            "road": "Marine Terminal Road",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11371",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Terminal B Arrivals, Queens, Queens County, New York, 11371, United States",
+          "lat": 40.7725113,
+          "lon": -73.8713021,
+          "address": {
+            "road": "Terminal B Arrivals",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11371",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Terminal B Departures, Queens, Queens County, New York, 11371, United States",
+          "lat": 40.7724733,
+          "lon": -73.8712932,
+          "address": {
+            "road": "Terminal B Departures",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11371",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Terminal C Arrivals, Queens, Queens County, New York, 11369, United States",
+          "lat": 40.7677403,
+          "lon": -73.8618846,
+          "address": {
+            "road": "Terminal C Arrivals",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11369",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Terminal C Departures, Queens, Queens County, New York, 11369, United States",
+          "lat": 40.7703123,
+          "lon": -73.8648053,
+          "address": {
+            "road": "Terminal C Departures",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11369",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Terminal C Inner Arrivals, Queens, Queens County, New York, 11369, United States",
+          "lat": 40.7706174,
+          "lon": -73.865163,
+          "address": {
+            "road": "Terminal C Inner Arrivals",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11369",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Terminal C Inner Departures, Queens, Queens County, New York, 11369, United States",
+          "lat": 40.7683775,
+          "lon": -73.8638268,
+          "address": {
+            "road": "Terminal C Inner Departures",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11369",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Terminal C Outer Arrivals, Queens, Queens County, New York, 11369, United States",
+          "lat": 40.7701825,
+          "lon": -73.8649263,
+          "address": {
+            "road": "Terminal C Outer Arrivals",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11369",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
+        },
+        {
+          "display_name": "Terminal C Outer Departures, Queens, Queens County, New York, 11369, United States",
+          "lat": 40.7688354,
+          "lon": -73.8643713,
+          "address": {
+            "road": "Terminal C Outer Departures",
+            "suburb": "Queens",
+            "city": "New York",
+            "county": "Queens County",
+            "state": "New York",
+            "postcode": "11369",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "terminal"
         }
       ]
     },
@@ -1629,6 +1977,161 @@
             "county": "Iredell County",
             "state": "North Carolina",
             "postcode": "28687",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "newark liberty airport": {
+      "results": [
+        {
+          "display_name": "Newark Liberty International Airport, 3, Brewster Road, Newark, Essex County, New Jersey, 07114, United States",
+          "lat": 40.6890641,
+          "lon": -74.1772549,
+          "address": {
+            "house_number": "3",
+            "road": "Brewster Road",
+            "city": "Newark",
+            "county": "Essex County",
+            "state": "New Jersey",
+            "postcode": "07114",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": true
+        },
+        {
+          "display_name": "Terminal A - Arrivals, Elizabeth, Union County, New Jersey, 07201, United States",
+          "lat": 40.6826648,
+          "lon": -74.1891012,
+          "address": {
+            "road": "Terminal A - Arrivals",
+            "city": "Elizabeth",
+            "county": "Union County",
+            "state": "New Jersey",
+            "postcode": "07201",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false
+        },
+        {
+          "display_name": "Terminal A - Departures, Elizabeth, Union County, New Jersey, 07201, United States",
+          "lat": 40.6816474,
+          "lon": -74.189458,
+          "address": {
+            "road": "Terminal A - Departures",
+            "city": "Elizabeth",
+            "county": "Union County",
+            "state": "New Jersey",
+            "postcode": "07201",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false
+        },
+        {
+          "display_name": "Terminal B - Arrivals, Newark, Essex County, New Jersey, 07114, United States",
+          "lat": 40.6885156,
+          "lon": -74.1801188,
+          "address": {
+            "road": "Terminal B - Arrivals",
+            "city": "Newark",
+            "county": "Essex County",
+            "state": "New Jersey",
+            "postcode": "07114",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false
+        },
+        {
+          "display_name": "Terminal B - Departures, Newark, Essex County, New Jersey, 07114, United States",
+          "lat": 40.6884433,
+          "lon": -74.1801021,
+          "address": {
+            "road": "Terminal B - Departures",
+            "city": "Newark",
+            "county": "Essex County",
+            "state": "New Jersey",
+            "postcode": "07114",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false
+        },
+        {
+          "display_name": "Terminal B - Departures - Level 2, Newark, Essex County, New Jersey, 07114, United States",
+          "lat": 40.6889892,
+          "lon": -74.1791521,
+          "address": {
+            "road": "Terminal B - Departures - Level 2",
+            "city": "Newark",
+            "county": "Essex County",
+            "state": "New Jersey",
+            "postcode": "07114",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false
+        },
+        {
+          "display_name": "Terminal B - Departures - Level 3, Newark, Essex County, New Jersey, 07114, United States",
+          "lat": 40.6906267,
+          "lon": -74.1775175,
+          "address": {
+            "road": "Terminal B - Departures - Level 3",
+            "city": "Newark",
+            "county": "Essex County",
+            "state": "New Jersey",
+            "postcode": "07114",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false
+        },
+        {
+          "display_name": "Terminal C - Arrivals, Newark, Essex County, New Jersey, 07114, United States",
+          "lat": 40.6938339,
+          "lon": -74.1771878,
+          "address": {
+            "road": "Terminal C - Arrivals",
+            "city": "Newark",
+            "county": "Essex County",
+            "state": "New Jersey",
+            "postcode": "07114",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false
+        },
+        {
+          "display_name": "Terminal C - Departures, Newark, Essex County, New Jersey, 07114, United States",
+          "lat": 40.6931313,
+          "lon": -74.1767582,
+          "address": {
+            "road": "Terminal C - Departures",
+            "city": "Newark",
+            "county": "Essex County",
+            "state": "New Jersey",
+            "postcode": "07114",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false
+        },
+        {
+          "display_name": "Newark Liberty Airport, Station Road, Newark, Essex County, New Jersey, 07112, United States",
+          "lat": 40.7044195,
+          "lon": -74.1907347,
+          "address": {
+            "road": "Station Road",
+            "city": "Newark",
+            "county": "Essex County",
+            "state": "New Jersey",
+            "postcode": "07112",
             "country": "United States",
             "country_code": "us"
           },

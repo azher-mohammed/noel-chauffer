@@ -31,6 +31,14 @@ log = logging.getLogger(__name__)
 
 USER_AGENT = "NoelChauffer/1.0"
 TIMEOUT = 10
+# Autocomplete search budget (owner report 2026-12-03: /api/places/search
+# takes 5-20s for queries that miss the snapshot, because a 10s
+# Nominatim call stacks a 10s Photon call and then 3 more 10s terminal
+# calls from Render's slow shared egress IP). Live search calls use
+# this short timeout and a single attempt, so a slow upstream fails
+# fast instead of stacking slow fallbacks. Geocoding and routing keep
+# the 10s TIMEOUT: a fare must not fail on one slow lookup.
+_SEARCH_TIMEOUT = 3
 METERS_PER_MILE = 1609.344
 
 # Words stripped on the single retry when a geocode query returns no
@@ -96,7 +104,7 @@ def _proxy_for(host: str):
     return (parsed.hostname, parsed.port or 3128, auth)
 
 
-def _connection_for(host: str):
+def _connection_for(host: str, timeout=TIMEOUT):
     """One reused HTTPS connection per thread per host (keep-alive).
 
     Each thread keeps its own connections, so no lock is needed and the
@@ -104,11 +112,13 @@ def _connection_for(host: str):
     dropped (and recreated on the next call) when a request on it fails.
     When an egress proxy is configured (this dev VM), the connection
     goes through it with a CONNECT tunnel; direct otherwise.
+    Connections are keyed by (host, timeout): the short-timeout
+    autocomplete connections never disturb the 10s geocode/route ones.
     """
     conns = getattr(_tls, "connections", None)
     if conns is None:
         conns = _tls.connections = {}
-    conn = conns.get(host)
+    conn = conns.get((host, timeout))
     if conn is None:
         proxy = _proxy_for(host)
         if proxy is not None:
@@ -118,23 +128,28 @@ def _connection_for(host: str):
             # (SNI = the tunnel host). A plain HTTPConnection here
             # would send the request unencrypted down the tunnel.
             conn = http.client.HTTPSConnection(
-                proxy_host, proxy_port, timeout=TIMEOUT
+                proxy_host, proxy_port, timeout=timeout
             )
             headers = {"Proxy-Authorization": auth} if auth else None
             conn.set_tunnel(host, 443, headers=headers)
         else:
-            conn = http.client.HTTPSConnection(host, timeout=TIMEOUT)
-        conns[host] = conn
+            conn = http.client.HTTPSConnection(host, timeout=timeout)
+        conns[(host, timeout)] = conn
     return conn
 
 
-def _drop_connection(host: str):
+def _drop_connection(host: str, timeout=None):
     conns = getattr(_tls, "connections", None)
-    if conns:
-        conns.pop(host, None)
+    if not conns:
+        return
+    if timeout is None:
+        for key in [k for k in conns if k[0] == host]:
+            conns.pop(key, None)
+    else:
+        conns.pop((host, timeout), None)
 
 
-def _http_get_json(url: str):
+def _http_get_json(url: str, timeout=TIMEOUT):
     """GET a URL and parse its JSON body, reusing a keep-alive connection.
 
     Same contract as the old urllib version: the custom User-Agent, the
@@ -144,6 +159,10 @@ def _http_get_json(url: str):
     fresh connection; a real HTTP error (e.g. Nominatim 403) is NOT
     retried. This removes one TLS handshake (~0.2–0.5s) from every
     Nominatim / OSRM / Photon call.
+
+    timeout: socket timeout in seconds. Callers that pass a short
+    timeout (autocomplete, _SEARCH_TIMEOUT) get a single attempt: a
+    slow upstream must fail fast, not double the wait with a retry.
     """
     parsed = urllib.parse.urlparse(url)
     host = parsed.netloc
@@ -152,8 +171,9 @@ def _http_get_json(url: str):
         path += ";" + parsed.params
     if parsed.query:
         path += "?" + parsed.query
+    retry = timeout >= TIMEOUT
     for attempt in (0, 1):
-        conn = _connection_for(host)
+        conn = _connection_for(host, timeout)
         try:
             # Origin-form path with an explicit Host header for the
             # TARGET host. (putrequest would otherwise take Host from
@@ -169,8 +189,8 @@ def _http_get_json(url: str):
         except (http.client.HTTPException, OSError) as exc:
             # Stale keep-alive connection the server already closed:
             # drop it and retry once on a fresh one.
-            _drop_connection(host)
-            if attempt == 0:
+            _drop_connection(host, timeout)
+            if retry and attempt == 0:
                 continue
             raise
         if resp.status != 200:
@@ -204,7 +224,7 @@ _PHOTON_URL = "https://photon.komoot.io/api/"
 _USA_BBOX = "-171.79,18.91,-66.95,71.36"
 
 
-def _photon_items(query: str, limit: int = 5, lat=None, lon=None):
+def _photon_items(query: str, limit: int = 5, lat=None, lon=None, timeout=TIMEOUT):
     """Photon search results as Nominatim-shaped items, or [].
 
     USA-only: the request carries the USA bbox and every feature
@@ -240,7 +260,7 @@ def _photon_items(query: str, limit: int = 5, lat=None, lon=None):
     if (bias_lat is not None and bias_lon is not None
             and -90.0 <= bias_lat <= 90.0 and -180.0 <= bias_lon <= 180.0):
         url += "&lat=%f&lon=%f" % (bias_lat, bias_lon)
-    data = _http_get_json(url)
+    data = _http_get_json(url, timeout)
     features = data.get("features") if isinstance(data, dict) else None
     if not features:
         return []
@@ -584,7 +604,7 @@ def _is_terminal_candidate(result, cls, typ, airport_lat, airport_lon):
     return distance_km <= _TERMINAL_MAX_KM
 
 
-def _airport_terminals(airport_lat, airport_lon):
+def _airport_terminals(airport_lat, airport_lon, timeout=TIMEOUT):
     """Terminals around an airport, from live Nominatim data. Never raises.
 
     Returns result dicts sorted by terminal name, deduplicated by name
@@ -610,7 +630,7 @@ def _airport_terminals(airport_lat, airport_lon):
                 "&addressdetails=1&countrycodes=us&limit=" + str(_TERMINAL_LIMIT)
                 + "&q=" + urllib.parse.quote(term) + box
             )
-            data = _http_get_json(url)
+            data = _http_get_json(url, timeout)
             if not isinstance(data, list):
                 continue
             for raw in data:
@@ -776,23 +796,6 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
     results because nameless house features are named from their own
     housenumber + street (see _photon_items).
 
-    When a result is an airport, the airport's terminals — including
-    arrivals and departures entries where OpenStreetMap maps them —
-    are merged in directly below the airport, from live Nominatim data.
-    """
-def search_places(query: str, limit: int = 5, lat=None, lon=None):
-    """USA-only address suggestions for booking-form autocomplete.
-
-    Returns a list of {display_name, lat, lon, address} dicts, or [] on
-    any failure. Never raises. Uses Nominatim with countrycodes=us and
-    addressdetails=1; no API key. Address text + coordinates only — no
-    fare, miles, or pricing data of any kind. When Nominatim fails or
-    answers with no match, the Photon fallback is consulted (same real
-    map data, USA-only) — a Nominatim empty list is not proof the
-    address does not exist, and house numbers survive in Photon
-    results because nameless house features are named from their own
-    housenumber + street (see _photon_items).
-
     Ranking (owner 2026-11-22): nearest-first from the bias point —
     the browser's location when shared, else New York City. The
     Nominatim request carries a viewbox around the bias point, and
@@ -802,6 +805,14 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
     surfaces the committed snapshot house first (see
     _snapshot_subset_match). Nothing is ever removed for being in
     another state — this is a ranking, not a lock.
+
+    Queries that name a snapshot place answer from the snapshot with
+    zero upstream calls (see _snapshot_smart_match): "JFK Airport"
+    is JFK, "JFK Terminal 1 Arrivals" is Terminal 1 — no live call
+    at all, so the 5-20s waits those queries had from Render's slow
+    egress are gone. Live calls that do run use a short timeout
+    (_SEARCH_TIMEOUT): a slow upstream fails fast instead of stacking
+    a slow Photon call and slow terminal lookups after it.
 
     When a result is an airport, the airport's terminals — including
     arrivals and departures entries where OpenStreetMap maps them —
@@ -819,6 +830,22 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
     key = _search_cache_key(q, limit, bias_lat, bias_lon)
     if key in _search_cache:
         return [dict(item, address=dict(item["address"])) for item in _search_cache[key]]
+    # Smart snapshot match: a query naming a snapshot place ("JFK
+    # Airport", "JFK Terminal 1 Arrivals") answers from the snapshot
+    # with zero upstream calls. The snapshot entries already contain
+    # the merged terminals, so no live terminal lookup runs either.
+    # Exact snapshot keys never reach here (see _snapshot_smart_match).
+    snapshot_results = _snapshot_smart_match(q)
+    if snapshot_results is not None:
+        if len(_search_cache) < _CACHE_LIMIT:
+            _search_cache[key] = [
+                dict(item, address=dict(item["address"]))
+                for item in snapshot_results
+            ]
+        return [
+            dict(item, address=dict(item["address"]))
+            for item in snapshot_results
+        ]
     results = []
     try:
         url = (
@@ -827,7 +854,7 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
             + "&viewbox=" + _bias_viewbox(bias_lat, bias_lon)
             + "&q=" + urllib.parse.quote(q)
         )
-        data = _http_get_json(url)
+        data = _http_get_json(url, timeout=_SEARCH_TIMEOUT)
         if not isinstance(data, list):
             data = []
     except Exception as exc:
@@ -844,7 +871,7 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
         # Valley Stream" matches nothing there), while Photon holds
         # the house. Never invents data: only live Photon features.
         try:
-            data = _photon_items(q, limit, bias_lat, bias_lon)
+            data = _photon_items(q, limit, bias_lat, bias_lon, _SEARCH_TIMEOUT)
         except Exception as exc2:
             # never raise: autocomplete degrades to plain text
             log.warning("place search Photon failed for %r: %s", q, exc2)
@@ -883,7 +910,8 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
     results = results[:limit]
     airport = next((r for r in results if r.get("airport")), None)
     if airport is not None:
-        terminals = _airport_terminals(airport["lat"], airport["lon"])
+        terminals = _airport_terminals(
+            airport["lat"], airport["lon"], _SEARCH_TIMEOUT)
         if terminals:
             seen = {airport["display_name"]}
             merged = [airport]
@@ -923,9 +951,11 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
 # --------------------------------------------------------------------------
 
 _POPULAR_SEARCH_QUERIES = (
-    "JFK", "JFK Terminal 1", "JFK Terminal 4", "JFK Terminal 5",
-    "JFK Terminal 8", "LaGuardia", "LGA", "LaGuardia Terminal B",
-    "Newark Airport", "EWR", "Times Square", "Penn Station",
+    "JFK", "JFK Airport", "JFK Terminal 1", "JFK Terminal 4", "JFK Terminal 5",
+    "JFK Terminal 8", "LaGuardia", "LaGuardia Airport", "LGA",
+    "LaGuardia Terminal B",
+    "Newark Airport", "Newark Liberty Airport", "EWR", "Times Square",
+    "Penn Station",
     "Grand Central", "Empire State Building", "Central Park",
     "Wall Street", "Brooklyn Bridge", "Grand Central Terminal",
     "Port Authority Bus Terminal",
@@ -1047,6 +1077,54 @@ def _snapshot_subset_match(query):
     if "kind" not in first:
         first["kind"] = "airport" if first.get("airport") else "address"
     return first
+
+
+# Filler words that add no distinguishing information when matching
+# a typed query to a snapshot place: "JFK Airport" means JFK, "JFK
+# Terminal 1 Arrivals" means Terminal 1. Only these generic words are
+# stripped — a real place word (e.g. "liberty") is never stripped, so
+# "Newark Liberty Airport" does not collapse onto "Newark Airport".
+_SNAPSHOT_FILLER_WORDS = frozenset(
+    {"airport", "airports", "international", "arrivals", "departures"})
+
+
+def _snapshot_smart_match(query):
+    """Snapshot results for a query naming a snapshot place, or None.
+
+    The typed query, with filler words stripped, must equal a snapshot
+    query word-for-word: "JFK Airport" -> "JFK", "LaGuardia Airport"
+    -> "LaGuardia", "JFK Terminal 1 Arrivals" -> "JFK Terminal 1".
+    Equality (not subset) is deliberate: a query carrying extra real
+    words ("jfk-airport-kind", "Kennedy Airport") must NOT match, so
+    the live path — and the tests that mock it — keep working. Exact
+    snapshot keys never reach here: the cache / live path above serves
+    them, so tests that clear the cache still exercise the upstream
+    and the background refresh still refreshes from live data.
+    Terminals come from the snapshot entry itself (it is the exact
+    search_places output for that place, terminals merged), so no live
+    terminal lookup runs for a snapshot-served airport. Returns copies
+    with "kind" filled when the entry predates it, so the public shape
+    matches live results. Never raises.
+    """
+    load_places_snapshot()  # no-op after the first load
+    qkey = (query or "").strip().lower()
+    if not qkey or qkey in _SNAPSHOT_RESULTS:
+        return None
+    words = set(re.findall(r"[a-z0-9]+", qkey))
+    words -= _SNAPSHOT_FILLER_WORDS
+    if not words:
+        return None
+    for snap_query, results in _SNAPSHOT_RESULTS.items():
+        if set(re.findall(r"[a-z0-9]+", snap_query)) == words:
+            out = []
+            for item in results:
+                copied = dict(item, address=dict(item.get("address") or {}))
+                if "kind" not in copied:
+                    copied["kind"] = (
+                        "airport" if copied.get("airport") else "address")
+                out.append(copied)
+            return out
+    return None
 
 
 def snapshot_coords(address: str):

@@ -297,9 +297,76 @@ class TestSnapshot(SpeedTestCase):
         self.assertFalse(geo_module._refresh_started)
 
 
+class TestSmartSnapshotMatch(SpeedTestCase):
+    """Queries naming a snapshot place answer from the snapshot with
+    zero upstream calls (owner report 2026-12-03: "JFK Airport" took
+    5-20s), and live search calls use the short timeout."""
+
+    def _reseed(self):
+        geo_module._SNAPSHOT_LOADED = False
+        geo_module.load_places_snapshot()
+
+    def test_airport_queries_answer_from_snapshot_without_upstream(self):
+        self._reseed()
+        with mock.patch.object(
+                geo_module, "_http_get_json",
+                side_effect=AssertionError("upstream must not be called")):
+            for query in ("JFK Airport", "LaGuardia Airport",
+                          "Newark Liberty Airport"):
+                results = geo_module.search_places(query)
+                self.assertGreaterEqual(len(results), 1, query)
+                self.assertTrue(results[0]["airport"], query)
+                self.assertTrue(
+                    any("Terminal" in r["display_name"] for r in results),
+                    query)
+
+    def test_terminal_phrasing_matches_snapshot_terminal(self):
+        self._reseed()
+        with mock.patch.object(
+                geo_module, "_http_get_json",
+                side_effect=AssertionError("upstream must not be called")):
+            results = geo_module.search_places("JFK Terminal 1 Arrivals")
+        self.assertEqual(len(results), 2)
+        self.assertTrue(all(r["display_name"].startswith("Terminal 1")
+                            for r in results))
+
+    def test_extra_real_words_do_not_match_snapshot(self):
+        # "Kennedy Airport" must take the live path (terminal cache is
+        # shared across queries for the same airport): the matcher
+        # only fires on an exact word-for-word match after filler
+        # stripping, so extra real words never hijack it.
+        urls = []
+
+        def fake_get(url, *args, **kwargs):
+            urls.append(url)
+            return NOMINATIM_JFK
+
+        with mock.patch.object(geo_module, "_http_get_json",
+                               side_effect=fake_get):
+            results = geo_module.search_places("Kennedy Airport")
+        self.assertTrue(
+            any("nominatim" in u and "bounded=1" not in u for u in urls))
+        self.assertTrue(results[0]["display_name"].startswith(
+            "John F. Kennedy International Airport"))
+
+    def test_live_search_uses_short_timeout(self):
+        timeouts = []
+
+        def fake_get(url, *args, **kwargs):
+            timeouts.append(kwargs.get("timeout", args[0] if args else None))
+            return []
+
+        with mock.patch.object(geo_module, "_http_get_json",
+                               side_effect=fake_get):
+            self.assertEqual(
+                geo_module.search_places("Some Random Street, New York"), [])
+        # One Nominatim call + one Photon call, both on the short budget.
+        self.assertEqual(timeouts, [geo_module._SEARCH_TIMEOUT] * 2)
+
+
 class TestPhotonFallback(SpeedTestCase):
     def _routed(self, nominatim_exc=True, photon_payload=None):
-        def fake_get(url):
+        def fake_get(url, *args, **kwargs):
             if "photon.komoot.io" in url:
                 if photon_payload is None:
                     raise urllib.error.URLError("photon down")
@@ -333,7 +400,7 @@ class TestPhotonFallback(SpeedTestCase):
         # returning an empty list.
         urls = []
 
-        def fake_get(url):
+        def fake_get(url, *args, **kwargs):
             urls.append(url)
             if "photon.komoot.io" in url:
                 return PHOTON_JFK
@@ -406,7 +473,7 @@ class TestRouteCache(SpeedTestCase):
     def test_repeat_route_makes_one_upstream_call(self):
         urls = []
 
-        def fake_get(url):
+        def fake_get(url, *args, **kwargs):
             urls.append(url)
             return OSRM_ROUTE
         with mock.patch.object(geo_module, "_http_get_json",

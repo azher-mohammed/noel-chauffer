@@ -311,7 +311,7 @@ class RouteGeometryCase(unittest.TestCase):
         geo_module._route_cache.update(self._saved)
 
     def test_uncached_coords_return_none_without_fetching(self):
-        def boom(url):
+        def boom(url, *args, **kwargs):
             raise AssertionError("route_geometry must never fetch")
         with mock.patch.object(geo_module, "_http_get_json", side_effect=boom):
             self.assertIsNone(

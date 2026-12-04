@@ -99,7 +99,7 @@ class TestPhotonUsaOnly(UsaOnlyTestCase):
     def test_photon_drops_non_us_features_and_sends_usa_bbox(self):
         urls = []
 
-        def fake_get(url):
+        def fake_get(url, *args, **kwargs):
             urls.append(url)
             return PHOTON_MIXED
 
@@ -142,7 +142,7 @@ class TestParsePlaceUsaOnly(UsaOnlyTestCase):
 
 class TestSearchAndGeocodeUsaOnly(UsaOnlyTestCase):
     def _routed(self, photon_payload):
-        def fake_get(url):
+        def fake_get(url, *args, **kwargs):
             if "photon.komoot.io" in url:
                 return photon_payload
             raise urllib.error.URLError("nominatim blocked")

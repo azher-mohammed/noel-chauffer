@@ -86,7 +86,7 @@ class PlacesTestCase(unittest.TestCase):
         self.urls = []
 
     def _capture(self, payload):
-        def fake_get(url):
+        def fake_get(url, *args, **kwargs):
             self.urls.append(url)
             return payload
         return fake_get
@@ -94,7 +94,7 @@ class PlacesTestCase(unittest.TestCase):
     def _routed(self, base_payload, terminal_payloads, fail_bounded=False):
         """Mock _http_get_json: base search -> base_payload, bounded
         terminal searches -> terminal_payloads[q], optionally failing."""
-        def fake_get(url):
+        def fake_get(url, *args, **kwargs):
             self.urls.append(url)
             params = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
             if params.get("bounded") == ["1"]:
@@ -171,7 +171,7 @@ class TestPlaceSearchEndpoint(PlacesTestCase):
                 self.assertEqual(params["limit"], [expected], qs)
 
     def test_upstream_error_returns_empty_list_never_500(self):
-        def boom(url):
+        def boom(url, *args, **kwargs):
             raise urllib.error.URLError("nominatim down")
         with mock.patch.object(geo_module, "_http_get_json", side_effect=boom):
             resp = self.client.get("/api/places/search?q=180%20Green")
@@ -229,7 +229,7 @@ class TestSearchPlacesUnit(PlacesTestCase):
         self.assertEqual(self.urls, [])
 
     def test_exception_returns_empty_list(self):
-        def boom(url):
+        def boom(url, *args, **kwargs):
             raise RuntimeError("boom")
         with mock.patch.object(geo_module, "_http_get_json", side_effect=boom):
             self.assertEqual(geo_module.search_places("JFK"), [])
@@ -430,7 +430,7 @@ class TestAirportTerminals(PlacesTestCase):
         self.assertTrue(all(item["airport"] is False for item in plain))
 
     def test_terminal_lookup_never_raises(self):
-        def boom(url):
+        def boom(url, *args, **kwargs):
             params = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
             if params.get("bounded") == ["1"]:
                 raise RuntimeError("boom")

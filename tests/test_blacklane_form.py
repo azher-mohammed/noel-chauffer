@@ -286,7 +286,7 @@ class BlacklaneFormCase(unittest.TestCase):
                           "return trip must keep the swapped drop-off pick")
 
     def test_suggestion_kind_airport_hotel_address(self):
-        def fake_get(url):
+        def fake_get(url, *args, **kwargs):
             return JFK_AIRPORT
         with mock.patch.object(geo_module, "_http_get_json",
                                side_effect=fake_get):
@@ -295,18 +295,18 @@ class BlacklaneFormCase(unittest.TestCase):
         self.assertIs(results[0]["airport"], True)
         geo_module._search_cache.clear()
         with mock.patch.object(geo_module, "_http_get_json",
-                               side_effect=lambda url: PLAZA_HOTEL):
+                               side_effect=lambda url, *args, **kwargs: PLAZA_HOTEL):
             results = geo_module.search_places("plaza-hotel-kind")
         self.assertEqual(results[0]["kind"], "hotel")
         geo_module._search_cache.clear()
         with mock.patch.object(geo_module, "_http_get_json",
-                               side_effect=lambda url: STREET):
+                               side_effect=lambda url, *args, **kwargs: STREET):
             results = geo_module.search_places("green-acres-kind")
         self.assertEqual(results[0]["kind"], "address")
         self.assertIs(results[0]["airport"], False)
 
     def test_terminal_results_are_kind_terminal(self):
-        def fake_get(url):
+        def fake_get(url, *args, **kwargs):
             params = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
             if params.get("bounded") == ["1"]:
                 return TERMINAL_4

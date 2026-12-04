@@ -102,7 +102,7 @@ class GeocodeRetryCase(_CacheGuard):
     def test_terminal_phrase_retries_and_resolves(self):
         calls = []
 
-        def fetch(url):
+        def fetch(url, *args, **kwargs):
             calls.append(url)
             if "JFK%20Terminal%201%20Arrivals" in url:
                 return []
@@ -120,7 +120,7 @@ class GeocodeRetryCase(_CacheGuard):
     def test_lookup_is_usa_only(self):
         seen = []
 
-        def fetch(url):
+        def fetch(url, *args, **kwargs):
             seen.append(url)
             return _terminal_payload(*TERMINAL_1)
 
@@ -142,7 +142,7 @@ class GeocodeRetryCase(_CacheGuard):
         # extra call) still runs — it is not the strip-retry.
         urls = []
 
-        def fetch(url):
+        def fetch(url, *args, **kwargs):
             urls.append(url)
             raise RuntimeError("down")
 
@@ -163,7 +163,7 @@ class GeocodeCacheCase(_CacheGuard):
     def test_failures_are_not_cached(self):
         calls = {"n": 0}
 
-        def fetch(url):
+        def fetch(url, *args, **kwargs):
             calls["n"] += 1
             # Each failing geocode now makes 2 upstream calls (Nominatim
             # + the Photon fallback), so the first 4 fail and the 5th
@@ -351,7 +351,7 @@ class TypedTextMatchesSuggestionCase(_CacheGuard):
     """Typed terminal phrasing resolves to (essentially) the suggestion."""
 
     def test_display_name_and_typed_phrase_both_resolve(self):
-        def fetch(url):
+        def fetch(url, *args, **kwargs):
             if "JFK%20Terminal%201%20Arrivals" in url:
                 return []
             if "Arrivals%2C%20Queens" in url:

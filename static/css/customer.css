@@ -946,7 +946,7 @@ body.in-booking-flow .footer-cols { display: none; }
 .places-detail { display: block; color: #9aa8bc; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Date + time pickers drop from their fields. */
-.field-date, .field-time { position: relative; }
+.field-date, .field-time, .field-passengers { position: relative; }
 .date-picker {
   position: absolute; top: calc(100% + 4px); left: 0; z-index: 1000;
   width: 320px; max-width: calc(100vw - 40px);

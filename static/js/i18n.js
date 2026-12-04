@@ -380,6 +380,14 @@ NOEL_I18N["form.pickup_time"] = {
   "vi": "Giờ đón", "fa": "زمان سوارشدن", "th": "เวลารับ"
 };
 
+NOEL_I18N["form.passengers"] = {
+  "en": "Passengers", "es": "Pasajeros", "fr": "Passagers", "ar": "ركاب",
+  "pt": "Passageiros", "ur": "Passengers", "hi": "यात्री", "bn": "যাত্রী",
+  "ud": "مسافر", "zh": "乘客", "de": "Passagiere", "it": "Passeggeri",
+  "ru": "Пассажиры", "tr": "Yolcular", "ko": "승객", "ja": "乗客",
+  "vi": "Hành khách", "fa": "مسافران", "th": "ผู้โดยสาร"
+};
+
 NOEL_I18N["form.flight_number"] = {
   "en": "Flight number", "es": "Número de vuelo", "fr": "Numéro de vol", "ar": "رقم الرحلة",
   "pt": "Número do voo", "ur": "Flight number", "hi": "फ़्लाइट नंबर", "bn": "ফ্লাইট নম্বর",

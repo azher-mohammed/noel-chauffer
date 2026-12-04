@@ -118,26 +118,52 @@ class WebsiteFlowCase(unittest.TestCase):
             self.assertIn('"%s"' % field, form,
                           "clearBookingForm must empty %s" % field)
         self.assertIn('$("bk-hours").value = "2";', form)
-        # Passengers field removed (owner, 2026-11-20): no reference
-        # to it may survive in the form JS.
-        self.assertNotIn("bk-passengers", form)
-        self.assertNotIn("field-passengers", form)
+        # Passengers dropdown (owner, 2026-12-03): the fresh form
+        # resets it to its default, 1 passenger.
+        self.assertIn("state.passengers = 1;", form,
+                      "clearBookingForm must reset passengers to 1")
+        self.assertIn('$("bk-passengers").value = "1 passenger";', form,
+                      "clearBookingForm must reset the passengers input")
         self.assertIn('btn.textContent = T("form.view_options", "View options");', form)
 
-    def test_no_passengers_field_in_booking_forms(self):
-        # Passengers field removed (owner, 2026-11-20, from his
-        # phone screenshot): neither the website form nor the app
-        # form may carry it; the class cards still show each
-        # class's capacity ("3 passengers · 2 bags").
+    def test_passengers_dropdown_in_booking_forms(self):
+        # Passengers dropdown (owner, 2026-12-03, reversing the
+        # 2026-11-20 removal): a clean dropdown like the Date and
+        # Time fields — a readonly input showing "1 passenger" that
+        # opens the 1–6 options in the same popup list. No number
+        # circles/chips; the class cards still show each class's
+        # capacity ("3 passengers · 2 bags").
         repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        for rel, field in (("static/index.html", "bk-passengers"),
-                           ("static/customer-app.html", "ca-passengers")):
+        for rel, prefix in (("static/index.html", "bk"),
+                            ("static/customer-app.html", "ca")):
             with open(os.path.join(repo, rel), encoding="utf-8") as fh:
                 html = fh.read()
-            self.assertNotIn('id="%s"' % field, html,
-                             "%s must not have a passengers field" % rel)
-            self.assertNotIn("field-passengers", html,
-                             "%s must not have a passengers wrapper" % rel)
+            self.assertIn('id="%s-passengers"' % prefix, html,
+                          "%s must have a passengers dropdown" % rel)
+            self.assertIn('id="%s-passengers-list"' % prefix, html,
+                          "%s must have a passengers option list" % rel)
+            self.assertIn("field-passengers", html,
+                          "%s must have a passengers wrapper" % rel)
+            self.assertRegex(html, r'id="%s-passengers"[^>]*readonly' % prefix,
+                             "%s passengers input must be readonly" % rel)
+            self.assertIn('value="1 passenger"', html,
+                          "%s passengers must default to 1 passenger" % rel)
+            self.assertIn('data-i18n="form.passengers"', html,
+                          "%s passengers label must use form.passengers" % rel)
+        for rel in ("static/js/customer.js", "static/js/customer-app.js"):
+            with open(os.path.join(repo, rel), encoding="utf-8") as fh:
+                js = fh.read()
+            self.assertIn("var PASSENGER_OPTIONS = [1, 2, 3, 4, 5, 6];", js,
+                          "%s must offer passengers 1-6" % rel)
+            self.assertIn("passengers: state.passengers || 1", js,
+                          "%s must send passengers with the booking" % rel)
+            self.assertIn("state.passengers = 1;", js,
+                          "%s must default passengers to 1" % rel)
+        with open(os.path.join(repo, "static/js/i18n.js"),
+                  encoding="utf-8") as fh:
+            i18n = fh.read()
+        self.assertIn('NOEL_I18N["form.passengers"]', i18n,
+                      "i18n must carry the form.passengers label")
 
     def test_return_trip_unchanged_with_swapped_addresses(self):
         body = block(self.js, '$("return-trip-btn").addEventListener', 1400)
@@ -201,10 +227,12 @@ class AppFlowCase(unittest.TestCase):
             self.assertIn('"%s"' % field, form,
                           "clearBookingForm must empty %s" % field)
         self.assertIn('$("ca-hours").value = "2";', form)
-        # Passengers field removed (owner, 2026-11-20): no reference
-        # to it may survive in the app form JS.
-        self.assertNotIn("ca-passengers", form)
-        self.assertNotIn("ca-field-passengers", form)
+        # Passengers dropdown (owner, 2026-12-03): the fresh form
+        # resets it to its default, 1 passenger.
+        self.assertIn("state.passengers = 1;", form,
+                      "clearBookingForm must reset passengers to 1")
+        self.assertIn('$("ca-passengers").value = "1 passenger";', form,
+                      "clearBookingForm must reset the passengers input")
 
     def test_return_trip_unchanged_with_swapped_addresses(self):
         body = block(self.js, '$("ca-return-trip-btn").addEventListener', 1400)

@@ -34,6 +34,9 @@
        inputs show "Tue, Nov 24" / "07:10 AM". */
     dateIso: "",
     timeValue: "",
+    /* Passengers dropdown (owner, 2026-12-03): 1–6, like the
+       Date and Time fields. Default 1; sent with every booking. */
+    passengers: 1,
     flightNumber: null,
     flightResolved: false,
     pendingPayload: null,
@@ -452,22 +455,59 @@
     if (sel) sel.scrollIntoView({ block: "nearest" });
   }
   function closeTimeList() { hide(timeList); }
+  /* Passengers dropdown (owner, 2026-12-03): the 1–6 number
+     circles were rejected; a clean dropdown like the Date and
+     Time fields — a readonly input showing "1 passenger" that
+     opens the 1–6 options in the same popup list. */
+  var PASSENGER_OPTIONS = [1, 2, 3, 4, 5, 6];
+  function passengerLabel(n) {
+    return n + (n === 1 ? " passenger" : " passengers");
+  }
+  var passengersList = $("ca-passengers-list");
+  function renderPassengersList() {
+    passengersList.innerHTML = PASSENGER_OPTIONS.map(function (n) {
+      return '<li><button type="button" data-passengers="' + n + '"' + (n === state.passengers ? ' class="selected"' : "") + '>' + passengerLabel(n) + '</button></li>';
+    }).join("");
+    passengersList.querySelectorAll("button").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.passengers = parseInt(btn.getAttribute("data-passengers"), 10);
+        $("ca-passengers").value = passengerLabel(state.passengers);
+        closePassengersList();
+      });
+    });
+  }
+  function openPassengersList() {
+    renderPassengersList();
+    show(passengersList);
+    var sel = passengersList.querySelector("button.selected");
+    if (sel) sel.scrollIntoView({ block: "nearest" });
+  }
+  function closePassengersList() { hide(passengersList); }
   $("ca-date").addEventListener("click", function () {
     closeTimeList();
+    closePassengersList();
     if (datePicker.classList.contains("hidden")) { openDatePicker(); } else { closeDatePicker(); }
   });
   $("ca-time").addEventListener("click", function () {
     closeDatePicker();
+    closePassengersList();
     if (timeList.classList.contains("hidden")) { openTimeList(); } else { closeTimeList(); }
+  });
+  $("ca-passengers").addEventListener("click", function () {
+    closeDatePicker();
+    closeTimeList();
+    if (passengersList.classList.contains("hidden")) { openPassengersList(); } else { closePassengersList(); }
   });
   document.addEventListener("click", function (e) {
     if (datePicker && !datePicker.classList.contains("hidden")
         && !$("ca-date").contains(e.target) && !datePicker.contains(e.target)) closeDatePicker();
     if (timeList && !timeList.classList.contains("hidden")
         && !$("ca-time").contains(e.target) && !timeList.contains(e.target)) closeTimeList();
+    if (passengersList && !passengersList.classList.contains("hidden")
+        && !$("ca-passengers").contains(e.target) && !passengersList.contains(e.target)) closePassengersList();
   });
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") { closeDatePicker(); closeTimeList(); }
+    if (e.key === "Escape") { closeDatePicker(); closeTimeList(); closePassengersList(); }
   });
 
   /* Flight-number field (Blacklane-style, owner decision 2026-11-22):
@@ -529,6 +569,11 @@
     $("ca-hours").value = "2";
     state.dateIso = "";
     state.timeValue = "";
+    /* Passengers dropdown resets to its default with the rest of
+       the form, so a new booking never inherits the last ride's
+       passenger count. */
+    state.passengers = 1;
+    $("ca-passengers").value = "1 passenger";
     $("ca-flight").value = "";
     setFieldError("ca-pickup", "ca-pickup-error", false);
     setFieldError("ca-dropoff", "ca-dropoff-error", false);
@@ -765,7 +810,10 @@
       pickup: $("ca-pickup").value.trim(),
       date: state.dateIso,
       time: state.timeValue,
-      ride_type: state.rideType
+      ride_type: state.rideType,
+      /* Passengers dropdown (owner, 2026-12-03): sent with every
+         booking, one-way and hourly; the server defaults to 1. */
+      passengers: state.passengers || 1
     };
     /* Name, phone and email are asked on the options page for
        one-way rides (Blacklane-style). Hourly rides ask them on the

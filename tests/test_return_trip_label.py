@@ -165,7 +165,9 @@ class ReturnLabelClientCase(unittest.TestCase):
 
     def test_fresh_form_clears_the_return_flag(self):
         for name, js in (("website", self.web), ("app", self.app_js)):
-            body = block(js, "function clearBookingForm", 1200)
+            # Window covers the whole reset (the Passengers dropdown
+            # reset, owner 2026-12-03, sits in this function too).
+            body = block(js, "function clearBookingForm", 1500)
             self.assertIn("state.isReturnTrip = false;", body, name)
             tabs = block(js, 'state.rideType = tab.getAttribute("data-ride-type");', 120)
             self.assertIn("state.isReturnTrip = false;", tabs, name)

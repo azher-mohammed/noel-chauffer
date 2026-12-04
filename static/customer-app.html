@@ -71,8 +71,18 @@
             <ul class="time-list hidden" id="ca-time-list" role="listbox" data-i18n-aria="form.time" aria-label="Pickup time"></ul>
           </div>
         </div>
-        <!-- Passengers field removed (owner, 2026-11-20): the class
-             cards already show each class's capacity. -->
+        <!-- Passengers dropdown (owner, 2026-12-03): the 1–6
+             number circles were rejected; a clean dropdown like
+             the Date and Time fields — a readonly input showing
+             "1 passenger" that opens the 1–6 options in the same
+             popup list. Always visible, one-way and hourly. -->
+        <div class="field-row">
+          <div class="field field-wide field-passengers" id="ca-field-passengers">
+            <label for="ca-passengers" data-i18n="form.passengers">Passengers</label>
+            <input id="ca-passengers" name="passengers" type="text" required readonly autocomplete="off" value="1 passenger">
+            <ul class="time-list hidden" id="ca-passengers-list" role="listbox" aria-label="Passengers" data-i18n-aria="form.passengers"></ul>
+          </div>
+        </div>
         <div class="field hidden" id="ca-field-hours">
           <label for="ca-hours" data-i18n="form.hours">Hours</label>
           <input id="ca-hours" name="hours" type="number" min="2" max="24" step="1" value="2">

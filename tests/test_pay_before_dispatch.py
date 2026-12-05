@@ -106,10 +106,11 @@ class PayBeforeDispatchCase(unittest.TestCase):
         return body["driver"], body["token"]
 
     def signin(self, email, phone):
-        """Compulsory customer sign-in (owner 2026-11-22): payment
-        needs a sign-in with the booking's email. Signs in
-        once per email per test — the session persists for later
-        bookings and payments in the same test."""
+        """Customer sign-in (owner 2026-11-22): signs in once per
+        email per test — the session persists for later bookings
+        and payments in the same test. Payment itself needs NO
+        sign-in since the 2026-12-05 reversal; signing in here is
+        harmless and keeps the /contact step working in these tests."""
         if getattr(self, "_signed_in_email", None) == email:
             return
         resp = self.client.post("/api/customers/signin",
@@ -150,11 +151,14 @@ class PayBeforeDispatchCase(unittest.TestCase):
         self.assertEqual(booking["status"], "awaiting_payment")
         self.assertTrue(approx(booking["total"], "162.00"), booking)
 
-    def test_total_hidden_before_any_driver_accept(self):
+    def test_total_shown_before_any_driver_accept(self):
+        """GET shows the customer their total (owner 2026-12-04 price
+        fix: GET carries the same amounts as create, so the app can
+        show prices). Driver is still None and tracking is hidden."""
         booking = self.book()
         got = self.get_booking(booking["id"])
-        self.assertNotIn("total", got)
-        self.assertNotIn("class_totals", got)
+        self.assertTrue(approx(got["total"], "162.00"), got)
+        self.assertTrue(approx(got["class_totals"]["sedan"], "162.00"), got)
         self.assertIsNone(got["driver"])
         self.assertIs(got["tracking"]["visible"], False)
 
@@ -225,7 +229,7 @@ class PayBeforeDispatchCase(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         got = self.get_booking(booking["id"])
         self.assertEqual(got["driver"]["name"], "Pay Driver 1")
-        self.assertNotIn("total", got)
+        self.assertTrue(approx(got["total"], "162.00"), got)
         for event in ("en_route", "arrived", "start", "complete"):
             resp = self.client.post(f"/api/drivers/me/trip/{booking['id']}/event",
                                     json={"event": event, "waiting_minutes": 75}
@@ -249,10 +253,10 @@ class PayBeforeDispatchCase(unittest.TestCase):
                                 headers={"X-Driver-Token": token1})
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.get_json()["booking"]["status"], "offered")
-        # Customer sees no total; driver details are gone again.
+        # Customer still sees the total; driver details are gone again.
         got = self.get_booking(booking["id"])
         self.assertIsNone(got["driver"])
-        self.assertNotIn("total", got)
+        self.assertTrue(approx(got["total"], "162.00"), got)
         # Payment kept; the other driver sees the offer again.
         self.owner_login()
         detail = self.client.get(f"/api/owner/bookings/{booking['id']}").get_json()

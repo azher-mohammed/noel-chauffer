@@ -6006,12 +6006,10 @@ def pay_booking(booking_id):
     # payment without them cannot be charged or dispatched.
     if not booking.customer_name or not booking.phone or not booking.email:
         return err("Please add your name, phone and email before paying.", 400)
-    # Compulsory customer sign-in (owner decision 2026-11-22): no
-    # payment without an email sign-in for this booking's
-    # email, and a phone number on the booking.
-    gate = _customer_signin_error(booking)
-    if gate:
-        return err(gate, 401)
+    # No sign-in gate on payment (owner decision 2026-12-05, voice
+    # call — REVERSAL of the 2026-11-22 compulsory sign-in): the
+    # booking's own name, phone and email, collected at booking
+    # time, are enough. Payment proceeds without any sign-in.
     data = request.get_json(silent=True) or {}
     if not stripe_payments.stripe_configured():
         # TEST MODE (no Stripe keys in Render). Live activation is
@@ -6124,11 +6122,9 @@ def confirm_booking_payment(booking_id):
     # options page before paying.
     if not booking.customer_name or not booking.phone or not booking.email:
         return err("Please add your name, phone and email before paying.", 400)
-    # Compulsory customer sign-in (owner decision 2026-11-22): the
-    # 3-D Secure confirmation is the same payment, so the same gate.
-    gate = _customer_signin_error(booking)
-    if gate:
-        return err(gate, 401)
+    # No sign-in gate here either (owner decision 2026-12-05):
+    # the 3-D Secure confirmation is the same payment, and
+    # payment needs no sign-in — the booking's contact is enough.
     data = request.get_json(silent=True) or {}
     pi_id = (data.get("payment_intent_id") or "").strip()
     if not pi_id:

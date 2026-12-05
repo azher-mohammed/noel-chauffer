@@ -267,9 +267,9 @@ class AppFlowCase(unittest.TestCase):
 
 class BookingApiStillWorksCase(unittest.TestCase):
     """Booking, payment, cancellation and re-booking must all still
-    work through the API. Since the compulsory customer sign-in
-    (owner decision 2026-11-22), payment needs a verified sign-in
-    with the booking's email — these tests sign in first."""
+    work through the API. Payment needs NO sign-in (owner decision
+    2026-12-05, reversing the 2026-11-22 compulsory sign-in) —
+    these tests still sign in first; it is harmless."""
 
     def setUp(self):
         app_module.BOOKINGS_PAUSED = False  # pause OFF for booking-flow tests (owner decision 2026-11-20)
@@ -333,9 +333,9 @@ class BookingApiStillWorksCase(unittest.TestCase):
             self.assertIn("Past times cannot be booked", js, rel)
 
     def signin(self, email, phone):
-        """Compulsory customer sign-in (owner decision 2026-11-22):
-        payment requires a sign-in with the booking's
-        email, so these API tests sign in first."""
+        """Customer sign-in (owner decision 2026-11-22): signs in
+        once per test. Payment itself needs NO sign-in since the
+        2026-12-05 reversal; signing in here is harmless."""
         resp = self.client.post("/api/customers/signin",
                                 json={"email": email, "phone": phone})
         self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])

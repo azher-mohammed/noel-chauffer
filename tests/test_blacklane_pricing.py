@@ -498,10 +498,10 @@ class BlacklaneApiCase(unittest.TestCase):
         return body["driver"], body["token"]
 
     def signin(self, email, phone):
-        """Compulsory customer sign-in (owner 2026-11-22): payment
-        needs a sign-in with the booking's email. Signs in
-        once per email per test — the session persists for later
-        bookings and payments in the same test."""
+        """Customer sign-in (owner 2026-11-22): signs in once per
+        email per test — the session persists for later bookings
+        and payments in the same test. Payment itself needs NO
+        sign-in since the 2026-12-05 reversal; this is harmless."""
         if getattr(self, "_signed_in_email", None) == email:
             return
         resp = self.client.post("/api/customers/signin",

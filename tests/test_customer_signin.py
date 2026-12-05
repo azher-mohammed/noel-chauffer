@@ -9,6 +9,11 @@ compulsory too) and taps Continue — that is the whole sign-in.
 Signed-in customers stay signed in (Flask session) for later
 bookings.
 
+REVERSED for payment (owner decision 2026-12-05, voice call):
+payment NO LONGER needs any sign-in — the booking's own name,
+phone and email are enough. The sign-in endpoints and the
+/contact gate below stay as they were; only the pay gate is gone.
+
 Server rules pinned here:
 - POST /api/customers/signin needs a valid email AND a phone
   number; success signs the browser in (Flask session) so later
@@ -16,9 +21,11 @@ Server rules pinned here:
   NO code anywhere.
 - POST /api/bookings/<id>/contact refuses (401) unless the browser
   is signed in with the SAME email; phone is compulsory there.
-- POST /api/bookings/<id>/pay (and /pay/confirm) refuse (401)
-  unless the browser is signed in with the booking's email and the
-  booking has a phone number.
+- POST /api/bookings/<id>/pay (and /pay/confirm) need NO sign-in
+  (owner decision 2026-12-05, voice call — REVERSAL of the
+  2026-11-22 compulsory sign-in gate): the booking's own name,
+  phone and email, collected at booking time, are enough. A
+  booking WITHOUT contact still cannot pay (400).
 - GET /api/bookings?email=... returns a signed-in customer's own
   rides; the old phone lookup still works unchanged.
 
@@ -164,21 +171,29 @@ class CustomerSigninCase(unittest.TestCase):
                                       "phone": "", "email": EMAIL})
         self.assertEqual(resp.status_code, 400)
 
-    # -- the gate: payment ----------------------------------------------
-    def test_pay_needs_matching_signin(self):
+    # -- payment: NO sign-in gate ---------------------------------------
+    def test_pay_needs_booking_contact_only(self):
+        """Owner 2026-12-05 (reversal of 2026-11-22): payment needs
+        NO sign-in at all — the booking's own contact is enough.
+        No sign-in, or signed in as someone else: payment still
+        goes through. A booking WITHOUT contact still cannot pay."""
         booking = self.book()
-        # No sign-in: payment is refused even with a valid card.
-        resp = self.client.post(f"/api/bookings/{booking['id']}/pay", json=CARD)
-        self.assertEqual(resp.status_code, 401)
-        # Signed in as someone else: still refused.
-        self.signin(email="other@example.com", phone="+1 212-555-0100")
-        resp = self.client.post(f"/api/bookings/{booking['id']}/pay", json=CARD)
-        self.assertEqual(resp.status_code, 401)
-        # Signed in with the booking's email: payment goes through.
-        self.signin()
+        # No sign-in: payment goes through with a valid card.
         resp = self.client.post(f"/api/bookings/{booking['id']}/pay", json=CARD)
         self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
         self.assertEqual(resp.get_json()["booking"]["status"], "offered")
+        # Signed in as someone else: still fine — sign-in is
+        # irrelevant to payment now.
+        other = self.book(name="Other Rider")
+        self.signin(email="other@example.com", phone="+1 212-555-0100")
+        resp = self.client.post(f"/api/bookings/{other['id']}/pay", json=CARD)
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
+        self.assertEqual(resp.get_json()["booking"]["status"], "offered")
+        # Booking without contact still cannot pay.
+        bare = self.book_without_contact()
+        resp = self.client.post(f"/api/bookings/{bare['id']}/pay", json=CARD)
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("name, phone and email", resp.get_data(as_text=True))
 
     def test_signin_survives_for_next_booking(self):
         self.signin()

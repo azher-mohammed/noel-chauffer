@@ -3,9 +3,10 @@ Run from the worktree root. Uses a temp sqlite DB; touches nothing live.
 
 Checks:
 1. GET /, /app, /driver -> 200, with the new sign-in markers.
-2. POST /api/bookings/<id>/contact without sign-in -> 401.
+2. POST /api/bookings/<id>/contact without sign-in -> 200 (owner
+   2026-12-05: the contact sign-in gate is gone).
 3. POST /api/customers/signin with email + phone -> 200 signed_in.
-4. After sign-in, contact + pay proceed (test mode, no real charge).
+4. Contact + pay proceed with NO sign-in (test mode, no charge).
 5. No sign-in email is queued and no code endpoint exists.
 """
 import os
@@ -56,7 +57,8 @@ js = client.get("/static/js/customer.js").get_data(as_text=True)
 check("website JS calls /api/customers/signin", '"/api/customers/signin"' in js)
 check("website JS has NO code endpoints", "signin/request" not in js and "signin/verify" not in js)
 
-# Booking without contact, then contact without sign-in -> 401
+# Booking without contact, then contact without sign-in -> 200
+# (owner 2026-12-05: no sign-in gate on the contact step any more)
 r = client.post("/api/bookings", json={
     "pickup": "JFK Airport", "dropoff": "Times Square, New York",
     "date": "2030-06-01", "time": "12:00", "ride_type": "one_way"})
@@ -65,7 +67,7 @@ bid = r.get_json()["booking"]["id"]
 r = client.post("/api/bookings/%d/contact" % bid, json={
     "customer_name": "Smoke", "phone": "+1 929-385-7597",
     "email": "smoke@example.com"})
-check("contact without sign-in -> 401", r.status_code == 401, str(r.status_code))
+check("contact without sign-in -> 200", r.status_code == 200, str(r.status_code))
 
 # Old code endpoints are gone
 r = client.post("/api/customers/signin/request",
@@ -75,23 +77,26 @@ r = client.post("/api/customers/signin/verify",
                 json={"email": "smoke@example.com", "code": "123456"})
 check("POST /signin/verify -> 404 (gone)", r.status_code == 404, str(r.status_code))
 
-# Email + Continue sign-in
+# Email + Continue sign-in (sign-in itself queues NO email — the
+# booking-received message from the contact save above is expected)
+with app_module.app.app_context():
+    outbox_before = app_module.OutboxMessage.query.count()
 r = client.post("/api/customers/signin",
                 json={"email": "smoke@example.com", "phone": "+1 929-385-7597"})
 check("email + Continue sign-in -> 200", r.status_code == 200, str(r.status_code))
 check("signed_in true", r.get_json().get("signed_in") is True)
 with app_module.app.app_context():
-    check("no sign-in email queued", app_module.OutboxMessage.query.count() == 0)
+    check("sign-in queued no email", app_module.OutboxMessage.query.count() == outbox_before)
 
-# Contact + pay now proceed
+# Contact + pay proceed with NO sign-in needed
 r = client.post("/api/bookings/%d/contact" % bid, json={
     "customer_name": "Smoke", "phone": "+1 929-385-7597",
     "email": "smoke@example.com"})
-check("contact after sign-in -> 200", r.status_code == 200, str(r.status_code))
+check("contact again -> 200", r.status_code == 200, str(r.status_code))
 r = client.post("/api/bookings/%d/pay" % bid, json={
     "card_number": "4242424242424242", "card_exp": "12/30",
     "card_cvc": "123", "card_name": "Smoke"})
-check("pay after sign-in -> 200 (test mode)", r.status_code == 200, str(r.status_code))
+check("pay -> 200 (test mode, no sign-in)", r.status_code == 200, str(r.status_code))
 if r.status_code == 200:
     check("booking offered after pay", r.get_json()["booking"]["status"] == "offered")
 

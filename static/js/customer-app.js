@@ -1142,10 +1142,10 @@
     $("ca-class-phone").value = "";
     $("ca-class-email").value = "";
     $("ca-class-error").textContent = "";
-    /* Compulsory sign-in (owner 2026-11-22): pre-fill the email and
-       phone from the signed-in session when there is one, else show
-       the sign-in button. */
-    refreshCustomerSignin();
+    /* Contact is asked here (Blacklane-style): start empty — the
+       booking was created without it. No sign-in anywhere in this
+       flow (owner decision 2026-12-05): the name, phone and email
+       typed here are enough. */
     paintClassSelection();
     hide($("ca-booking-card"));
     show($("ca-class-step"));
@@ -1159,33 +1159,11 @@
     });
   });
 
-  /* ---------- Customer sign-in + Continue (owner 2026-11-22) ----------
-     Email only — no password, no Google/Apple/Facebook. NO CODES
-     (owner correction 2026-11-22). ONE Continue button below the
-     email field does both jobs: it signs the customer in with the
-     email + phone above, then saves the contact and continues to
-     payment with the selected class. No sign-in lines are shown on
-     the page (owner 2026-11-22): no separate sign-in lines and no
-     sticky Select bar below. Signed-in customers stay signed
-     in (server session) for later bookings, and the email/phone
-     pre-fill from it. */
-  function refreshCustomerSignin() {
-    return fetch("/api/customers/me")
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        if (j && j.signed_in) {
-          state.customerSignedIn = { email: j.email, phone: j.phone };
-          if (j.email) $("ca-class-email").value = j.email;
-          if (j.phone) $("ca-class-phone").value = j.phone;
-        } else {
-          state.customerSignedIn = null;
-        }
-        $("ca-signin-error").textContent = "";
-      })
-      .catch(function () {
-        state.customerSignedIn = null;
-      });
-  }
+  /* ---------- Continue (owner 2026-12-05: NO sign-in) ----------
+     ONE Continue button below the email field saves the contact
+     and continues to payment with the selected class. No sign-in
+     anywhere in this flow — the name, phone and email typed above
+     are enough (reversal of the 2026-11-22 compulsory sign-in). */
   /* ---------- Header signed-in line + Sign out (owner 2026-11-23) -------
      Permanent login, same display as the website menu: "Signed in
      as <email>" with Sign out, shown in the app header whenever
@@ -1250,13 +1228,6 @@
         .then(function (res) {
           if (!res.ok || !res.j.booking) {
             btn.disabled = false;
-            if (res.status === 401) {
-              /* Sign-in expired or changed since the page loaded —
-                 the gate is server-side, so tap Continue again. */
-              state.customerSignedIn = null;
-              err.textContent = T("class.signin_expired", "Your sign-in expired — please tap Continue again.");
-              return;
-            }
             err.textContent = (res.j && (res.j.error || res.j.message)) || T("class.details_save_failed", "Your details could not be saved. Please try again.");
             return;
           }
@@ -1294,32 +1265,10 @@
           });
       });
     }
-    /* One tap signs in AND continues (owner 2026-11-22): the sign-in
-       is just the email + phone above — no code, no password — and
-       signing in again with the same (or a changed) email simply
-       replaces the session, so the server-side gate on /contact
-       always sees the email the customer just typed. */
+    /* Continue saves the contact and proceeds to payment — no
+       sign-in anywhere in this flow (owner decision 2026-12-05). */
     btn.disabled = true;
-    fetch("/api/customers/signin", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: contactEmail, phone: contactPhone })
-    })
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
-      .then(function (res) {
-        if (!res.ok) {
-          btn.disabled = false;
-          err.textContent = (res.j && (res.j.error || res.j.message)) || T("class.signin_failed", "Sign-in did not work. Please try again.");
-          return;
-        }
-        state.customerSignedIn = { email: res.j.email || contactEmail, phone: res.j.phone || contactPhone };
-        refreshAppHeaderSignin();
-        continueToPayment();
-      })
-      .catch(function () {
-        btn.disabled = false;
-        err.textContent = T("status.reach_booking", "Could not reach the booking service. Please try again.");
-      });
+    continueToPayment();
   });
 
   $("ca-class-back").addEventListener("click", function () {

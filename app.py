@@ -3800,27 +3800,6 @@ def _customer_signin_phone():
     return (session.get("customer_phone") or "").strip() or None
 
 
-def _customer_signin_error(booking):
-    """The compulsory customer sign-in gate (owner decision
-    2026-11-22): a booking may only proceed to payment once the
-    customer has signed in with the SAME email the booking
-    carries, and a phone number has been given. Returns an error
-    string when the gate is not met, else None. The check is
-    deliberately strict about the email (the signed-in email must
-    match the booking email) and lenient about which phone: any
-    non-empty phone on the booking passes, because the phone is
-    collected and validated at the contact step."""
-    if not booking.email or not booking.phone:
-        return "Please add your name, phone and email before paying."
-    signed_in = _customer_signin_email()
-    if not signed_in:
-        return "Please sign in with your email to continue."
-    if signed_in != _normalize_customer_email(booking.email):
-        return ("Please sign in with the same email as this booking "
-                f"({booking.email}).")
-    return None
-
-
 def driver_vehicle_class(driver):
     """A driver's vehicle class: derived from the car model via the
     current mapping in car_models.py, so a mapping change (owner
@@ -5619,17 +5598,10 @@ def save_booking_contact(booking_id):
             return err(f"Missing required field: {field}.")
     if "@" not in data["email"]:
         return err("Please enter a valid email address.")
-    # Compulsory customer sign-in (owner decision 2026-11-22):
-    # contact can only be saved once the customer has signed in
-    # with THIS email, and the phone number (compulsory too) is
-    # already required above. The gate compares against the
-    # SUBMITTED email here — the booking itself has no email yet
-    # at this step.
-    signed_in = _customer_signin_email()
-    if not signed_in:
-        return err("Please sign in with your email first.", 401)
-    if signed_in != _normalize_customer_email(data["email"]):
-        return err("Please sign in with the same email as this booking.", 401)
+    # No sign-in gate here (owner decision 2026-12-05, voice call —
+    # REVERSAL of the 2026-11-22 compulsory sign-in, extended from
+    # payment to the contact step): the name, phone and email the
+    # customer just typed are enough. Contact saves with no session.
     had_contact = bool(booking.phone or booking.email)
     booking.customer_name = data["customer_name"].strip()
     booking.phone = data["phone"].strip()

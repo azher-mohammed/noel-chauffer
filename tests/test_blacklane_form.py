@@ -506,22 +506,23 @@ class BlacklaneFormCase(unittest.TestCase):
         for js in (self.js, self.app_js):
             self.assertNotIn("login.blacklane", js)
             self.assertNotIn("Auth0", js)
-        # Owner 2026-11-22: ONE Continue button below the email does
-        # both jobs — it signs in (no code) and then saves the contact
-        # and proceeds to payment with the selected class. There is no
-        # separate two-step "sign in first" gate any more.
+        # Owner 2026-12-05 (reversal of 2026-11-22): ONE Continue
+        # button below the email saves the contact and proceeds to
+        # payment with the selected class. There is no sign-in
+        # anywhere in this flow any more — no separate two-step
+        # "sign in first" gate.
         cont = block(self.js, '$("class-signin-continue").addEventListener', 8000)
-        self.assertIn("/api/customers/signin", cont,
-                      "Continue signs in with the email + phone above")
+        self.assertNotIn("/api/customers/signin", cont,
+                         "Continue never signs in any more")
         self.assertIn("saveContact", cont,
                       "Continue saves contact, then pays — no sign-in")
         self.assertIn("proceedWith", cont)
         self.assertNotIn("Please sign in first", self.js)
         self.assertNotIn("Please sign in first", self.app_js)
-        # Compulsory NOEL sign-in (owner 2026-11-22, live on main since
-        # 72ff305) is still enforced server-side on /contact and /pay —
-        # this is Noel's gate, not Blacklane's.
-        self.assertIn("/api/customers/signin", self.app_js)
+        # The compulsory NOEL sign-in (owner 2026-11-22, live on main
+        # since 72ff305) is GONE server-side too (owner 2026-12-05):
+        # neither /contact nor /pay requires a session any more.
+        self.assertNotIn("/api/customers/signin", self.app_js)
 
     # ---- 8. View options button colour check -----------------------------
     def test_view_options_button_is_light_blue_not_black(self):

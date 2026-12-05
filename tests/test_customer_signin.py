@@ -1,26 +1,33 @@
-"""Tests for compulsory EMAIL-ONLY customer sign-in (owner decision
-2026-11-22, voice call, corrected the same day: NO CODES — "Nahi
-bhai, no codes"): after "View options" / "Choose your experience",
-before the booking can proceed to payment, the customer MUST sign
-in. Sign-in is email only — one email field + Continue, NO
-password, NO Google/Apple/Facebook, NO code emailed, NO code typed
-back. The customer types their email (and phone number, which is
-compulsory too) and taps Continue — that is the whole sign-in.
-Signed-in customers stay signed in (Flask session) for later
-bookings.
+"""Tests for the (now optional) EMAIL-ONLY customer sign-in (owner
+decision 2026-11-22, voice call, corrected the same day: NO CODES —
+"Nahi bhai, no codes"): sign-in is email only — one email field +
+Continue, NO password, NO Google/Apple/Facebook, NO code emailed,
+NO code typed back. The customer types their email (and phone
+number, which is compulsory too) and taps Continue — that is the
+whole sign-in. Signed-in customers stay signed in (Flask session)
+for later bookings.
 
-REVERSED for payment (owner decision 2026-12-05, voice call):
-payment NO LONGER needs any sign-in — the booking's own name,
-phone and email are enough. The sign-in endpoints and the
-/contact gate below stay as they were; only the pay gate is gone.
+REVERSED (owner decision 2026-12-05, voice call): sign-in is NO
+LONGER compulsory anywhere in the customer flow — neither the
+contact step nor payment needs it. The booking's own name, phone
+and email are enough. Sign-in stays only as an option (menu
+"Sign in" dialog, My Rides by email).
+
+REVERSED for payment AND contact (owner decision 2026-12-05, voice
+call): NEITHER payment NOR the contact step needs any sign-in —
+the booking's own name, phone and email are enough. The sign-in
+endpoints and session machinery stay (menu "Sign in" dialog and
+My Rides by email still use them); only the gates are gone.
 
 Server rules pinned here:
 - POST /api/customers/signin needs a valid email AND a phone
   number; success signs the browser in (Flask session) so later
   bookings skip the sign-in step. It sends NO email and stores
   NO code anywhere.
-- POST /api/bookings/<id>/contact refuses (401) unless the browser
-  is signed in with the SAME email; phone is compulsory there.
+- POST /api/bookings/<id>/contact needs NO sign-in (owner decision
+  2026-12-05 — REVERSAL of the 2026-11-22 compulsory sign-in,
+  extended from payment to the contact step): the name, phone and
+  email just typed are enough. Phone is still compulsory there.
 - POST /api/bookings/<id>/pay (and /pay/confirm) need NO sign-in
   (owner decision 2026-12-05, voice call — REVERSAL of the
   2026-11-22 compulsory sign-in gate): the booking's own name,
@@ -142,23 +149,22 @@ class CustomerSigninCase(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(self.client.get("/api/customers/me").get_json()["signed_in"])
 
-    # -- the gate: contact ----------------------------------------------
-    def test_contact_needs_matching_signin(self):
+    # -- the contact step: NO sign-in ---------------------------------
+    def test_contact_needs_no_signin(self):
+        """Owner 2026-12-05 (reversal extended from payment to the
+        contact step): contact saves with NO sign-in at all — the
+        name, phone and email just typed are enough. Signed in as
+        someone else: still fine, sign-in is irrelevant now."""
         booking = self.book_without_contact()
-        # No sign-in at all.
+        # No sign-in at all: contact saves.
         resp = self.client.post(f"/api/bookings/{booking['id']}/contact",
                                 json={"customer_name": "Signin Customer",
                                       "phone": PHONE, "email": EMAIL})
-        self.assertEqual(resp.status_code, 401)
-        # Signed in as someone else.
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
+        # Signed in as someone else: still fine on a fresh booking.
+        other = self.book_without_contact()
         self.signin(email="other@example.com", phone="+1 212-555-0100")
-        resp = self.client.post(f"/api/bookings/{booking['id']}/contact",
-                                json={"customer_name": "Signin Customer",
-                                      "phone": PHONE, "email": EMAIL})
-        self.assertEqual(resp.status_code, 401)
-        # Signed in with the booking's email: contact saves.
-        self.signin()
-        resp = self.client.post(f"/api/bookings/{booking['id']}/contact",
+        resp = self.client.post(f"/api/bookings/{other['id']}/contact",
                                 json={"customer_name": "Signin Customer",
                                       "phone": PHONE, "email": EMAIL})
         self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])

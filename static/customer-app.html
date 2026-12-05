@@ -266,14 +266,11 @@
             <input id="ca-class-email" type="email" autocomplete="email" placeholder="you@example.com" data-i18n-ph="class.email_ph">
           </div>
         </div>
-        <!-- Sign in + Continue (owner decision 2026-11-22, corrected
-             same day: NO CODES): one Continue button directly below
-             the email field. It signs the customer in with the email
-             + phone above (no password, no Google/Apple/Facebook, no
-             code) AND continues to payment with the selected class —
-             no separate sign-in lines and no sticky Select bar
-             below. Signed-in customers stay signed in for later
-             bookings (server session). -->
+        <!-- Continue (owner decision 2026-12-05: NO sign-in): one
+             Continue button directly below the email field. It saves
+             the contact and continues to payment with the selected
+             class — the name, phone and email above are enough. No
+             separate sign-in lines and no sticky Select bar below. -->
         <div class="class-signin" id="ca-signin">
           <button type="button" class="btn-primary btn-gold" id="ca-signin-continue" data-i18n="class.continue">Continue</button>
           <p class="form-error" id="ca-signin-error" role="alert"></p>

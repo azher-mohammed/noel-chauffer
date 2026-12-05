@@ -8,16 +8,19 @@
   "Select Business SUV" buttons — no select buttons down there.
 - ADD one "Continue" button directly below the Email field. Tapping
   a class card still selects that class (Business pre-selected);
-  Continue signs in AND proceeds to payment with the selected class.
+  Continue saves the contact AND proceeds to payment with the
+  selected class — NO sign-in anywhere in this flow (owner order
+  2026-12-05, reversal of the 2026-11-22 compulsory sign-in).
 - ALSO FIX (standing form-fix order): stack Phone and Email
   FULL-WIDTH on narrow screens so a long email never truncates.
 - KEEP: the class cards + price breakdown,
   and the "← Back to booking form" link.
 - REMOVED (owner order 2026-11-23): the "Please note" bullets, the
   "What's included" list and the Capacity tabs — nothing written there.
-- The sign-in session logic itself is unchanged — only the display
-  lines are gone. The hourly class step keeps its own Select button
-  (it has no details fields, so Continue-under-email does not apply).
+- The sign-in is gone from this flow (owner order 2026-12-05) — only
+  the display lines were gone before; now the session logic is gone
+  too. The hourly class step keeps its own Select button (it has no
+  details fields, so Continue-under-email does not apply).
 
 Run:  python -m unittest discover -s tests -v
 """
@@ -121,13 +124,14 @@ class ClassContinueButtonTest(unittest.TestCase):
             # Back link stays.
             self.assertIn("Back to booking form", step)
 
-    def test_continue_signs_in_then_proceeds(self):
-        # The single Continue handler posts the sign-in, then saves
-        # the contact and proceeds to payment with the selected class.
+    def test_continue_saves_contact_then_proceeds(self):
+        # The single Continue handler saves the contact and proceeds
+        # to payment with the selected class — NO sign-in anywhere
+        # in this flow (owner 2026-12-05, reversal of 2026-11-22).
         for js, ident in ((self.js, "class-signin-continue"),
                           (self.app_js, "ca-signin-continue")):
             handler = js[js.index('$("%s").addEventListener' % ident):]
-            self.assertIn("/api/customers/signin", handler)
+            self.assertNotIn("/api/customers/signin", handler)
             self.assertIn("saveContact", handler)
             self.assertIn("proceedWith", handler)
             self.assertIn("/vehicle-class", handler,
@@ -135,9 +139,11 @@ class ClassContinueButtonTest(unittest.TestCase):
             # No two-step gate: Continue never stops to ask for a
             # separate sign-in first.
             self.assertNotIn("Please sign in first", js)
-        # Server-side gating is untouched: /contact and /pay still
-        # require the session (covered by test_customer_signin.py).
-        self.assertIn("state.customerSignedIn", self.js)
+        # Server-side gating is gone too: /contact and /pay need no
+        # session any more (covered by test_customer_signin.py). The
+        # website carries no sign-in state in the booking flow; the
+        # app still keeps it for My Rides history.
+        self.assertNotIn("customerSignedIn", self.js)
         self.assertIn("state.customerSignedIn", self.app_js)
 
     def test_phone_email_stack_full_width_on_narrow(self):

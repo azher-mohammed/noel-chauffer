@@ -177,11 +177,10 @@ class PermanentLoginFrontendCase(unittest.TestCase):
                        "/api/customers/signout", "noel-language-changed",
                        "NoelMenuSignin"):
             self.assertIn(marker, js, marker)
-        # The class-step sign-in also refreshes the menu label, so
-        # the menu reads "Signed in as…" right after a class-page
-        # sign-in, without waiting for the next menu open.
-        cont = js[js.index('$("class-signin-continue").addEventListener'):]
-        self.assertIn("NoelMenuSignin", cont)
+        # The class step no longer signs in (owner 2026-12-05), so
+        # it no longer refreshes the menu label either.
+        cont = js[js.index('$("class-signin-continue").addEventListener'):js.index('});\n\n  $("class-back")')]
+        self.assertNotIn("NoelMenuSignin", cont)
 
     def test_app_header_signedin_display(self):
         html = _read("static/customer-app.html")
@@ -196,9 +195,11 @@ class PermanentLoginFrontendCase(unittest.TestCase):
         for marker in ("refreshAppHeaderSignin", "ca-header-signout",
                        "/api/customers/signout"):
             self.assertIn(marker, js, marker)
-        # The header refresh runs after a class-page sign-in too.
-        cont = js[js.index('$("ca-signin-continue").addEventListener'):]
-        self.assertIn("refreshAppHeaderSignin", cont)
+        # The class step no longer signs in (owner 2026-12-05), so
+        # it no longer refreshes the header line either — the header
+        # refreshes on its own (menu open / rides tab).
+        cont = js[js.index('$("ca-signin-continue").addEventListener'):js.index('});\n\n  $("ca-class-back")')]
+        self.assertNotIn("refreshAppHeaderSignin", cont)
 
     def test_i18n_signout_keys_have_all_languages(self):
         """New keys must exist in all 19 languages, like every other

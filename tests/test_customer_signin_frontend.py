@@ -1,16 +1,21 @@
-"""Tests for the compulsory customer sign-in frontend, the second-page
-strip, the customer-app white background + black form, and the
-standing golden-"Chauffer" wordmark rule.
+"""Tests for the customer sign-in frontend (now optional), the
+second-page strip, the customer-app white background + black form,
+and the standing golden-"Chauffer" wordmark rule.
 
-Owner decisions, voice calls 2026-11-22:
-- Sign-in is COMPULSORY after View options / Choose your experience,
-  before the booking can proceed to payment. EMAIL ONLY — just an
-  email field + Continue, NO password, NO Google/Apple/Facebook
-  buttons, NO CODES (owner correction 2026-11-22: "Nahi bhai, no
-  codes" — no code is emailed, no code is typed back). The PHONE
-  NUMBER is compulsory too. Signed-in customers stay signed in for
-  later bookings; My Rides shows their rides. The old phone lookup
-  keeps working for rides booked before sign-in existed.
+Owner decisions, voice calls 2026-11-22 (REVERSED 2026-12-05):
+- Sign-in WAS compulsory after View options / Choose your
+  experience, before the booking could proceed to payment. EMAIL
+  ONLY — just an email field + Continue, NO password, NO
+  Google/Apple/Facebook buttons, NO CODES (owner correction
+  2026-11-22: "Nahi bhai, no codes" — no code is emailed, no code
+  is typed back). The PHONE NUMBER is compulsory too. Signed-in
+  customers stay signed in for later bookings; My Rides shows
+  their rides. The old phone lookup keeps working for rides booked
+  before sign-in existed.
+- REVERSED 2026-12-05 (voice call): NO sign-in anywhere in the
+  customer flow — the contact step and payment need only the name,
+  phone and email typed at booking time. The sign-in endpoints
+  stay for the menu "Sign in" dialog and My Rides by email.
 - Second page (Choose your experience), payment page and the
   post-payment confirmation page: NOTHING below the booking flow —
   no section, no link column, no extra text. Only the small
@@ -107,6 +112,9 @@ class SigninUiTest(unittest.TestCase):
 
     def test_website_signin_wiring(self):
         js = _read("static/js/customer.js")
+        # The sign-in endpoints are still referenced — by the menu
+        # "Sign in" dialog and the signed-in history lookup, NOT by
+        # the booking flow any more.
         for endpoint in ("/api/customers/me",
                          "/api/customers/signin"):
             self.assertIn('"%s"' % endpoint, js, endpoint)
@@ -121,27 +129,32 @@ class SigninUiTest(unittest.TestCase):
         # NO CODES: the old code endpoints are gone entirely.
         self.assertNotIn("/api/customers/signin/request", js)
         self.assertNotIn("/api/customers/signin/verify", js)
-        # ONE Continue does both jobs (owner 2026-11-22): the
-        # sign-in-continue handler signs in, then saves the contact
-        # and proceeds to payment with the selected class. There is
-        # no separate two-step gate any more.
-        self.assertIn("state.customerSignedIn", js)
+        # ONE Continue, NO sign-in (owner 2026-12-05, reversal of
+        # 2026-11-22): the Continue handler saves the contact and
+        # proceeds to payment with the selected class. It never
+        # signs in, never mentions sign-in, and there is no 401
+        # sign-in-expired branch any more. The website carries no
+        # sign-in state in the booking flow at all now.
+        self.assertNotIn("customerSignedIn", js)
         self.assertNotIn("Please sign in first", js)
         cont = js[js.index('$("class-signin-continue").addEventListener'):]
-        self.assertIn("/api/customers/signin", cont)
+        self.assertNotIn("/api/customers/signin", cont)
+        self.assertNotIn("Your sign-in expired", cont)
+        self.assertNotIn("res.status === 401", cont)
         self.assertIn("saveContact", cont)
         self.assertIn("proceedWith", cont)
-        # A 401 from /contact re-opens the sign-in step.
-        self.assertIn("res.status === 401", js)
-        self.assertIn("Your sign-in expired", js)
-        # Signed-in sessions pre-fill email + phone on the class step.
-        self.assertIn("refreshCustomerSignin()", js)
+        # No sign-in pre-fill on the class step any more.
+        self.assertNotIn("refreshCustomerSignin", js)
 
     def test_app_signin_wiring(self):
         js = _read("static/js/customer-app.js")
-        for endpoint in ("/api/customers/me",
-                         "/api/customers/signin"):
-            self.assertIn('"%s"' % endpoint, js, endpoint)
+        # The app never signs in any more (owner 2026-12-05): the
+        # only sign-in endpoint left in the app JS is gone — the
+        # header signed-in line and the history lookup use only
+        # /api/customers/me (+ signout). The sign-in endpoint
+        # itself stays on the server for the website menu.
+        self.assertIn('"/api/customers/me"', js)
+        self.assertNotIn("/api/customers/signin", js)
         # Sign-out IS wired now — but only for the app-header
         # signed-in line (owner 2026-11-23, permanent login: the
         # header shows "Signed in as <email>" + Sign out). It is
@@ -153,13 +166,15 @@ class SigninUiTest(unittest.TestCase):
         self.assertNotIn("/api/customers/signin/verify", js)
         self.assertIn("state.customerSignedIn", js)
         self.assertNotIn("Please sign in first", js)
+        # ONE Continue, NO sign-in (owner 2026-12-05): the handler
+        # saves the contact and proceeds — it never signs in.
         cont = js[js.index('$("ca-signin-continue").addEventListener'):]
-        self.assertIn("/api/customers/signin", cont)
+        self.assertNotIn("/api/customers/signin", cont)
+        self.assertNotIn("Your sign-in expired", cont)
+        self.assertNotIn("res.status === 401", cont)
         self.assertIn("saveContact", cont)
         self.assertIn("proceedWith", cont)
-        self.assertIn("res.status === 401", js)
-        self.assertIn("Your sign-in expired", js)
-        self.assertIn("refreshCustomerSignin()", js)
+        self.assertNotIn("refreshCustomerSignin", js)
 
 
 class SecondPageStripTest(unittest.TestCase):

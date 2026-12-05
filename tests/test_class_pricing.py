@@ -400,8 +400,13 @@ class ClassApiCase(unittest.TestCase):
         got = self.client.get(f"/api/bookings/{booking['id']}").get_json()["booking"]
         self.assertEqual(got["vehicle_class"], "sedan")
         self.assertEqual(got["vehicle_class_label"], "Business Class")
-        self.assertNotIn("class_totals", got)
-        self.assertNotIn("total", got)
+        # GET carries the same amounts as create (owner decision
+        # 2026-12-04: the native app renders total / class_totals
+        # from this endpoint on the "Choose your experience" and
+        # payment screens).
+        self.assertTrue(approx(got["total"], "162.00"), got)
+        self.assertTrue(approx(got["class_totals"]["sedan"], "162.00"), got)
+        self.assertTrue(approx(got["class_totals"]["suv"], "180.00"), got)
 
     def test_hourly_booking_carries_class_and_no_class_totals(self):
         # Blacklane-style hourly (owner decision 2026-11-20): the

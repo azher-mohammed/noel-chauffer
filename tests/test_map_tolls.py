@@ -460,8 +460,11 @@ class MapTollBookingCase(unittest.TestCase):
         self.assertTrue(approx(booking["class_totals"]["suv"], "187.46"), booking)
         self.assertTrue(approx(self.stored_toll(booking["id"]), "7.46"))
         got = self.client.get(f"/api/bookings/{booking['id']}").get_json()["booking"]
-        self.assertNotIn("total", got)
-        self.assertNotIn("class_totals", got)
+        # GET carries the same amounts as create (owner decision
+        # 2026-12-04 — the native app renders them from this endpoint).
+        self.assertTrue(approx(got["total"], "169.46"), got)
+        self.assertTrue(approx(got["class_totals"]["sedan"], "169.46"), got)
+        self.assertTrue(approx(got["class_totals"]["suv"], "187.46"), got)
 
     def test_queensboro_route_quote_has_zero_toll(self):
         self.seed_geometry(QUEENSBORO_BRIDGE)

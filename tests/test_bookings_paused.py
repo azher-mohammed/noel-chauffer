@@ -234,14 +234,24 @@ class PausedCase(unittest.TestCase):
         self.assertEqual(resp.status_code, 503)
         self.assertIn("paused", resp.get_json()["error"].lower())
 
-    # -- no money reaches the customer --------------------------------------
-    def test_get_booking_has_no_money(self):
+    # -- amounts DO reach the customer on GET ------------------------------
+    def test_get_booking_carries_amounts(self):
+        # Amounts ARE shown to the customer now (owner decision
+        # 2026-12-04): the native app renders total / class_totals
+        # from this endpoint on the "Choose your experience" and
+        # payment screens. The invoice stays hidden (None) and the
+        # referral discount is not exposed here. Driver payloads
+        # still carry no money (tests below).
         booking_id = self.make_paid_booking()
         resp = self.client.get(f"/api/bookings/{booking_id}")
         self.assertEqual(resp.status_code, 200)
         b = resp.get_json()["booking"]
-        for key in ("total", "class_totals", "referral_discount"):
-            self.assertNotIn(key, b)
+        self.assertIn("total", b)
+        self.assertIn("class_totals", b)
+        self.assertIn("sedan", b["class_totals"])
+        self.assertIn("suv", b["class_totals"])
+        self.assertIn("first", b["class_totals"])
+        self.assertNotIn("referral_discount", b)
         self.assertIsNone(b.get("invoice"))
         self.assertIn("pickup", b)
         self.assertIn("status", b)

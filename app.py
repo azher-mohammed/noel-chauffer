@@ -5663,9 +5663,13 @@ def get_booking(booking_id):
     driver = booking.accepted_driver if booking.status in DRIVER_VISIBLE_STATUSES else None
     referral = ReferralCode.query.filter_by(issued_booking_id=booking.id).first()
     tracking_visible = booking.status in TRACKING_STATUSES
-    # Amounts are hidden while prices are being updated (owner
-    # decision 2026-11-20): no total, no class totals, no invoice
-    # figures are ever sent to the customer.
+    # Amounts ARE shown to the customer now (owner decision
+    # 2026-12-04): the native app's "Choose your experience" and
+    # payment screens render booking.total / class_totals from this
+    # endpoint, and they were blank while the amounts were hidden.
+    # Reuse the create view's computation so GET matches create
+    # exactly — no duplicated fare math. The invoice stays hidden
+    # (None) until the ride completes.
     invoice = None
     view = {
         "id": booking.id,
@@ -5698,6 +5702,12 @@ def get_booking(booking_id):
         "referral_code": referral.code if referral else None,
         "chat_language": booking_customer_chat_language(booking),
     }
+    # Amounts for the customer app (see comment above): copy the
+    # create view's figures so GET matches create exactly.
+    _amounts = _booking_create_view(booking)
+    for _key in ("total", "class_totals", "class_breakdowns", "first_class_bookable"):
+        if _key in _amounts:
+            view[_key] = _amounts[_key]
     return jsonify({"booking": view})
 
 

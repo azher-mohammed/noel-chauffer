@@ -139,7 +139,11 @@ class GeocodeRetryCase(_CacheGuard):
     def test_no_retry_on_request_error(self):
         # A request error must not trigger the arrivals/departures
         # strip-retry. The Photon fallback (a different provider, one
-        # extra call) still runs — it is not the strip-retry.
+        # extra call) still runs — it is not the strip-retry. The
+        # address still resolves, from the committed snapshot
+        # (geocode()'s offline fallback, 2026-12-06) — the snapshot
+        # holds Terminal 1's real coordinates, so the result is the
+        # terminal, not a failure.
         urls = []
 
         def fetch(url, *args, **kwargs):
@@ -148,7 +152,8 @@ class GeocodeRetryCase(_CacheGuard):
 
         with mock.patch.object(geo_module, "_http_get_json",
                                side_effect=fetch):
-            self.assertIsNone(geo_module.geocode("JFK Terminal 1 Arrivals"))
+            self.assertEqual(geo_module.geocode("JFK Terminal 1 Arrivals"),
+                             TERMINAL_1)
         nominatim_urls = [u for u in urls
                           if "nominatim.openstreetmap.org" in u]
         self.assertEqual(len(nominatim_urls), 1)
@@ -161,22 +166,26 @@ class GeocodeCacheCase(_CacheGuard):
     """Failures and empty results are never cached; successes are."""
 
     def test_failures_are_not_cached(self):
+        # The probe is a non-snapshot address ("Nowhere Street 1"):
+        # snapshot-covered addresses resolve from the committed
+        # snapshot when upstream is down (see the snapshot fallback
+        # test below), so they can no longer prove that failures
+        # are uncached. Each failing geocode now makes 2 upstream
+        # calls (Nominatim + the Photon fallback), so the first 4
+        # fail and the 5th succeeds.
         calls = {"n": 0}
 
         def fetch(url, *args, **kwargs):
             calls["n"] += 1
-            # Each failing geocode now makes 2 upstream calls (Nominatim
-            # + the Photon fallback), so the first 4 fail and the 5th
-            # succeeds.
             if calls["n"] <= 4:
                 raise RuntimeError("down")
             return _terminal_payload(*TERMINAL_1)
 
         with mock.patch.object(geo_module, "_http_get_json", side_effect=fetch):
-            self.assertIsNone(geo_module.geocode("JFK Terminal 1"))
-            self.assertIsNone(geo_module.geocode("JFK Terminal 1"))
+            self.assertIsNone(geo_module.geocode("Nowhere Street 1"))
+            self.assertIsNone(geo_module.geocode("Nowhere Street 1"))
             # A later success must still get through: no poisoned miss.
-            self.assertEqual(geo_module.geocode("JFK Terminal 1"), TERMINAL_1)
+            self.assertEqual(geo_module.geocode("Nowhere Street 1"), TERMINAL_1)
         self.assertEqual(calls["n"], 5)
 
     def test_empty_results_are_not_cached(self):
@@ -195,6 +204,37 @@ class GeocodeCacheCase(_CacheGuard):
             self.assertEqual(geo_module.geocode("JFK Terminal 1"), TERMINAL_1)
             self.assertEqual(geo_module.geocode("JFK Terminal 1"), TERMINAL_1)
             self.assertEqual(fetch.call_count, 1)
+
+
+class SnapshotFallbackCase(_CacheGuard):
+    """geocode(): the committed snapshot resolves snapshot places
+    when live geocoding answers nothing (owner report 2026-12-06:
+    typing the home address, no suggestion picked, 400d the booking
+    because Render's Nominatim answers empty)."""
+
+    def test_snapshot_resolves_when_upstream_down(self):
+        with mock.patch.object(geo_module, "_http_get_json",
+                               side_effect=RuntimeError("down")):
+            self.assertEqual(geo_module.geocode("JFK Terminal 1"), TERMINAL_1)
+            self.assertEqual(
+                geo_module.geocode("180 Green Acres Road, East Valley Stream, NY"),
+                (40.6600991, -73.7160402))
+            # The 106 house number is not a snapshot entry: it
+            # resolves to the Valley Stream town coordinates, so the
+            # booking still goes through for a real nearby place.
+            self.assertEqual(
+                geo_module.geocode("106 Green Acres Road, Valley Stream, NY"),
+                (40.6631362, -73.7056955))
+            self.assertIsNone(geo_module.geocode("Nowhere Street 1"))
+
+    def test_snapshot_resolves_when_upstream_empty(self):
+        with mock.patch.object(geo_module, "_http_get_json",
+                               return_value=[]):
+            self.assertEqual(geo_module.geocode("JFK Terminal 1"), TERMINAL_1)
+            self.assertEqual(
+                geo_module.geocode("180 Green Acres Road, East Valley Stream, NY"),
+                (40.6600991, -73.7160402))
+            self.assertIsNone(geo_module.geocode("Nowhere Street 1"))
 
 
 class DistanceMilesCase(_CacheGuard):
@@ -285,6 +325,49 @@ class BookingExactMilesCase(unittest.TestCase):
 
         with mock.patch.object(geo_module, "geocode", side_effect=fake_geocode):
             resp = self.client.post("/api/bookings", json=self._payload())
+        self.assertEqual(resp.status_code, 400, resp.get_data(as_text=True))
+        self.assertIn("suggestions", resp.get_json()["error"])
+        with app_module.app.app_context():
+            self.assertEqual(app_module.Booking.query.count(), 0)
+
+    def test_booking_succeeds_for_snapshot_addresses_when_live_empty(self):
+        # Owner report 2026-12-06: typing the home address (no
+        # suggestion picked) 400d the booking because Render's
+        # Nominatim answers empty. With no network at all, the
+        # snapshot fallback must still create the booking for both
+        # of the owner's pickup phrasings.
+        town = (40.6631362, -73.7056955)
+        house = (40.6600991, -73.7160402)
+        for pickup, expected_coords in (
+                ("106 Green Acres Road, Valley Stream, NY", town),
+                ("180 Green Acres Road, East Valley Stream, NY", house)):
+            with mock.patch.object(geo_module, "_http_get_json",
+                                   return_value=[]):
+                resp = self.client.post("/api/bookings", json=self._payload(
+                    pickup=pickup, dropoff="JFK Terminal 1"))
+            self.assertEqual(resp.status_code, 201,
+                             resp.get_data(as_text=True))
+            expected_miles = round(
+                geo_module.haversine_miles(
+                    expected_coords[0], expected_coords[1],
+                    TERMINAL_1[0], TERMINAL_1[1]) * 1.3, 1)
+            with app_module.app.app_context():
+                booking = app_module.Booking.query.filter_by(
+                    pickup=pickup).first()
+                self.assertIsNotNone(booking)
+                self.assertEqual(float(booking.miles), expected_miles)
+                self.assertEqual(booking.pickup_lat, expected_coords[0])
+                self.assertEqual(booking.pickup_lng, expected_coords[1])
+                self.assertEqual(booking.dropoff_lat, TERMINAL_1[0])
+                self.assertEqual(booking.dropoff_lng, TERMINAL_1[1])
+                app_module.db.session.delete(booking)
+                app_module.db.session.commit()
+
+    def test_booking_still_rejects_unresolvable_address_when_live_empty(self):
+        with mock.patch.object(geo_module, "_http_get_json",
+                               return_value=[]):
+            resp = self.client.post("/api/bookings", json=self._payload(
+                pickup="Nowhere Street 1", dropoff="JFK Terminal 1"))
         self.assertEqual(resp.status_code, 400, resp.get_data(as_text=True))
         self.assertIn("suggestions", resp.get_json()["error"])
         with app_module.app.app_context():

@@ -4626,9 +4626,12 @@ def fare_preview():
     if vehicle_class is not None and vehicle_class not in ("sedan", "suv", "first"):
         return err("class must be sedan, suv or first.")
     miles, pickup_coords, dropoff_coords = geo_module.distance_miles(pickup, dropoff)
-    snapshot_fallback = False
-    snap_pickup_details = None
-    snap_dropoff_details = None
+    # Snapshot coordinates/details for both sides, read up front:
+    # distance_miles already resolves snapshot places through
+    # geocode()'s own snapshot fallback, so the explicit branch
+    # below only runs when a side is outside the snapshot entirely.
+    snap_pickup_coords, snap_pickup_details = geo_module.snapshot_coords(pickup)
+    snap_dropoff_coords, snap_dropoff_details = geo_module.snapshot_coords(dropoff)
     if miles is None:
         # Live geocoding failed — on Render, Nominatim answers
         # empty for the shared egress IPs, so typed addresses
@@ -4637,8 +4640,6 @@ def fare_preview():
         # Times Square, ...): it holds real Nominatim coordinates,
         # so no distance is invented; a place outside the snapshot
         # still returns the 400 below.
-        snap_pickup_coords, snap_pickup_details = geo_module.snapshot_coords(pickup)
-        snap_dropoff_coords, snap_dropoff_details = geo_module.snapshot_coords(dropoff)
         if snap_pickup_coords is None or snap_dropoff_coords is None:
             return err("We couldn't find one of the addresses you entered. "
                        "Please pick the pickup and drop-off from the address "
@@ -4647,7 +4648,19 @@ def fare_preview():
             snap_pickup_coords[0], snap_pickup_coords[1],
             snap_dropoff_coords[0], snap_dropoff_coords[1])
         pickup_coords, dropoff_coords = snap_pickup_coords, snap_dropoff_coords
-        snapshot_fallback = True
+    # The snapshot was used when either side's resolved coordinates
+    # are exactly the snapshot's coordinates for that address —
+    # whether they came from geocode()'s fallback or the explicit
+    # branch above. (Live Nominatim returns the same coordinates
+    # for these unmoving places, so the flag also reads True when
+    # live happened to agree with the snapshot; the coordinates,
+    # and therefore the fare, are identical either way.)
+    snapshot_fallback = (
+        (pickup_coords is not None and snap_pickup_coords is not None
+         and tuple(pickup_coords) == tuple(snap_pickup_coords))
+        or (dropoff_coords is not None and snap_dropoff_coords is not None
+            and tuple(dropoff_coords) == tuple(snap_dropoff_coords))
+    )
     geometry = None
     if pickup_coords and dropoff_coords:
         geometry = geo_module.route_geometry(
@@ -4660,8 +4673,10 @@ def fare_preview():
         dropoff,
         geometry,
     )
-    pickup_details = geo_module.geocode_address(pickup) or snap_pickup_details
-    dropoff_details = geo_module.geocode_address(dropoff) or snap_dropoff_details
+    pickup_details = geo_module.geocode_address(pickup) or (
+        snap_pickup_details if snapshot_fallback else None)
+    dropoff_details = geo_module.geocode_address(dropoff) or (
+        snap_dropoff_details if snapshot_fallback else None)
     miles_dec = Decimal(str(miles))
 
     def _legacy_view(cls):

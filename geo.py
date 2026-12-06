@@ -422,6 +422,13 @@ def geocode(address: str):
     The response's address details are cached alongside the
     coordinates (see geocode_state): the booking flow reads the US
     state from them without a second upstream request.
+
+    When live geocoding answers nothing, the committed places
+    snapshot is the last resort (see snapshot_coords): the
+    most-typed places resolve from real Nominatim coordinates, so
+    the booking flow no longer rejects a typed snapshot address
+    just because Render's Nominatim answers empty. A place outside
+    the snapshot still returns None, exactly as before.
     """
     key = (address or "").strip().lower()
     if not key:
@@ -433,6 +440,22 @@ def geocode(address: str):
         stripped = _strip_retry_words(address)
         if stripped is not None and stripped.strip().lower() != key:
             result, address_details, _errored = _geocode_query(stripped)
+    if result is None:
+        # Live geocoding answered nothing — on Render, Nominatim
+        # returns empty for the shared egress IPs, so typed
+        # addresses resolve to nothing and the booking flow rejects
+        # them (owner report 2026-12-06: "View options" never
+        # advances past a typed home address). Fall back to the
+        # committed places snapshot for the most-typed places
+        # (same offline data the fare preview already uses):
+        # real Nominatim coordinates, so no distance is invented.
+        # A place outside the snapshot still returns None and the
+        # caller rejects it, exactly as before. The snapshot
+        # resolution is cached like a live success, so the state /
+        # address details are warm for the booking flow below.
+        snap_coords, snap_details = snapshot_coords(address)
+        if snap_coords is not None:
+            result, address_details = snap_coords, snap_details
     if result is not None:
         if len(_geocode_cache) < _CACHE_LIMIT:
             _geocode_cache[key] = result
@@ -873,15 +896,35 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
         try:
             data = _photon_items(q, limit, bias_lat, bias_lon, _SEARCH_TIMEOUT)
         except Exception as exc2:
-            # never raise: autocomplete degrades to plain text
+            # never raise: autocomplete degrades to plain text, or
+            # to the snapshot fallback below when the query names a
+            # snapshot place.
             log.warning("place search Photon failed for %r: %s", q, exc2)
-            return []
+            data = []
     for raw in data:
         parsed = _parse_place(raw)
         if not parsed:
             continue
         result, cls, typ = parsed
         results.append(result)
+    if not results:
+        # Total upstream failure/empty: answer from the committed
+        # snapshot instead of an empty list (owner report 2026-12-06:
+        # any typed address returns no suggestions when Nominatim
+        # answers empty from Render). Only snapshot-seeded places
+        # can answer — an unseeded place falls through to the empty
+        # list below, exactly as before.
+        fallback = _snapshot_fallback_match(q, limit)
+        if fallback:
+            if len(_search_cache) < _CACHE_LIMIT:
+                _search_cache[key] = [
+                    dict(item, address=dict(item["address"]))
+                    for item in fallback
+                ]
+            return [
+                dict(item, address=dict(item["address"]))
+                for item in fallback
+            ]
     # A partial house address surfaces the committed snapshot house
     # first (e.g. "180 green acres" -> "180 Green Acres Road, East
     # Valley Stream, NY 11581"): Nominatim ranks by importance, not
@@ -889,12 +932,11 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
     # at all. The snapshot holds real Nominatim data, nothing
     # invented; ranking below still orders by distance, so from
     # another state the snapshot house sorts below local matches.
-    # Only when live results exist: a total upstream failure still
-    # returns an empty list (fail-soft), the snapshot is a ranking
-    # boost, not an offline fallback. And only when no upstream
-    # result already covers the same house (same house+road+postcode
-    # under a different display string) — the live upstream wording
-    # wins then.
+    # Only when live results exist (a total upstream failure is
+    # answered by the snapshot fallback above instead). And only
+    # when no upstream result already covers the same house (same
+    # house+road+postcode under a different display string) — the
+    # live upstream wording wins then.
     results = _dedupe_places(_rank_places(results, bias_lat, bias_lon))
     snapshot_hit = _snapshot_subset_match(q) if results else None
     if snapshot_hit is not None:
@@ -1127,6 +1169,79 @@ def _snapshot_smart_match(query):
     return None
 
 
+def _snapshot_match_tokens(text):
+    """Word tokens of a query with snapshot filler words stripped."""
+    return [w for w in re.findall(r"[a-z0-9]+", (text or "").lower())
+            if w not in _SNAPSHOT_FILLER_WORDS]
+
+
+def _snapshot_token_matches(typed, seeded):
+    """True when typed word t names seeded word s: equal, or t is a
+    prefix of s (at least 2 chars, so a bare "j" cannot match
+    everything starting with j). Partial typing ("term") must match
+    the full word ("terminal") for autocomplete."""
+    return typed == seeded or (len(typed) >= 2 and seeded.startswith(typed))
+
+
+def _snapshot_fallback_match(query, limit):
+    """Snapshot results for a typed query when live search is empty.
+
+    Scans the committed snapshot entries already in _search_cache
+    (seeded by load_places_snapshot; tests clear the cache, so they
+    see no snapshot here and keep exercising the live path). A
+    seeded entry matches when every typed word names a word of the
+    entry (partial typing: "180 Green Acres Road", "JFK Term") or
+    every word of the entry is named by the typed query (extra
+    words: "106 Green Acres Road, Valley Stream, NY" -> the
+    "Valley Stream" entry). Best match first: most typed words
+    matched, then most specific (longest) entry, then snapshot
+    order. Returns copies, deduplicated, truncated to limit — or []
+    when nothing in the snapshot matches, so an unseeded place
+    ("Madison Square Garden", "Jamaica Station") still returns [],
+    exactly as before. Never raises, never touches the network.
+    """
+    load_places_snapshot()  # no-op after the first load
+    typed = _snapshot_match_tokens(query)
+    if not typed:
+        return []
+    order = {q.lower(): i for i, q in enumerate(_POPULAR_SEARCH_QUERIES)}
+    scored = []
+    for (key_query, key_limit, _blat, _blon), results in _search_cache.items():
+        if key_limit != 5 or key_query not in order:
+            continue
+        seeded = _snapshot_match_tokens(key_query)
+        if not seeded:
+            continue
+        typed_set = set(typed)
+        # Direction A: every typed word names a seeded word
+        # (partial typing: "180 Green Acres Road", "JFK Term").
+        if all(any(_snapshot_token_matches(t, s) for s in seeded)
+               for t in typed):
+            matched = len(typed)
+        # Direction B: every seeded word appears exactly in the
+        # typed query (extra words: "106 Green Acres Road, Valley
+        # Stream, NY" -> the "Valley Stream" entry). Exact only —
+        # a prefix must not count here, or a typed fragment such
+        # as "new" would match the seeded "newark".
+        elif set(seeded) <= typed_set:
+            matched = sum(1 for t in typed if t in set(seeded))
+        else:
+            continue
+        scored.append((matched, len(seeded), order[key_query], results))
+    if not scored:
+        return []
+    scored.sort(key=lambda item: (-item[0], -item[1], item[2]))
+    out = []
+    for _matched, _seeded_len, _order, results in scored:
+        for item in results:
+            copied = dict(item, address=dict(item.get("address") or {}))
+            if "kind" not in copied:
+                copied["kind"] = (
+                    "airport" if copied.get("airport") else "address")
+            out.append(copied)
+    return _dedupe_places(out)[:limit]
+
+
 def snapshot_coords(address: str):
     """Coordinates + address details from the committed places snapshot.
 
@@ -1137,9 +1252,11 @@ def snapshot_coords(address: str):
     the longest matching query wins, so "jfk terminal 1" beats "jfk".
     The details dict is a copy, so callers cannot mutate the index.
     This is the offline fallback for the fare preview when live
-    geocoding answers nothing (see app.fare_preview); the booking
-    flow does NOT use it — typed booking addresses still go through
-    live geocoding, and unresolvable ones are rejected.
+    geocoding answers nothing (see app.fare_preview), and — since
+    2026-12-06 — for geocode() itself, so the booking flow also
+    resolves typed snapshot addresses instead of rejecting them
+    when Render's Nominatim answers empty. A place outside the
+    snapshot still returns (None, None).
     """
     load_places_snapshot()  # no-op after the first load
     key = (address or "").strip().lower()

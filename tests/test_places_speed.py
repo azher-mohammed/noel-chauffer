@@ -364,6 +364,74 @@ class TestSmartSnapshotMatch(SpeedTestCase):
         self.assertEqual(timeouts, [geo_module._SEARCH_TIMEOUT] * 2)
 
 
+class TestSnapshotFallbackOnEmpty(SpeedTestCase):
+    """search_places: when live search answers empty (the Render
+    behaviour — Nominatim returns nothing for the shared egress
+    IPs), snapshot-seeded places still return suggestions (owner
+    report 2026-12-06: any typed address returned no suggestions).
+    Unseeded places still return [], exactly as before."""
+
+    def _reseed(self):
+        geo_module._SNAPSHOT_LOADED = False
+        geo_module.load_places_snapshot()
+
+    def test_partial_house_address_returns_snapshot_house(self):
+        self._reseed()
+        with mock.patch.object(geo_module, "_http_get_json",
+                               return_value=[]):
+            results = geo_module.search_places("180 Green Acres Road")
+        self.assertGreaterEqual(len(results), 1)
+        self.assertIn("Green Acres Road", results[0]["display_name"])
+        self.assertEqual(results[0]["address"]["house_number"], "180")
+
+    def test_extra_words_return_town_result(self):
+        self._reseed()
+        with mock.patch.object(geo_module, "_http_get_json",
+                               return_value=[]):
+            results = geo_module.search_places(
+                "106 Green Acres Road, Valley Stream, NY")
+        self.assertGreaterEqual(len(results), 1)
+        self.assertIn("Valley Stream", results[0]["display_name"])
+
+    def test_partial_terminal_word_returns_terminals(self):
+        self._reseed()
+        with mock.patch.object(geo_module, "_http_get_json",
+                               return_value=[]):
+            results = geo_module.search_places("JFK Term")
+        self.assertGreaterEqual(len(results), 1)
+        self.assertTrue(any("Terminal" in r["display_name"]
+                            for r in results))
+
+    def test_partial_landmark_returns_snapshot_place(self):
+        self._reseed()
+        with mock.patch.object(geo_module, "_http_get_json",
+                               return_value=[]):
+            results = geo_module.search_places("Grand Cent")
+        self.assertGreaterEqual(len(results), 1)
+        self.assertIn("Grand Central", results[0]["display_name"])
+
+    def test_unseeded_place_still_returns_empty_list(self):
+        self._reseed()
+        with mock.patch.object(geo_module, "_http_get_json",
+                               return_value=[]):
+            self.assertEqual(
+                geo_module.search_places("Madison Square Garden"), [])
+            self.assertEqual(
+                geo_module.search_places("Jamaica Station"), [])
+            self.assertEqual(
+                geo_module.search_places("Some Random Street, New York"),
+                [])
+
+    def test_upstream_error_also_falls_back_to_snapshot(self):
+        self._reseed()
+        with mock.patch.object(
+                geo_module, "_http_get_json",
+                side_effect=urllib.error.URLError("down")):
+            results = geo_module.search_places("180 Green Acres Road")
+        self.assertGreaterEqual(len(results), 1)
+        self.assertIn("Green Acres Road", results[0]["display_name"])
+
+
 class TestPhotonFallback(SpeedTestCase):
     def _routed(self, nominatim_exc=True, photon_payload=None):
         def fake_get(url, *args, **kwargs):

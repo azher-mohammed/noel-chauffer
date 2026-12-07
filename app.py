@@ -8382,12 +8382,13 @@ def driver_earnings():
     rides = (Booking.query.filter_by(accepted_driver_id=driver.id, status="completed")
              .order_by(Booking.created_at.desc(), Booking.id.desc()).all())
     # Only completed, non-refunded trips count toward payout weeks.
-    # Amounts are hidden while prices are being updated (owner
-    # decision 2026-11-20): rides list without amounts, weeks keep
-    # dates + paid status only — never miles, fares, or totals.
+    # Amounts are shown to the driver (owner decision 2026-12-07,
+    # prices are settled now): total + per-week + per-ride driver
+    # earnings. Fares, miles and customer totals are never included.
     eligible = _payout_eligible(rides)
-    weeks = [{k: v for k, v in summary.items() if k != "total_earnings"}
-             for summary, _ in _group_payout_weeks(eligible)]
+    weeks = [summary for summary, _ in _group_payout_weeks(eligible)]
+    total_earnings = sum((money(b.driver_earnings) for b in eligible),
+                         Decimal("0.00"))
     ride_rows = []
     for b in eligible:
         w = _booking_week(b)
@@ -8397,6 +8398,7 @@ def driver_earnings():
             "route": f"{b.pickup} to {b.dropoff}" if b.dropoff else b.pickup,
             "vehicle_class": booking_vehicle_class(b),
             "vehicle_class_label": class_label(booking_vehicle_class(b)),
+            "earnings": num(money(b.driver_earnings)),
             "completed_date": completion_date(b.completed_at, b.created_at).isoformat(),
             "week_start": w["start"].isoformat(),
             "week_end": w["end"].isoformat(),
@@ -8406,6 +8408,7 @@ def driver_earnings():
         })
     return jsonify({
         "completed_rides": len(eligible),
+        "total_earnings": num(total_earnings),
         "weeks": weeks,
         "rides": ride_rows,
     })

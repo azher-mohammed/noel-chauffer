@@ -238,7 +238,9 @@ class PayoutApiCase(unittest.TestCase):
                                headers={"X-Driver-Token": token})
         body = resp.get_json()
         self.assertEqual(body["completed_rides"], 2)
-        self.assertNotIn("total_earnings", body)
+        # Amounts are shown to the driver (owner decision 2026-12-07):
+        # $95.00 per ride, $190.00 total.
+        self.assertEqual(D(str(body["total_earnings"])), D("190.00"))
         weeks = body["weeks"]
         self.assertEqual(len(weeks), 2)
         # Newest week first.
@@ -246,13 +248,14 @@ class PayoutApiCase(unittest.TestCase):
         self.assertEqual((weeks[0]["start"], weeks[0]["end"], weeks[0]["due_date"]),
                          ("2026-11-30", "2026-12-06", "2026-12-07"))
         self.assertEqual(weeks[0]["ride_count"], 1)
-        self.assertNotIn("total_earnings", weeks[0])
+        self.assertEqual(D(str(weeks[0]["total_earnings"])), D("95.00"))
         self.assertEqual(weeks[0]["status"], "unpaid")
         self.assertIs(weeks[0]["paid"], False)
         self.assertEqual(weeks[1]["index"], 0)
         self.assertEqual((weeks[1]["start"], weeks[1]["end"], weeks[1]["due_date"]),
                          ("2026-11-16", "2026-11-22", "2026-11-23"))
         self.assertEqual(weeks[1]["ride_count"], 1)
+        self.assertEqual(D(str(weeks[1]["total_earnings"])), D("95.00"))
         # Per-ride list is kept, with week + payout info per ride.
         rides = {r["id"]: r for r in body["rides"]}
         self.assertEqual(rides[b1]["week_start"], "2026-11-16")
@@ -262,7 +265,8 @@ class PayoutApiCase(unittest.TestCase):
         self.assertIs(rides[b1]["payout_paid"], False)
         self.assertEqual(rides[b2]["week_start"], "2026-11-30")
         self.assertEqual(rides[b2]["due_date"], "2026-12-07")
-        self.assertNotIn("earnings", rides[b1])
+        self.assertEqual(D(str(rides[b1]["earnings"])), D("95.00"))
+        self.assertEqual(D(str(rides[b2]["earnings"])), D("95.00"))
         # The same money is still visible to the owner: $95 in each week.
         self.owner_login()
         payouts = self.client.get("/api/owner/payouts").get_json()
@@ -280,7 +284,8 @@ class PayoutApiCase(unittest.TestCase):
                                headers={"X-Driver-Token": token}).get_json()
         self.assertEqual(len(body["weeks"]), 1)
         self.assertEqual(body["weeks"][0]["ride_count"], 2)
-        self.assertNotIn("total_earnings", body["weeks"][0])
+        self.assertEqual(D(str(body["weeks"][0]["total_earnings"])), D("275.00"))
+        self.assertEqual(D(str(body["total_earnings"])), D("275.00"))
         self.owner_login()
         payouts = self.client.get("/api/owner/payouts").get_json()
         # One-way $95.00 + 3h hourly sedan driver $180.00 = $275.00.
@@ -374,7 +379,7 @@ class PayoutApiCase(unittest.TestCase):
         week0 = [w for w in body["weeks"] if w["index"] == 0][0]
         self.assertEqual(week0["status"], "unpaid")
         self.assertEqual(week0["ride_count"], 2)
-        self.assertNotIn("total_earnings", week0)
+        self.assertEqual(D(str(week0["total_earnings"])), D("190.00"))
         self.assertEqual(D(str(self.owner_summary()["driver_owed"])), D("95.00"))
 
     # -- owed math ---------------------------------------------------------
@@ -447,7 +452,7 @@ class PayoutApiCase(unittest.TestCase):
                                headers={"X-Driver-Token": token}).get_json()
         self.assertEqual(body["completed_rides"], 0)
         self.assertEqual(body["weeks"], [])
-        self.assertNotIn("total_earnings", body)
+        self.assertEqual(D(str(body["total_earnings"])), D("0.00"))
         self.owner_login()
         self.assertEqual(D(str(self.owner_summary()["driver_owed"])), D("0.00"))
         payouts = self.client.get("/api/owner/payouts").get_json()

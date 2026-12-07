@@ -5409,10 +5409,20 @@ def create_booking():
         if hours_dec < HOURLY_MIN_HOURS or hours_dec > HOURLY_MAX_HOURS:
             return err("Hourly bookings need 2 to 24 hours.")
         # Blacklane-style hourly (owner decision 2026-11-20): the
-        # customer picks a vehicle class, like Blacklane.
+        # customer picks a vehicle class, like Blacklane. The class
+        # is picked on the separate class step AFTER View options
+        # (website hourly-class-step, native app choose-experience),
+        # so a create without a class defaults to sedan — exactly
+        # like one-way — and the class step changes it before
+        # paying via POST /vehicle-class. An explicitly sent valid
+        # class is still respected; an invalid one falls back to
+        # sedan instead of blocking the booking (owner 2026-12-06:
+        # hourly "View options" went nowhere in the app with
+        # "vehicle_class must be sedan, suv or first." because the
+        # app sends no class at creation).
         vehicle_class = (data.get("vehicle_class") or "").strip().lower()
         if vehicle_class not in ("sedan", "suv", "first"):
-            return err("vehicle_class must be sedan, suv or first.")
+            vehicle_class = "sedan"
         booking.hours = hours_dec
         booking.miles = None
         booking.vehicle_class = vehicle_class

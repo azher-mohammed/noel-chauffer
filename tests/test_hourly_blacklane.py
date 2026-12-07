@@ -212,16 +212,27 @@ class HourlyBlacklaneCase(unittest.TestCase):
             "ride_type": "hourly", "vehicle_class": "sedan"})
         self.assertEqual(resp.status_code, 400)
 
-    # -- class required ------------------------------------------------------
-    def test_class_required(self):
+    # -- class defaults to sedan at creation --------------------------------
+    # Owner 2026-12-06: the native app sends no vehicle_class at
+    # creation (the class is picked on the class step after View
+    # options), so hourly "View options" died with "vehicle_class
+    # must be sedan, suv or first." A missing or invalid class now
+    # defaults to sedan — exactly like one-way — and the class step
+    # changes it before paying. An explicitly sent valid class is
+    # still respected (see test_2_hour_totals_per_class).
+    def test_missing_class_defaults_to_sedan(self):
         resp = self.book_hourly(vehicle_class=None)
-        self.assertEqual(resp.status_code, 400, resp.get_data(as_text=True)[:200])
-        with app_module.app.app_context():
-            self.assertEqual(app_module.Booking.query.count(), 0)
+        self.assertEqual(resp.status_code, 201, resp.get_data(as_text=True)[:200])
+        booking = resp.get_json()["booking"]
+        self.assertEqual(booking["vehicle_class"], "sedan")
+        self.assertTrue(approx(booking["total"], "218.32"), booking)
 
-    def test_unknown_class_rejected(self):
+    def test_unknown_class_defaults_to_sedan(self):
         resp = self.book_hourly(vehicle_class="luxury")
-        self.assertEqual(resp.status_code, 400, resp.get_data(as_text=True)[:200])
+        self.assertEqual(resp.status_code, 201, resp.get_data(as_text=True)[:200])
+        booking = resp.get_json()["booking"]
+        self.assertEqual(booking["vehicle_class"], "sedan")
+        self.assertTrue(approx(booking["total"], "218.32"), booking)
 
     # -- class switch before payment ----------------------------------------
     def test_hourly_class_switch_reprices_before_payment(self):

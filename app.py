@@ -2227,6 +2227,11 @@ class Driver(db.Model):
     # English, so drivers registered before the picker existed keep
     # working exactly as before.
     chat_language = db.Column(db.String(10), nullable=True)
+    # Emergency contact (name and/or phone, free text) the driver can
+    # set himself from the portal profile screen (driver portal
+    # redesign, 2026-12-10). Nullable: added by the startup ALTER
+    # below; drivers who never set one read as None.
+    emergency_contact = db.Column(db.String(120), nullable=True)
     car_model = db.Column(db.String(120), nullable=False)
     car_year = db.Column(db.Integer, nullable=True)  # nullable: drivers registered before the year field existed
     # Vehicle class derived from car_model at registration ("sedan" |
@@ -2344,6 +2349,15 @@ class DriverDocument(db.Model):
     # Resets only when the driver re-uploads the document with a
     # different expiry date, so a new expiry gets its own alert.
     expiry_alert_sent_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    # Owner review state (driver portal redesign, 2026-12-10):
+    # "approved" | "pending" | "rejected". Nullable + default
+    # "approved" so every document stored before this existed reads
+    # as approved (added to the live database by the startup ALTER
+    # below with DEFAULT 'approved'). New uploads/re-uploads are set
+    # to "pending" explicitly. Review status NEVER blocks a driver
+    # in this phase — only an expired stored expiry date pauses a
+    # registration, exactly as before.
+    review_status = db.Column(db.String(20), nullable=True, default="approved")
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
     __table_args__ = (db.UniqueConstraint("driver_id", "doc_type"),)
@@ -2773,6 +2787,41 @@ class SupportMessage(db.Model):
     category = db.Column(db.String(30), nullable=True)
 
 
+class DriverSupportTicket(db.Model):
+    """A support ticket from a signed-in driver (driver portal
+    redesign, 2026-12-10), separate from the customer SupportMessage
+    widget above: these carry the driver's identity, so the owner
+    can reply and the driver reads the reply in his own portal.
+    Emergency alerts are tickets too — category "emergency",
+    flagged True — so they surface in the same owner list (urgent)
+    instead of needing a second alert table. `driver_id` and
+    `booking_id` are plain integers with no foreign keys (mirroring
+    EmergencyCancel) and `driver_name` is a snapshot, so the record
+    survives the test-only driver clear and booking cleanup instead
+    of blocking them. A new table, so create_all() creates it on
+    the live database too."""
+    __tablename__ = "driver_support_tickets"
+    id = db.Column(db.Integer, primary_key=True)
+    driver_id = db.Column(db.Integer, nullable=False)
+    driver_name = db.Column(db.String(120), nullable=False, default="")
+    # general | payment | ride | booking | passenger | vehicle |
+    # document | account | admin | emergency | other
+    category = db.Column(db.String(30), nullable=False, default="general")
+    message = db.Column(db.Text, nullable=False)
+    # open | replied | closed
+    status = db.Column(db.String(20), nullable=False, default="open")
+    # True for emergency alerts (owner sees them urgent).
+    flagged = db.Column(db.Boolean, nullable=False, default=False)
+    booking_id = db.Column(db.Integer, nullable=True)
+    # Optional location sent with an emergency alert.
+    latitude = db.Column(db.Float, nullable=True)
+    longitude = db.Column(db.Float, nullable=True)
+    read_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    reply_text = db.Column(db.Text, nullable=True)
+    replied_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
 with app.app_context():
     db.create_all()
     # create_all() never alters an existing table, so add the
@@ -3182,6 +3231,31 @@ with app.app_context():
                     _conn.execute(_sa_text(_ddl))
     except Exception as exc:  # logged, never fatal at startup
         log.warning("support triage column check failed: %s", exc)
+    # Same pattern for the driver portal redesign columns
+    # (2026-12-10): the driver's emergency contact and the document
+    # review status. Both nullable; review_status carries DEFAULT
+    # 'approved' so documents stored before this existed read as
+    # approved — no existing driver is put into review retroactively
+    # and review status never blocks going online in this phase.
+    # (The driver_support_tickets table itself is new, so
+    # create_all() above creates it.)
+    try:
+        from sqlalchemy import inspect as _sa_inspect
+        from sqlalchemy import text as _sa_text
+
+        _dcols = [c["name"] for c in _sa_inspect(db.engine).get_columns("drivers")]
+        if "emergency_contact" not in _dcols:
+            with db.engine.begin() as _conn:
+                _conn.execute(_sa_text(
+                    "ALTER TABLE drivers ADD COLUMN emergency_contact VARCHAR(120)"))
+        _ddcols = [c["name"] for c in _sa_inspect(db.engine).get_columns("driver_documents")]
+        if "review_status" not in _ddcols:
+            with db.engine.begin() as _conn:
+                _conn.execute(_sa_text(
+                    "ALTER TABLE driver_documents ADD COLUMN "
+                    "review_status VARCHAR(20) DEFAULT 'approved'"))
+    except Exception as exc:  # logged, never fatal at startup
+        log.warning("driver portal column check failed: %s", exc)
 
 # --------------------------------------------------------------- helpers ---
 
@@ -3724,6 +3798,19 @@ def driver_docs_status(driver):
         else:
             status[doc_type] = "completed" if doc_type in present else "missing"
     return status
+
+
+DOC_REVIEW_STATUSES = ("approved", "pending", "rejected")
+
+
+def doc_review_status(doc):
+    """A document's owner review status. NULL / unknown (rows stored
+    before the column existed) reads as "approved", so no existing
+    driver is put into review retroactively. getattr-based so a row
+    read before the startup ALTER ran degrades the same way. Review
+    status never blocks a driver in this phase."""
+    status = getattr(doc, "review_status", None)
+    return status if status in DOC_REVIEW_STATUSES else "approved"
 
 
 def bank_masked(driver):
@@ -7451,6 +7538,9 @@ def register_driver():
             mime=mime, original_name=original_name,
             file_hash=hashlib.sha256(data).hexdigest(),
             file_path=save_photo_to_disk("docs", data, mime, original_name),
+            # New uploads wait for owner review (portal redesign
+            # 2026-12-10); pending never blocks the driver.
+            review_status="pending",
             expires_on=expiries.get(doc_type)))
     db.session.commit()
     return jsonify({"driver": {
@@ -7554,6 +7644,10 @@ def driver_reupload_document():
         existing.file_path = save_photo_to_disk(
             "docs", data, mime, original_name)
         existing.expires_on = expires
+        # A fresh upload goes back to owner review (portal redesign
+        # 2026-12-10); pending never blocks — the expiry block above
+        # is computed from expiry dates only, exactly as before.
+        existing.review_status = "pending"
         doc = existing
     else:
         doc = DriverDocument(
@@ -7561,6 +7655,7 @@ def driver_reupload_document():
             mime=mime, original_name=original_name,
             file_hash=new_hash,
             file_path=save_photo_to_disk("docs", data, mime, original_name),
+            review_status="pending",
             expires_on=expires)
         db.session.add(doc)
     db.session.commit()
@@ -7569,6 +7664,7 @@ def driver_reupload_document():
             "doc_type": doc.doc_type,
             "label": label,
             "expires_on": doc.expires_on.isoformat() if doc.expires_on else None,
+            "review_status": doc_review_status(doc),
         },
         "expiry_blocked": is_driver_expiry_blocked(driver),
     })
@@ -7592,6 +7688,9 @@ def driver_me():
         "state": driver.state,
         "city": driver.city,
         "chat_language": driver_chat_language(driver),
+        # Portal profile edit (2026-12-10): free-text emergency
+        # contact, None until the driver sets one.
+        "emergency_contact": getattr(driver, "emergency_contact", None),
         "car_model": driver.car_model,
         "car_year": driver.car_year,
         "vehicle_class": driver_vehicle_class(driver),
@@ -7601,6 +7700,11 @@ def driver_me():
         "vin": driver.vin,
         "vehicle_body_type": driver.vehicle_body_type,
         "docs": driver_docs_status(driver),
+        # Owner review state per stored document (portal redesign
+        # 2026-12-10); documents stored before review existed read
+        # as "approved". Display only — never blocks going online.
+        "doc_review_statuses": {doc.doc_type: doc_review_status(doc)
+                                for doc in driver.documents},
         "bank_masked": bank_masked(driver),
         "available": driver.available,
         "suspended_until": iso(driver_suspension_end(driver)),
@@ -7612,12 +7716,14 @@ def driver_me():
         "expiry_blocked": is_driver_expiry_blocked(driver, today),
         "expired_docs": [{"doc_type": d.doc_type,
                           "label": ALL_DOC_LABELS.get(d.doc_type, d.doc_type),
-                          "expires_on": d.expires_on.isoformat()}
+                          "expires_on": d.expires_on.isoformat(),
+                          "review_status": doc_review_status(d)}
                          for d in expired_documents(driver, today)],
         "expiring_docs": [{"doc_type": d.doc_type,
                            "label": ALL_DOC_LABELS.get(d.doc_type, d.doc_type),
                            "expires_on": d.expires_on.isoformat(),
-                           "days_left": (d.expires_on - today).days}
+                           "days_left": (d.expires_on - today).days,
+                           "review_status": doc_review_status(d)}
                           for d in expiring_documents(driver, today)],
         "doc_expiries": {doc.doc_type: (doc.expires_on.isoformat()
                                         if doc.expires_on else None)
@@ -8463,6 +8569,474 @@ def driver_earnings():
         "weeks": weeks,
         "rides": ride_rows,
     })
+
+
+# ------------------------------------------- driver portal redesign ---
+# Additive backend for the driver portal redesign (owner approved
+# 2026-12-10). Every endpoint is token-scoped to the signed-in driver
+# (require_driver) and returns ONLY that driver's own records.
+# Earnings-only rule holds throughout: no fare, miles, customer total
+# or any customer price figure in any payload below.
+
+DRIVER_SUPPORT_CATEGORIES = (
+    "general", "payment", "ride", "booking", "passenger", "vehicle",
+    "document", "account", "admin", "emergency", "other",
+)
+DRIVER_SUPPORT_STATUSES = ("open", "replied", "closed")
+
+
+def _driver_support_row(ticket, owner=False):
+    row = {
+        "id": ticket.id,
+        "category": ticket.category,
+        "message": ticket.message,
+        "status": ticket.status,
+        "flagged": bool(ticket.flagged),
+        "emergency": ticket.category == "emergency",
+        "booking_id": ticket.booking_id,
+        "latitude": ticket.latitude,
+        "longitude": ticket.longitude,
+        "reply_text": ticket.reply_text,
+        "replied_at": iso(ticket.replied_at),
+        "created_at": iso(ticket.created_at),
+    }
+    if owner:
+        driver = db.session.get(Driver, ticket.driver_id)
+        row.update({
+            "driver_id": ticket.driver_id,
+            "driver_name": (driver.name if driver
+                            else getattr(ticket, "driver_name", "") or None),
+            "driver_phone": driver.phone if driver else None,
+            "read": ticket.read_at is not None,
+            "read_at": iso(ticket.read_at),
+        })
+    return row
+
+
+def _clean_support_category(value):
+    category = str(value or "general").strip().lower()
+    return category if category in DRIVER_SUPPORT_CATEGORIES else "other"
+
+
+@app.route("/api/drivers/me/cancelled-rides", methods=["GET"])
+def driver_cancelled_rides():
+    """The signed-in driver's own cancelled bookings, newest pickup
+    first. A booking the customer cancelled after this driver
+    accepted it keeps accepted_driver_id, so it shows here; a ride
+    the driver himself cancelled is re-dispatched to other drivers
+    (status back to "offered", driver unlinked) and is not a
+    cancelled booking, so it does not. Route/date/passenger only —
+    no earnings, fare, miles or customer price."""
+    driver, error = require_driver()
+    if error:
+        return error
+    rides = (Booking.query
+             .filter(Booking.accepted_driver_id == driver.id,
+                     Booking.status == "cancelled")
+             .order_by(Booking.date.desc(), Booking.time.desc(),
+                       Booking.id.desc())
+             .all())
+    return jsonify({"cancelled_rides": [{
+        "id": b.id,
+        "booking_id": b.id,
+        "pickup": b.pickup,
+        "dropoff": b.dropoff,
+        "route": f"{b.pickup} to {b.dropoff}" if b.dropoff else b.pickup,
+        "date": b.date,
+        "time": b.time,
+        "status": b.status,
+        # Only the customer cancel endpoint sets status "cancelled"
+        # (a driver cancel re-dispatches instead), so this is exact.
+        "cancelled_by": "customer",
+        "ride_type": b.ride_type,
+        "is_return": bool(getattr(b, "is_return", False)),
+        "vehicle_class": booking_vehicle_class(b),
+        "vehicle_class_label": class_label(booking_vehicle_class(b)),
+        "passenger_name": b.customer_name,
+        "customer_name": b.customer_name,
+    } for b in rides]})
+
+
+@app.route("/api/drivers/me/earnings/statement", methods=["GET"])
+def driver_earnings_statement():
+    """CSV download of the signed-in driver's own earnings.
+
+    ?week_index=N limits it to that payout week (same anchored
+    2026-11-16 weeks as /earnings, due start + 7 days);
+    ?week=current is the week containing today (New York);
+    no parameter (or ?week=all) is every completed, non-refunded
+    ride. Columns: date,booking_id,route,earnings,payout_status.
+    Earnings only — never fare, miles or the customer price. An
+    empty statement is still a valid CSV (header only)."""
+    driver, error = require_driver()
+    if error:
+        return error
+    week_index = None
+    raw_week = (request.args.get("week") or "").strip().lower()
+    raw_index = request.args.get("week_index")
+    if raw_index is not None and str(raw_index).strip() != "":
+        try:
+            week_index = int(raw_index)
+        except (TypeError, ValueError):
+            return err("week_index must be an integer.")
+    elif raw_week == "current":
+        week_index = week_for(_today_ny())["index"]
+    elif raw_week not in ("", "all"):
+        return err("week must be 'current' or 'all', or pass week_index.")
+    rides = (Booking.query
+             .filter_by(accepted_driver_id=driver.id, status="completed")
+             .all())
+    members = _payout_eligible(rides)
+    if week_index is not None:
+        members = [b for b in members
+                   if _booking_week(b)["index"] == week_index]
+    members.sort(key=lambda b: (completion_date(b.completed_at, b.created_at),
+                                b.id))
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["date", "booking_id", "route", "earnings",
+                     "payout_status"])
+    for b in members:
+        writer.writerow([
+            completion_date(b.completed_at, b.created_at).isoformat(),
+            b.id,
+            f"{b.pickup} to {b.dropoff}" if b.dropoff else b.pickup,
+            f"{money(b.driver_earnings):.2f}",
+            "paid" if b.payout_paid else "unpaid",
+        ])
+    response = Response(output.getvalue(), mimetype="text/csv")
+    suffix = f"-week-{week_index}" if week_index is not None else ""
+    response.headers["Content-Disposition"] = (
+        f"attachment; filename=noel-earnings-statement{suffix}.csv")
+    return response
+
+
+@app.route("/api/drivers/me/support", methods=["POST"])
+def driver_support_create():
+    """Open a support ticket as the signed-in driver. Body:
+    {category, message}. The owner sees it in
+    GET /api/owner/driver-support and can reply there; the driver
+    reads the reply from GET /api/drivers/me/support."""
+    driver, error = require_driver()
+    if error:
+        return error
+    data = request.get_json(silent=True) or {}
+    message = data.get("message")
+    if not isinstance(message, str) or not message.strip():
+        return err("message is required.")
+    category = _clean_support_category(data.get("category"))
+    ticket = DriverSupportTicket(
+        driver_id=driver.id, driver_name=driver.name, category=category,
+        message=message.strip()[:4000], status="open",
+        flagged=(category == "emergency"))
+    db.session.add(ticket)
+    db.session.commit()
+    return jsonify({"ok": True,
+                    "ticket": _driver_support_row(ticket)}), 201
+
+
+@app.route("/api/drivers/me/support", methods=["GET"])
+def driver_support_list():
+    """The signed-in driver's own support tickets, newest first,
+    including any owner reply. Never another driver's tickets."""
+    driver, error = require_driver()
+    if error:
+        return error
+    tickets = (DriverSupportTicket.query
+               .filter_by(driver_id=driver.id)
+               .order_by(DriverSupportTicket.id.desc())
+               .limit(100).all())
+    return jsonify({"tickets": [_driver_support_row(t) for t in tickets]})
+
+
+@app.route("/api/drivers/me/emergency", methods=["POST"])
+def driver_emergency_alert():
+    """Emergency alert from the signed-in driver: creates a flagged
+    category="emergency" support ticket the owner sees urgent in
+    GET /api/owner/driver-support and the owner notifications feed.
+    Body is optional: {message, booking_id, latitude, longitude}
+    (lat/lng accepted as aliases). A booking_id, when given, must be
+    this driver's own accepted booking; it also leaves an
+    emergency_alert event on that booking for the owner alerts list.
+    """
+    driver, error = require_driver()
+    if error:
+        return error
+    data = request.get_json(silent=True) or {}
+    message = data.get("message") or data.get("note") or ""
+    if not isinstance(message, str):
+        return err("message must be text.")
+    message = message.strip()[:4000] or "Emergency alert from driver."
+    booking = None
+    if data.get("booking_id") is not None:
+        try:
+            booking_id = int(data["booking_id"])
+        except (TypeError, ValueError):
+            return err("booking_id must be an integer.")
+        booking = Booking.query.filter_by(
+            id=booking_id, accepted_driver_id=driver.id).first()
+        if booking is None:
+            return err("Booking not found.", 404)
+    coords = {}
+    for field, aliases, low, high in (
+            ("latitude", ("latitude", "lat"), -90.0, 90.0),
+            ("longitude", ("longitude", "lng", "lon"), -180.0, 180.0)):
+        value = next((data[a] for a in aliases if data.get(a) is not None),
+                     None)
+        if value is None:
+            coords[field] = None
+            continue
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            return err(f"{field} must be a number.")
+        if not (low <= value <= high):
+            return err(f"{field} is out of range.")
+        coords[field] = value
+    ticket = DriverSupportTicket(
+        driver_id=driver.id, driver_name=driver.name,
+        category="emergency", message=message,
+        status="open", flagged=True,
+        booking_id=booking.id if booking else None,
+        latitude=coords["latitude"], longitude=coords["longitude"])
+    db.session.add(ticket)
+    if booking is not None:
+        add_event(booking.id, "emergency_alert",
+                  f"Emergency alert from driver {driver.name} on "
+                  f"booking #{booking.id}: {message}")
+    db.session.commit()
+    return jsonify({"ok": True,
+                    "ticket": _driver_support_row(ticket)}), 201
+
+
+@app.route("/api/drivers/me/notifications", methods=["GET"])
+def driver_notifications():
+    """Polling notifications feed for the signed-in driver, built
+    live from existing records — no new table. Aggregates: new job
+    offers count, the next upcoming pickup (urgent within the
+    1-hour reminder window), expired/expiring documents, documents
+    the owner rejected in review, unpaid payout weeks due within
+    3 days or overdue, and owner replies on the driver's support
+    tickets. Urgent first, then newest. Earnings figures are the
+    driver's own pay only."""
+    driver, error = require_driver()
+    if error:
+        return error
+    today = _today_ny()
+    now = utcnow()
+    items = []  # (priority_rank, sort_dt, row); rank 0 = urgent
+
+    def add(priority, sort_dt, row):
+        if sort_dt is not None and sort_dt.tzinfo is None:
+            sort_dt = sort_dt.replace(tzinfo=timezone.utc)
+        row["priority"] = priority
+        row["created_at"] = iso(sort_dt)
+        items.append((0 if priority == "urgent" else 1, sort_dt, row))
+
+    # New job offers: reuse the offers endpoint itself so class,
+    # exclusion, conflict, suspension and expiry rules match exactly.
+    offers_payload = driver_offers().get_json(silent=True)
+    offers_count = len(offers_payload) if isinstance(offers_payload, list) else 0
+    if offers_count:
+        add("normal", now, {
+            "id": "offers",
+            "type": "offers",
+            "title": "New job offers",
+            "message": (f"You have {offers_count} job "
+                        f"offer{'s' if offers_count != 1 else ''} waiting."),
+            "count": offers_count,
+        })
+
+    # Next upcoming pickup within 24 hours (urgent inside the
+    # 1-hour reminder window).
+    upcoming = []
+    for b in (Booking.query
+              .filter(Booking.accepted_driver_id == driver.id,
+                      Booking.status.in_(("accepted", "en_route",
+                                          "arrived")))
+              .order_by(Booking.date, Booking.time, Booking.id).all()):
+        start = _pickup_dt(b.date, b.time)
+        if start is not None and now <= start <= now + timedelta(hours=24):
+            upcoming.append((start, b))
+    if upcoming:
+        start, b = min(upcoming, key=lambda pair: pair[0])
+        soon = start - now <= PICKUP_REMINDER_WINDOW
+        add("urgent" if soon else "normal", start, {
+            "id": f"pickup-{b.id}",
+            "type": "pickup_reminder",
+            "title": "Pickup coming up",
+            "message": (f"Pickup {b.date} at {b.time} from {b.pickup}."
+                        + (f" Drop-off: {b.dropoff}." if b.dropoff else "")),
+            "booking_id": b.id,
+            "date": b.date,
+            "time": b.time,
+            "pickup": b.pickup,
+            "dropoff": b.dropoff,
+        })
+
+    # Expired (urgent) / expiring-soon documents.
+    for doc in expired_documents(driver, today):
+        label = ALL_DOC_LABELS.get(doc.doc_type, doc.doc_type)
+        add("urgent", doc.created_at, {
+            "id": f"document-expired-{doc.id}",
+            "type": "document_expired",
+            "title": f"{label} expired",
+            "message": (f"Your {label} expired on "
+                        f"{doc.expires_on.isoformat()}. Upload a new, "
+                        "valid document to reactivate your registration."),
+            "doc_type": doc.doc_type,
+            "expires_on": doc.expires_on.isoformat(),
+        })
+    for doc in expiring_documents(driver, today):
+        label = ALL_DOC_LABELS.get(doc.doc_type, doc.doc_type)
+        days_left = (doc.expires_on - today).days
+        add("normal", doc.created_at, {
+            "id": f"document-expiring-{doc.id}",
+            "type": "document_expiring",
+            "title": f"{label} expiring soon",
+            "message": (f"Your {label} expires on "
+                        f"{doc.expires_on.isoformat()} "
+                        f"({days_left} day{'s' if days_left != 1 else ''} "
+                        "left)."),
+            "doc_type": doc.doc_type,
+            "expires_on": doc.expires_on.isoformat(),
+            "days_left": days_left,
+        })
+
+    # Documents the owner rejected in review (display only — review
+    # status never blocks the driver in this phase).
+    for doc in driver.documents:
+        if doc_review_status(doc) == "rejected":
+            label = ALL_DOC_LABELS.get(doc.doc_type, doc.doc_type)
+            add("normal", doc.created_at, {
+                "id": f"document-review-{doc.id}",
+                "type": "document_review_rejected",
+                "title": f"{label} needs a new upload",
+                "message": (f"Your {label} was not approved in review. "
+                            "Please upload a clear, valid photo."),
+                "doc_type": doc.doc_type,
+                "review_status": "rejected",
+            })
+
+    # Unpaid payout weeks due within 3 days or overdue (anchored
+    # weeks, due start + 7 days — unchanged).
+    eligible = _payout_eligible(
+        Booking.query.filter_by(accepted_driver_id=driver.id,
+                                status="completed").all())
+    groups = {}
+    for b in eligible:
+        if b.payout_paid:
+            continue
+        w = _booking_week(b)
+        groups.setdefault(w["index"], (w, []))[1].append(b)
+    for week_index, (w, members) in groups.items():
+        due = w["due_date"]
+        if due < today:
+            priority = "urgent"
+        elif due <= today + timedelta(days=3):
+            priority = "normal"
+        else:
+            continue
+        amount = sum((money(b.driver_earnings) for b in members),
+                     Decimal("0.00"))
+        newest = max((b.completed_at or b.created_at) for b in members)
+        add(priority, newest, {
+            "id": f"payout-{week_index}",
+            "type": "payout_overdue" if priority == "urgent" else "payout_due",
+            "title": ("Payout overdue" if priority == "urgent"
+                      else "Payout due soon"),
+            "message": (f"Your payout of ${amount:.2f} for "
+                        f"{len(members)} ride"
+                        f"{'s' if len(members) != 1 else ''} "
+                        f"({w['start'].isoformat()} to "
+                        f"{w['end'].isoformat()}) is due "
+                        f"{due.isoformat()}."),
+            "week_index": week_index,
+            "due_date": due.isoformat(),
+            "amount": num(amount),
+            "ride_count": len(members),
+        })
+
+    # Owner replies on the driver's own support tickets.
+    replied = (DriverSupportTicket.query
+               .filter(DriverSupportTicket.driver_id == driver.id,
+                       DriverSupportTicket.reply_text.isnot(None))
+               .order_by(DriverSupportTicket.id.desc())
+               .limit(20).all())
+    for ticket in replied:
+        add("normal", ticket.replied_at or ticket.created_at, {
+            "id": f"support-reply-{ticket.id}",
+            "type": "support_reply",
+            "title": "Support reply",
+            "message": ticket.reply_text,
+            "ticket_id": ticket.id,
+            "category": ticket.category,
+        })
+
+    epoch = datetime.min.replace(tzinfo=timezone.utc)
+    items.sort(key=lambda item: (item[0], -(item[1] or epoch).timestamp()))
+    notifications = [row for _rank, _dt, row in items]
+    return jsonify({
+        "notifications": notifications,
+        "urgent_count": sum(1 for n in notifications
+                            if n["priority"] == "urgent"),
+        "offers_count": offers_count,
+        "support_reply_count": len(replied),
+    })
+
+
+@app.route("/api/drivers/me/profile", methods=["POST"])
+def driver_profile_edit():
+    """Edit the signed-in driver's own profile contact fields.
+    ONLY phone and emergency_contact can change here — any other
+    field in the body is ignored, never applied. Phone must look
+    like a phone number (7-15 digits) and must not belong to
+    another driver; emergency_contact is free text (name and/or
+    phone, up to 120 characters) and an empty value clears it."""
+    driver, error = require_driver()
+    if error:
+        return error
+    data = request.get_json(silent=True) or {}
+    if "phone" not in data and "emergency_contact" not in data:
+        return err("Nothing to update: send phone and/or emergency_contact.")
+    if "phone" in data:
+        phone = data.get("phone")
+        if not isinstance(phone, str) or not phone.strip():
+            return err("Please enter a valid phone number.")
+        phone = phone.strip()
+        digits = "".join(ch for ch in phone if ch.isdigit())
+        if not (7 <= len(digits) <= 15) or len(phone) > 40:
+            return err("Please enter a valid phone number.")
+        other = (Driver.query.filter(Driver.phone == phone,
+                                     Driver.id != driver.id).first())
+        if other is not None:
+            return err("That phone number is already used by another "
+                       "driver account.", 409)
+    else:
+        phone = None
+    # Validate everything before applying anything, so a bad field
+    # never leaves a half-applied edit behind.
+    contact = _sentinel = object()
+    if "emergency_contact" in data:
+        raw_contact = data.get("emergency_contact")
+        if raw_contact is None:
+            contact = None
+        elif not isinstance(raw_contact, str):
+            return err("emergency_contact must be text.")
+        elif len(raw_contact.strip()) > 120:
+            return err("emergency_contact is too long (120 characters max).")
+        else:
+            contact = raw_contact.strip() or None
+    if phone is not None:
+        driver.phone = phone
+    if contact is not _sentinel:
+        driver.emergency_contact = contact
+    db.session.commit()
+    return jsonify({"ok": True, "driver": {
+        "id": driver.id,
+        "phone": driver.phone,
+        "emergency_contact": getattr(driver, "emergency_contact", None),
+    }})
 
 
 # ------------------------------------------------- driver payout setup ---
@@ -9961,6 +10535,103 @@ def owner_support_message_reply(message_id):
     })
 
 
+@app.route("/api/owner/driver-support", methods=["GET"])
+def owner_driver_support():
+    """Driver support tickets for the owner (driver portal redesign
+    2026-12-10), newest first. Optional ?status=open|replied|closed
+    and ?category= filters. Emergency alerts are flagged tickets in
+    this same list. PIN session, like every owner endpoint."""
+    error = require_owner()
+    if error:
+        return error
+    query = DriverSupportTicket.query
+    status = (request.args.get("status") or "").strip().lower()
+    if status:
+        if status not in DRIVER_SUPPORT_STATUSES:
+            return err("status must be open, replied or closed.")
+        query = query.filter_by(status=status)
+    category = (request.args.get("category") or "").strip().lower()
+    if category:
+        query = query.filter_by(category=category)
+    tickets = query.order_by(DriverSupportTicket.id.desc()).limit(200).all()
+    return jsonify({
+        "tickets": [_driver_support_row(t, owner=True) for t in tickets],
+        "unread_count": (DriverSupportTicket.query
+                         .filter(DriverSupportTicket.read_at.is_(None))
+                         .count()),
+        "open_count": (DriverSupportTicket.query
+                       .filter_by(status="open").count()),
+    })
+
+
+@app.route("/api/owner/driver-support/<int:ticket_id>/reply",
+           methods=["POST"])
+def owner_driver_support_reply(ticket_id):
+    """Reply to one driver support ticket. Unlike customer support
+    messages, the driver reads this reply in his own portal
+    (GET /api/drivers/me/support), so it is delivered in-app; no
+    email/SMS is sent. Sets status to "replied" unless the ticket
+    was closed, which reopens it as "replied"."""
+    error = require_owner()
+    if error:
+        return error
+    ticket = db.session.get(DriverSupportTicket, ticket_id)
+    if not ticket:
+        return err("Support ticket not found.", 404)
+    data = request.get_json(silent=True) or {}
+    text = data.get("text") or data.get("reply_text")
+    if not isinstance(text, str) or not text.strip():
+        return err("text is required.")
+    now = utcnow()
+    ticket.reply_text = text.strip()[:4000]
+    ticket.replied_at = now
+    ticket.read_at = now
+    ticket.status = "replied"
+    db.session.commit()
+    return jsonify({"ok": True, "delivered": True,
+                    "ticket": _driver_support_row(ticket, owner=True)})
+
+
+@app.route("/api/owner/driver-support/<int:ticket_id>/status",
+           methods=["POST"])
+def owner_driver_support_status(ticket_id):
+    """Set one driver support ticket's status: open | replied |
+    closed."""
+    error = require_owner()
+    if error:
+        return error
+    ticket = db.session.get(DriverSupportTicket, ticket_id)
+    if not ticket:
+        return err("Support ticket not found.", 404)
+    data = request.get_json(silent=True) or {}
+    status = str(data.get("status") or "").strip().lower()
+    if status not in DRIVER_SUPPORT_STATUSES:
+        return err("status must be open, replied or closed.")
+    ticket.status = status
+    if ticket.read_at is None:
+        ticket.read_at = utcnow()
+    db.session.commit()
+    return jsonify({"ok": True,
+                    "ticket": _driver_support_row(ticket, owner=True)})
+
+
+@app.route("/api/owner/driver-support/<int:ticket_id>/read",
+           methods=["POST"])
+def owner_driver_support_read(ticket_id):
+    """Mark one driver support ticket read (owner triage)."""
+    error = require_owner()
+    if error:
+        return error
+    ticket = db.session.get(DriverSupportTicket, ticket_id)
+    if not ticket:
+        return err("Support ticket not found.", 404)
+    if ticket.read_at is None:
+        ticket.read_at = utcnow()
+        db.session.commit()
+    return jsonify({"ok": True,
+                    "ticket": _driver_support_row(ticket, owner=True)})
+
+
 # Booking event types that need the owner's eye first in the
 # notifications feed (cancel/problem family; see add_event calls).
 _NOTIFICATION_URGENT_EVENT_MARKERS = (
@@ -10070,6 +10741,28 @@ def owner_notifications():
                       else "Unread support message"),
             "message": m.text,
             "support_message_id": m.id,
+        })
+
+    # Unread driver support tickets (portal redesign 2026-12-10):
+    # emergency alerts are urgent, other tickets normal.
+    unread_tickets = (DriverSupportTicket.query
+                      .filter(DriverSupportTicket.read_at.is_(None))
+                      .order_by(DriverSupportTicket.id.desc()).all())
+    for t in unread_tickets:
+        driver = db.session.get(Driver, t.driver_id)
+        name = (driver.name if driver
+                else getattr(t, "driver_name", "") or "A driver")
+        emergency = t.category == "emergency" or bool(t.flagged)
+        add("urgent" if emergency else "normal", t.created_at, {
+            "id": f"driver-support-{t.id}",
+            "type": "driver_emergency" if emergency else "driver_support",
+            "title": ("Driver emergency alert" if emergency
+                      else "Driver support ticket"),
+            "message": f"{name}: {t.message}",
+            "driver_id": t.driver_id,
+            "ticket_id": t.id,
+            "category": t.category,
+            "booking_id": t.booking_id,
         })
 
     # Recent booking events (latest 50): cancelled/problem = urgent.
@@ -10264,6 +10957,11 @@ def owner_drivers():
         "doc_expiries": {doc.doc_type: (doc.expires_on.isoformat()
                                         if doc.expires_on else None)
                          for doc in d.documents},
+        # Owner review state per document (portal redesign
+        # 2026-12-10); pre-review documents read as "approved".
+        "doc_review_statuses": {doc.doc_type: doc_review_status(doc)
+                                for doc in d.documents},
+        "emergency_contact": getattr(d, "emergency_contact", None),
         "bank_masked": bank_masked(d),
     } for d in drivers])
 
@@ -10406,6 +11104,38 @@ def owner_document(doc_id):
         return err("Document not found.", 404)
     return _serve_photo(doc.file_path, lambda: doc.file, doc.mime,
                         doc.file_hash)
+
+
+@app.route("/api/owner/documents/<int:doc_id>/review", methods=["POST"])
+def owner_document_review(doc_id):
+    """Set one driver document's review status: approved | pending |
+    rejected (driver portal redesign 2026-12-10). Display/triage
+    only in this phase — review status never blocks the driver from
+    going online or taking offers; only an expired stored expiry
+    date pauses a registration, exactly as before."""
+    error = require_owner()
+    if error:
+        return error
+    doc = (DriverDocument.query
+           .options(_orm_defer(DriverDocument.file))
+           .filter_by(id=doc_id).first())
+    if not doc:
+        return err("Document not found.", 404)
+    data = request.get_json(silent=True) or {}
+    status = str(data.get("review_status") or data.get("status")
+                 or "").strip().lower()
+    if status not in DOC_REVIEW_STATUSES:
+        return err("review_status must be approved, pending or rejected.")
+    doc.review_status = status
+    db.session.commit()
+    return jsonify({"ok": True, "document": {
+        "id": doc.id,
+        "driver_id": doc.driver_id,
+        "doc_type": doc.doc_type,
+        "label": ALL_DOC_LABELS.get(doc.doc_type, doc.doc_type),
+        "review_status": doc_review_status(doc),
+        "expires_on": doc.expires_on.isoformat() if doc.expires_on else None,
+    }})
 
 
 @app.route("/api/owner/drivers/<int:driver_id>/photo", methods=["GET"])

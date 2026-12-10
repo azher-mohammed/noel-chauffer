@@ -763,7 +763,14 @@
        from the unpaid pay weeks — the driver's own earnings only). */
     payoutSetup: null,
     unpaidCashout: null,
-    payoutFeeRate: 0.015
+    payoutFeeRate: 0.015,
+    /* Portal redesign caches (real API data only). */
+    offers: [],
+    earningsData: null,
+    cancelledRides: null,
+    notifications: null,
+    rideTab: "new",
+    histFilter: "all"
   };
 
   function $(id) { return document.getElementById(id); }
@@ -813,7 +820,7 @@
   }
 
   /* ---------- Screens ---------- */
-  var SCREENS = ["login", "register", "home", "trip", "earnings", "tax", "documents", "profile"];
+  var SCREENS = ["login", "register", "home", "rides", "trip", "earnings", "history", "tax", "documents", "notifications", "support", "profile"];
   function showScreen(name) {
     SCREENS.forEach(function (s) {
       var el = $("screen-" + s);
@@ -823,13 +830,21 @@
        Home button shows only on the signed-in screens that show the
        tab bar (home, earnings, tax, documents, profile). */
     hide($("home-menu"));
-    if (name === "login" || name === "register" || name === "trip") {
+    var signedIn = name !== "login" && name !== "register";
+    document.body.classList.toggle("portal-signed-in", signedIn);
+    if (!signedIn) {
       hide($("tabbar"));
+      hide($("portal-side"));
       hide($("home-menu-btn"));
     } else {
       show($("tabbar"));
+      show($("portal-side"));
       show($("home-menu-btn"));
+      var navName = name === "trip" ? "rides" : name;
       document.querySelectorAll("#tabbar button").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-screen") === navName);
+      });
+      document.querySelectorAll("#side-nav button").forEach(function (b) {
         b.classList.toggle("active", b.getAttribute("data-screen") === name);
       });
     }
@@ -844,14 +859,25 @@
     var seo = document.querySelector(".seo-drive");
     if (seo) { if (name === "login" || name === "register") show(seo); else hide(seo); }
     window.scrollTo(0, 0);
-    if (name === "home") { refreshOffers(); }
+    if (name === "home") { refreshOffers(); refreshNextJobs(); loadEarnings(); loadNotifications(true); }
+    if (name === "rides") { refreshOffers(); refreshNextJobs(); renderRides(); loadEarnings(); loadCancelledRides(); }
+    if (name === "trip" && !state.trip) { restoreActiveTrip(); renderTripEmpty(); }
     if (name === "earnings") { loadEarnings(); loadPayoutSetup(); }
+    if (name === "history") { loadEarnings(); loadCancelledRides(); }
+    if (name === "notifications") { loadNotifications(); }
+    if (name === "support") { loadSupport(); }
     if (name === "tax") { loadTaxInfo(); }
     if (name === "documents") { renderDocuments(); }
     if (name === "profile") { renderProfile(); loadDriverReferral(); }
   }
-  document.querySelectorAll("#tabbar button").forEach(function (b) {
+  document.querySelectorAll("#tabbar button, #side-nav button").forEach(function (b) {
     b.addEventListener("click", function () { showScreen(b.getAttribute("data-screen")); });
+  });
+  document.querySelectorAll("[data-goto]").forEach(function (b) {
+    b.addEventListener("click", function () { showScreen(b.getAttribute("data-goto")); });
+  });
+  document.querySelectorAll("[data-chat-us]").forEach(function (b) {
+    b.addEventListener("click", function () { window.open("/", "_blank", "noopener"); });
   });
 
   /* ---------- Home menu (top-left) ---------- */
@@ -941,7 +967,8 @@
     /* Load the alerted-offer set before the first poll, so a refresh
        never re-rings an old offer and a new offer rings at once. */
     loadSeenOfferIds();
-    showScreen("home");
+    var hashScreen = String(window.location.hash || "").replace("#", "");
+    showScreen(SCREENS.indexOf(hashScreen) !== -1 && hashScreen !== "login" && hashScreen !== "register" ? hashScreen : "home");
     startOffersPolling();
     restoreActiveTrip();
   }
@@ -971,7 +998,8 @@
       customer_phone: b.customer_phone,
       flight_number: b.flight_number || null,
       airline_name: b.airline_name || null,
-      terminal: b.terminal || null
+      terminal: b.terminal || null,
+      earnings: pickNumber(b, ["earnings", "driver_earnings"])
     };
   }
   function restoreActiveTrip() {
@@ -994,11 +1022,24 @@
 
   function renderHello() {
     var line = $("hello-line");
-    if (state.driver && state.driver.name) {
-      line.textContent = "Hello, " + state.driver.name;
+    var d = state.driver || {};
+    if (d.name) {
+      line.textContent = "Hello, " + d.name;
       show(line);
     } else {
       hide(line);
+    }
+    var first = String(d.name || "").trim().split(/\s+/)[0] || "";
+    if ($("home-welcome")) $("home-welcome").innerHTML = "Welcome" + (first ? ", <span class=\"gold-word\">" + esc(first) + "</span>" : "");
+    var initials = String(d.name || "N").trim().split(/\s+/).map(function (w) { return w.charAt(0); }).slice(0, 2).join("").toUpperCase() || "N";
+    if ($("home-avatar")) $("home-avatar").textContent = initials;
+    var car = [d.car_year, d.car_model].filter(Boolean).join(" ");
+    var meta = [classLabelFor(d), car].filter(Boolean).join(" · ");
+    if ($("home-meta")) $("home-meta").textContent = meta;
+    if ($("home-status-pill")) {
+      var blocked = d.expiry_blocked || suspensionEnd();
+      $("home-status-pill").textContent = blocked ? "Registration paused" : "Approved driver";
+      $("home-status-pill").className = "pill " + (blocked ? "pill-bad" : "pill-ok");
     }
   }
 
@@ -1611,6 +1652,7 @@
           state.driver = d;
           state.available = !!d.available;
           renderAvailability();
+          renderHello();
         }
       })
       .catch(function () { /* leave the toggle as it was */ });
@@ -1664,7 +1706,8 @@
     if (suspensionEnd()) {
       btn.textContent = "Go online";
       btn.classList.remove("on");
-      btn.disabled = true;
+      btn.disabled = false;
+      renderAvailState(false);
       return;
     }
     /* An expired document pauses the registration (owner decision
@@ -1673,7 +1716,8 @@
     if (state.driver && state.driver.expiry_blocked) {
       btn.textContent = "Go online";
       btn.classList.remove("on");
-      btn.disabled = true;
+      btn.disabled = false;
+      renderAvailState(false);
       return;
     }
     btn.disabled = false;
@@ -1684,6 +1728,11 @@
       btn.textContent = "Go online";
       btn.classList.remove("on");
     }
+    renderAvailState(state.available);
+  }
+  function renderAvailState(online) {
+    var el = $("avail-state");
+    if (el) el.textContent = online ? "You are ONLINE" : "You are OFFLINE";
   }
   $("avail-toggle").addEventListener("click", function () {
     unlockAudio();
@@ -1696,11 +1745,14 @@
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
         if (!res.ok) {
-          /* e.g. suspended: re-read the driver record so the
-             suspension banner shows instead of a flipped toggle. */
+          /* Surface the server message (e.g. 409 expired document /
+             suspension) instead of silently flipping back. */
+          var msg = (res.j && (res.j.error || res.j.message)) || "That change could not be saved.";
+          if ($("avail-error")) $("avail-error").textContent = msg;
           refreshDriverState();
           return;
         }
+        if ($("avail-error")) $("avail-error").textContent = "";
         state.available = next;
         renderAvailability();
         refreshOffers();
@@ -1809,7 +1861,7 @@
   function startOffersPolling() {
     if (state.offersTimer) clearInterval(state.offersTimer);
     state.offersTimer = setInterval(function () {
-      if (!$("screen-home").classList.contains("hidden") && !state.trip) {
+      if ((!$("screen-home").classList.contains("hidden") || !$("screen-rides").classList.contains("hidden")) && !state.trip) {
         refreshOffers();
       } else if (!$("screen-trip").classList.contains("hidden") && state.trip) {
         /* Second-job cards (owner 2026-11-25): a job that arrives
@@ -1854,7 +1906,11 @@
           }
           if (!anyLeft) stopOfferTone();
         }
+        state.offers = list;
         renderOffers(list);
+        updateNavBadges();
+        renderHomeNext();
+        if (!$("screen-rides").classList.contains("hidden")) renderRides();
         /* The same offers render on the trip screen too (second-job
            cards, owner 2026-11-25), and the queued next job is
            refreshed alongside them. */
@@ -1878,8 +1934,13 @@
     if (cls) when += (when ? " · " : "") + cls;
     if (o.ride_type === "hourly") when += (when ? " · " : "") + "By the hour" + (o.hours ? " · " + o.hours + " hour(s)" : "");
     else if (o.is_return) when += (when ? " · " : "") + "Return trip";
-    var html = '<div class="route">' + route + "</div>" +
-      '<div class="when">' + esc(when) + "</div>";
+    var earn = pickNumber(o, ["earnings", "driver_earnings"]);
+    var html = '<div class="offer-top"><span class="offer-id">#' + esc(offerId(o)) + '</span>' +
+      (cls ? '<span class="pill pill-info">' + esc(cls) + "</span>" : "") +
+      '<span class="pill pill-warn">New request</span></div>' +
+      '<div class="route">' + route + "</div>" +
+      '<div class="when">' + esc(when) + "</div>" +
+      (earn !== null ? '<div class="offer-earnings"><span class="mut">Your earnings</span> <b>' + money(earn) + "</b></div>" : "");
     if (o.route_url) {
       html += '<a class="route-link" href="' + esc(o.route_url) + '" target="_blank" rel="noopener">Google Maps ↗</a>';
     }
@@ -1969,6 +2030,9 @@
       .then(function (j) {
         state.nextJobs = Array.isArray(j) ? j : (j.next_jobs || []);
         renderTripNextJobs();
+        renderHomeNext();
+        updateHomeStats();
+        if (!$("screen-rides").classList.contains("hidden")) renderRides();
       })
       .catch(function () { /* keep the current next-job card on a failed check */ });
   }
@@ -2160,9 +2224,10 @@
       flightEl.textContent = "";
       hide(flightEl);
     }
-    /* PAUSED (owner decision 2026-11-20): no earnings shown on the
-       trip screen. */
-    $("trip-earnings").innerHTML = "";
+    if ($("trip-id-label")) $("trip-id-label").textContent = t.id ? "#" + t.id : "";
+    var tripEarn = pickNumber(t, ["earnings", "driver_earnings"]);
+    $("trip-earnings").innerHTML = tripEarn !== null
+      ? '<span class="mut">Your earnings</span> <b class="gold-amount">' + money(tripEarn) + "</b>" : "";
     /* Digital name sign: every pickup. The driver holds the phone
        up so the customer can spot their name. (Owner 2026-11-24:
        "Name sign mein customer ka naam aana chaiye" — was airport
@@ -2286,12 +2351,16 @@
     } catch (e) { cb(null); }
   }
   function renderStages() {
+    /* 7-step journey mapped onto the 4 server stages:
+       stageIndex 0 en_route, 1 arrived, 2 start, 3 complete. */
+    var nowStep = [2, 3, 4, 6][state.stageIndex];
+    if (nowStep === undefined) nowStep = 6;
     var items = document.querySelectorAll("#stage-list li");
     items.forEach(function (li, i) {
       var tick = li.querySelector(".tick");
       li.classList.remove("done", "current");
-      if (i < state.stageIndex) { li.classList.add("done"); tick.textContent = "✓"; }
-      else if (i === state.stageIndex) { li.classList.add("current"); tick.textContent = "●"; }
+      if (i < nowStep || (state.stageIndex === 3 && i === 5)) { li.classList.add("done"); tick.textContent = "✓"; }
+      else if (i === nowStep) { li.classList.add("current"); tick.textContent = "●"; }
       else { tick.textContent = ""; }
     });
     var current = STAGES[state.stageIndex];
@@ -2553,6 +2622,16 @@
   function fireStageAdvance() {
     var current = STAGES[state.stageIndex];
     if (!current || !state.trip || state.advancing) return;
+    if (current === "complete" && !state.completeConfirmed) {
+      showConfirm("Complete this trip?",
+        "Waiting minutes and any extra distance are recorded at completion. This cannot be undone.",
+        "Yes, complete trip", function () {
+          state.completeConfirmed = true;
+          fireStageAdvance();
+        });
+      return;
+    }
+    state.completeConfirmed = false;
     var btn = $("trip-next-btn");
     btn.disabled = true;
     state.advancing = true;
@@ -2844,11 +2923,12 @@
       var count = pickNumber(w, ["ride_count", "rides", "rideCount"]);
       var card = document.createElement("div");
       card.className = "pay-week";
+      var weekTotal = pickNumber(w, ["total_earnings", "earnings", "amount"]);
       card.innerHTML =
         '<div class="pw-top"><div class="pw-range">' + esc(fmtDay(w.start) + " – " + fmtDay(w.end)) + "</div>" +
-        '<span class="badge ' + (paid ? "done" : "todo") + '">' + (paid ? "Paid" : "Unpaid") + "</span></div>" +
-        '<div class="pw-meta">Due ' + esc(fmtDay(w.due_date)) +
-        (count !== null ? " · " + count + " ride(s)" : "") + "</div>";
+        '<span class="pill ' + (paid ? "pill-ok" : "pill-warn") + '">' + (paid ? "Paid" : "Pending") + "</span></div>" +
+        '<div class="pw-meta">' + (count !== null ? count + " ride(s)" : "") +
+        (weekTotal !== null ? ' · <b class="gold-amount">' + money(weekTotal) + "</b>" : "") + "</div>";
       box.appendChild(card);
     });
   }
@@ -2857,10 +2937,13 @@
       .then(function (r) { return r.json(); })
       .then(function (j) {
         var weeks = j.weeks || j.pay_periods || j.payouts || [];
+        state.earningsData = j;
         renderPayoutWeeks(weeks);
-        /* PAUSED (owner decision 2026-11-20): amounts are hidden, so
-           there is nothing available to cash out. */
-        state.unpaidCashout = 0;
+        state.unpaidCashout = weeks.reduce(function (sum, w) {
+          var paid = w.paid === true || w.status === "paid";
+          var amt = pickNumber(w, ["total_earnings", "earnings", "amount"]) || 0;
+          return paid ? sum : sum + amt;
+        }, 0);
         renderPayoutSetup();
         var list = Array.isArray(j) ? j : (j.earnings || j.rides || j.completed || []);
         var box = $("earnings-list");
@@ -2879,13 +2962,21 @@
           } else if (r.payout_status === "unpaid" || r.payout_paid === false) {
             meta += (meta ? " · " : "") + "Unpaid";
           }
+          var amt = pickNumber(r, ["earnings", "driver_earnings"]);
           var div = document.createElement("div");
           div.className = "earn-item";
-          div.innerHTML = "<div><div class=\"r\">" + (route || "Ride") + "</div><div class=\"m\">" + esc(meta) + "</div></div>";
+          div.innerHTML = "<div><div class=\"r\">" + (r.id ? "#" + esc(r.id) + " · " : "") + (route || "Ride") +
+            "</div><div class=\"m\">" + esc(meta) + "</div></div>" +
+            '<div class="a gold-amount">' + money(amt === null ? 0 : amt) + "</div>";
           box.appendChild(div);
         });
-        /* PAUSED (owner decision 2026-11-20): amounts are hidden. */
-        $("earnings-sum").textContent = "Amounts are hidden while prices are being updated.";
+        var total = pickNumber(j, ["total_earnings", "total"]);
+        if (total === null) total = list.reduce(function (sum, r) {
+          return sum + (pickNumber(r, ["earnings", "driver_earnings"]) || 0);
+        }, 0);
+        $("earnings-sum").textContent = money(total);
+        renderEarningsStats(j, list, weeks);
+        renderHistory();
         if (!list.length) {
           show($("earnings-empty"));
         } else {
@@ -2943,11 +3034,10 @@
     } else {
       debitEl.textContent = "No debit card linked — link one to cash out instantly";
     }
-    /* PAUSED (owner decision 2026-11-20): instant cash-out is paused
-       and no amount is shown. */
-    cashoutAmount.textContent = "Paused while prices are being updated.";
+    var cashout = state.unpaidCashout || 0;
+    cashoutAmount.textContent = money(cashout);
     if (cashoutBtn) {
-      cashoutBtn.disabled = true;
+      cashoutBtn.disabled = !(cashout > 0 && s.debit_card_linked);
     }
   }
 
@@ -3028,9 +3118,6 @@
     var result = $("payout-cashout-result");
     err.textContent = "";
     result.textContent = "";
-    /* PAUSED (owner decision 2026-11-20): instant cash-out is paused. */
-    err.textContent = "Instant cash-out is paused while prices are being updated. Please check back soon.";
-    return;
     var gross = state.unpaidCashout;
     if (!gross || gross <= 0) {
       err.textContent = "There are no unpaid earnings to cash out.";
@@ -3075,8 +3162,8 @@
     fetch("/api/drivers/me/tax-info", { headers: authHeaders() })
       .then(function (r) { return r.json(); })
       .then(function (j) {
-        /* PAUSED (owner decision 2026-11-20): amounts are hidden. */
-        $("tax-earnings-2026").textContent = "Amounts are hidden while prices are being updated.";
+        var taxTotal = pickNumber(j, ["total_earnings", "earnings_year", "total"]);
+        $("tax-earnings-2026").textContent = taxTotal !== null ? money(taxTotal) : "See Earnings for your totals.";
         var rides = pickNumber(j, ["completed_rides_year", "ride_count"]);
         $("tax-rides-2026").textContent = rides !== null
           ? rides + (rides === 1 ? " completed ride" : " completed rides") + " in 2026"
@@ -3124,10 +3211,20 @@
     DOC_TYPE_ORDER.forEach(function (docType) {
       if (byKey[docType] === undefined) return;
       var done = docIsComplete(byKey[docType]);
+      var expList0 = (state.driver && state.driver.expired_docs) || [];
+      var soonList0 = (state.driver && state.driver.expiring_docs) || [];
+      var isExp0 = expList0.some(function (x) { return x.doc_type === docType; });
+      var isSoon0 = soonList0.some(function (x) { return x.doc_type === docType; });
+      var review = ((state.driver && state.driver.doc_review_statuses) || {})[docType];
+      var pill = isExp0 ? '<span class="pill pill-bad">Expired</span>'
+        : review === "rejected" ? '<span class="pill pill-bad">Rejected — re-upload</span>'
+        : isSoon0 ? '<span class="pill pill-warn">Expiring soon</span>'
+        : review === "pending" ? '<span class="pill pill-info">Pending review</span>'
+        : done ? '<span class="pill pill-ok">Approved</span>'
+        : '<span class="pill pill-info">Pending review</span>';
       var row = document.createElement("div");
       row.className = "doc-status";
-      row.innerHTML = '<span class="name">' + esc(DOC_TYPE_LABELS[docType] || docType) + "</span>" +
-        '<span class="badge ' + (done ? "done" : "todo") + '">' + (done ? "Completed" : "Items remaining") + "</span>";
+      row.innerHTML = '<span class="name">' + esc(DOC_TYPE_LABELS[docType] || docType) + "</span>" + pill;
       box.appendChild(row);
       /* Expiry (owner decision 2026-11-19): show the stored expiry
          date, and a re-upload box when the document is expired or
@@ -3148,11 +3245,11 @@
                       : ("Expires " + expDate));
         box.appendChild(expEl);
       }
-      if (done && (isExpired || expiring)) {
+      if (true) {
         var hasExpiry = ((state.driver && state.driver.expiry_doc_types) || []).indexOf(docType) !== -1;
         var up = document.createElement("div");
         up.className = "doc-reupload";
-        var upHtml = '<label class="doc-reupload-label">Upload a new, valid document</label>' +
+        var upHtml = '<label class="doc-reupload-label">' + ((isExpired || expiring) ? "Upload a new, valid document" : "Re-upload") + '</label>' +
           '<input type="file" class="doc-reupload-file" accept="image/*,.pdf">';
         if (hasExpiry) {
           upHtml += '<label class="doc-reupload-label">Expiry date — as printed on the document</label>' +
@@ -3226,7 +3323,9 @@
     if (photo && typeof photo === "string" && photo.indexOf("http") === 0) {
       html += '<img src="' + esc(photo) + '" alt="Profile photo">';
     }
-    html += '<div class="profile-row"><span class="k">Name</span><span>' + esc(d.name || "—") + "</span></div>" +
+    html += (d.id ? '<div class="profile-row"><span class="k">Driver ID</span><span>' + esc(d.id) + "</span></div>" : "") +
+      '<div class="profile-row"><span class="k">Status</span><span>' + (d.expiry_blocked ? "Registration paused — document expired" : "Approved driver") + "</span></div>" +
+      '<div class="profile-row"><span class="k">Name</span><span>' + esc(d.name || "—") + "</span></div>" +
       '<div class="profile-row"><span class="k">Phone</span><span>' + esc(d.phone || "—") + "</span></div>" +
       '<div class="profile-row"><span class="k">Email</span><span>' + esc(d.email || "—") + "</span></div>" +
       (d.state ? '<div class="profile-row"><span class="k">State</span><span>' + esc(d.state) + "</span></div>" : "") +
@@ -3236,8 +3335,11 @@
       '<div class="profile-row"><span class="k">Plate</span><span>' + esc(d.plate || "—") + "</span></div>" +
       (d.vin ? '<div class="profile-row"><span class="k">VIN</span><span>' + esc(d.vin) + "</span></div>" : "") +
       (d.vehicle_body_type ? '<div class="profile-row"><span class="k">Body type</span><span>' + esc(d.vehicle_body_type) + "</span></div>" : "") +
+      '<div class="profile-row"><span class="k">Emergency contact</span><span>' + esc(d.emergency_contact || "Not set") + "</span></div>" +
       '<div class="profile-row"><span class="k">Bank account</span><span>' + esc(bankText) + "</span></div>";
     $("profile-card").innerHTML = html;
+    if ($("profile-phone")) $("profile-phone").value = d.phone || "";
+    if ($("profile-emergency")) $("profile-emergency").value = d.emergency_contact || "";
   }
   /* ---------- Driver referral ---------- */
   /* Owner decision 2026-11-18: the driver referral is a shareable
@@ -3281,8 +3383,9 @@
     var box = $("driver-referral-earnings");
     if (!box) return;
     var maxJobs = pickNumber(j, ["max_jobs_per_driver"]) || 15;
-    /* PAUSED (owner decision 2026-11-20): no referral amounts shown. */
-    var html = '<p class="form-note">Referral amounts are hidden while prices are being updated.</p>';
+    var refTotal = pickNumber(j, ["total_earnings", "referral_earnings", "earnings"]);
+    var html = refTotal !== null
+      ? '<p class="form-note">Referral earnings so far: <b class="gold-amount">' + money(refTotal) + "</b></p>" : "";
     var friends = (j && j.referred_drivers) || [];
     if (!friends.length) {
       html += '<p class="form-note">No friends referred yet. Share your link to get started.</p>';
@@ -3343,6 +3446,516 @@
     state.driver = null;
     state.trip = null;
     window.location.reload();
+  });
+
+  /* ============================================================
+     Driver portal redesign (owner-approved preview, 2026-12-10):
+     9 pages — Home, My Rides, Active Ride, Earnings, Ride History,
+     Documents, Notifications, Support, Profile. All data is real
+     API data; empty states are honest ($0 / none). The driver sees
+     ONLY his own earnings — never fare, miles, or customer price.
+     New endpoints are coded defensively: a 404 (endpoint not live
+     yet) degrades to an honest empty/unavailable state.
+     ============================================================ */
+  function apiJson(url, opts) {
+    opts = opts || {};
+    opts.headers = authHeaders(opts.headers || {});
+    return fetch(url, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        return { ok: r.ok, status: r.status, j: j };
+      });
+    });
+  }
+  function isoDay(d) {
+    var m = String(d.getMonth() + 1).padStart(2, "0");
+    var day = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+  function rideDay(r) { return String(r.completed_date || r.date || "").slice(0, 10); }
+  function rideAmount(r) { return pickNumber(r, ["earnings", "driver_earnings"]) || 0; }
+
+  /* ---------- Confirm modal ---------- */
+  var confirmCallback = null;
+  function showConfirm(title, body, confirmLabel, cb) {
+    $("portal-modal-title").textContent = title;
+    $("portal-modal-body").textContent = body;
+    $("portal-modal-confirm").textContent = confirmLabel || "Confirm";
+    confirmCallback = cb;
+    show($("portal-modal"));
+  }
+  function hideConfirm() { hide($("portal-modal")); confirmCallback = null; }
+  if ($("portal-modal-confirm")) $("portal-modal-confirm").addEventListener("click", function () {
+    var cb = confirmCallback;
+    hideConfirm();
+    if (cb) cb();
+  });
+  if ($("portal-modal-cancel")) $("portal-modal-cancel").addEventListener("click", hideConfirm);
+  if ($("portal-modal")) $("portal-modal").addEventListener("click", function (e) {
+    if (e.target === $("portal-modal")) hideConfirm();
+  });
+
+  /* ---------- Emergency ---------- */
+  document.querySelectorAll("[data-emergency]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      showConfirm("Emergency assistance",
+        "This alerts the Noel Chauffer office right away with your active ride details. For immediate danger call 911 first.",
+        "Send emergency alert", function () {
+          apiJson("/api/drivers/me/emergency", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ booking_id: state.trip ? state.trip.id : null,
+              message: "Emergency assistance requested from the driver portal.",
+              lat: state.lastPosition ? state.lastPosition.lat : null,
+              lng: state.lastPosition ? state.lastPosition.lng : null })
+          }).then(function (res) {
+            if (res.ok) {
+              showConfirm("Alert sent", "The Noel Chauffer office has been alerted. Stay safe.", "OK", function () {});
+            } else {
+              showConfirm("Could not send alert",
+                (res.j && (res.j.error || res.j.message)) ||
+                "Emergency alert is not available right now. For immediate danger call 911.",
+                "OK", function () {});
+            }
+          }).catch(function () {
+            showConfirm("Could not send alert",
+              "No connection. For immediate danger call 911.", "OK", function () {});
+          });
+        });
+    });
+  });
+
+  /* ---------- Badges + home summary ---------- */
+  function setBadge(id, n) {
+    var el = $(id);
+    if (!el) return;
+    if (n > 0) { el.textContent = n; show(el); } else { hide(el); }
+  }
+  function updateNavBadges() {
+    setBadge("badge-rides", (state.offers || []).length);
+    var alerts = derivedNotifications().length;
+    setBadge("badge-alerts", alerts);
+    setBadge("badge-alerts-mobile", alerts);
+  }
+  function earningsList() {
+    var j = state.earningsData || {};
+    return Array.isArray(j) ? j : (j.rides || j.earnings || j.completed || []);
+  }
+  function sumSince(list, fromIso) {
+    return list.reduce(function (sum, r) {
+      return rideDay(r) >= fromIso ? sum + rideAmount(r) : sum;
+    }, 0);
+  }
+  function updateHomeStats() {
+    var list = earningsList();
+    var now = new Date();
+    var today = isoDay(now);
+    var weekStart = new Date(now); weekStart.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+    var monthStart = isoDay(new Date(now.getFullYear(), now.getMonth(), 1));
+    var set = function (id, v) { if ($(id)) $(id).textContent = v; };
+    set("stat-today", money(sumSince(list, today)));
+    set("stat-week", money(sumSince(list, isoDay(weekStart))));
+    set("stat-month", money(sumSince(list, monthStart)));
+    set("stat-rides-today", String(list.filter(function (r) { return rideDay(r) === today; }).length));
+    var upcoming = (state.nextJobs || []).filter(function (o) {
+      return !state.trip || offerId(o) !== state.trip.id;
+    }).length;
+    set("stat-upcoming", String(upcoming));
+    var completed = pickNumber(state.earningsData || {}, ["completed_rides"]);
+    set("stat-completed", String(completed !== null ? completed : list.length));
+  }
+  function rideSummaryCard(o, tag, actionHtml) {
+    var when = [o.date, o.time].filter(Boolean).join(" · ");
+    var cls = classLabelFor(o);
+    if (cls) when += (when ? " · " : "") + cls;
+    var earn = pickNumber(o, ["earnings", "driver_earnings"]);
+    return '<div class="offer"><div class="offer-top"><span class="offer-id">#' + esc(offerId(o)) + "</span>" +
+      (tag ? '<span class="pill pill-info">' + esc(tag) + "</span>" : "") + "</div>" +
+      '<div class="route">' + routeHtml(o.pickup, o.dropoff) + "</div>" +
+      '<div class="when">' + esc(when) + "</div>" +
+      (earn !== null ? '<div class="offer-earnings"><span class="mut">Your earnings</span> <b>' + money(earn) + "</b></div>" : "") +
+      (actionHtml || "") + "</div>";
+  }
+  function renderHomeNext() {
+    var box = $("home-next");
+    if (!box) return;
+    if (state.trip) {
+      box.innerHTML = rideSummaryCard(state.trip, "Active ride",
+        '<div class="offer-actions"><button type="button" class="btn-accept" id="home-open-trip">Open active ride</button></div>');
+      var b = $("home-open-trip");
+      if (b) b.addEventListener("click", function () { showScreen("trip"); });
+      return;
+    }
+    var next = (state.nextJobs || [])[0];
+    if (next) {
+      box.innerHTML = rideSummaryCard(next, "Assigned to you",
+        '<div class="offer-actions"><button type="button" class="btn-accept" id="home-open-rides">View my rides</button></div>');
+      var b2 = $("home-open-rides");
+      if (b2) b2.addEventListener("click", function () { state.rideTab = "upcoming"; showScreen("rides"); });
+      return;
+    }
+    box.innerHTML = '<div class="empty-state"><p>No upcoming ride assigned to you yet.</p></div>';
+  }
+  function renderTripEmpty() {
+    if (state.trip) return;
+    if ($("trip-route")) $("trip-route").innerHTML =
+      '<div class="empty-state"><p>No active ride right now. New requests appear under My Rides.</p></div>';
+    if ($("trip-when")) $("trip-when").textContent = "";
+    if ($("trip-customer")) $("trip-customer").innerHTML = "";
+  }
+  if ($("trip-navigate-btn")) $("trip-navigate-btn").addEventListener("click", function () {
+    if (!state.trip) return;
+    var dest = tripNavDestination(state.stageIndex, state.trip.pickup, state.trip.dropoff);
+    showNavChooser(dest, state.stageIndex < 3 ? "Navigate to pickup" : "Navigate to drop-off");
+  });
+  if ($("trip-message-btn")) $("trip-message-btn").addEventListener("click", function () {
+    var chat = $("trip-chat");
+    if (chat) chat.scrollIntoView({ behavior: "smooth", block: "start" });
+    var input = $("trip-chat-input");
+    if (input) input.focus();
+  });
+
+  /* ---------- My Rides tabs ---------- */
+  document.querySelectorAll("#ride-tabs button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      state.rideTab = b.getAttribute("data-ride-tab");
+      renderRides();
+    });
+  });
+  function completedRideCard(r) {
+    var route = r.route || ((r.pickup || "") + (r.dropoff ? " → " + r.dropoff : ""));
+    var meta = [rideDay(r), r.time, classLabelFor(r)].filter(Boolean).join(" · ");
+    return '<div class="offer"><div class="offer-top"><span class="offer-id">#' + esc(r.id || "") + '</span>' +
+      '<span class="pill pill-ok">Completed</span></div>' +
+      '<div class="route"><div class="route-leg">' + esc(route) + "</div></div>" +
+      '<div class="when">' + esc(meta) + "</div>" +
+      '<div class="offer-earnings"><span class="mut">Your earnings</span> <b>' + money(rideAmount(r)) + "</b></div></div>";
+  }
+  function cancelledRideCard(r) {
+    var route = r.route || ((r.pickup || "") + (r.dropoff ? " → " + r.dropoff : ""));
+    var meta = [rideDay(r), r.time, classLabelFor(r)].filter(Boolean).join(" · ");
+    var who = r.cancelled_by ? "Cancelled by " + r.cancelled_by : "Cancelled";
+    return '<div class="offer"><div class="offer-top"><span class="offer-id">#' + esc(r.id || r.booking_id || "") + '</span>' +
+      '<span class="pill pill-bad">' + esc(who) + "</span></div>" +
+      '<div class="route"><div class="route-leg">' + esc(route) + "</div></div>" +
+      '<div class="when">' + esc(meta) + '</div><div class="when">No charge to you.</div></div>';
+  }
+  function renderRides() {
+    var box = $("rides-list");
+    if (!box) return;
+    document.querySelectorAll("#ride-tabs button").forEach(function (b) {
+      b.classList.toggle("on", b.getAttribute("data-ride-tab") === state.rideTab);
+    });
+    box.innerHTML = "";
+    var emptyText = {
+      new: "No new ride requests right now.",
+      upcoming: "No upcoming rides assigned to you yet.",
+      active: "No active ride right now.",
+      completed: "No completed rides yet.",
+      cancelled: "No cancelled rides."
+    }[state.rideTab];
+    var count = 0;
+    if (state.rideTab === "new") {
+      (state.offers || []).forEach(function (o) { box.appendChild(buildOfferCard(o)); count++; });
+    } else if (state.rideTab === "upcoming") {
+      (state.nextJobs || []).forEach(function (o) {
+        if (state.trip && offerId(o) === state.trip.id) return;
+        box.innerHTML += rideSummaryCard(o, "Assigned to you", "");
+        count++;
+      });
+    } else if (state.rideTab === "active") {
+      if (state.trip) {
+        box.innerHTML = rideSummaryCard(state.trip, "Active ride",
+          '<div class="offer-actions"><button type="button" class="btn-accept" id="rides-open-trip">Open trip</button></div>');
+        var b = $("rides-open-trip");
+        if (b) b.addEventListener("click", function () { showScreen("trip"); });
+        count = 1;
+      }
+    } else if (state.rideTab === "completed") {
+      earningsList().forEach(function (r) { box.innerHTML += completedRideCard(r); count++; });
+    } else if (state.rideTab === "cancelled") {
+      (state.cancelledRides || []).forEach(function (r) { box.innerHTML += cancelledRideCard(r); count++; });
+    }
+    if ($("rides-empty-text")) $("rides-empty-text").textContent = emptyText;
+    if (count) hide($("rides-empty")); else show($("rides-empty"));
+  }
+  function loadCancelledRides() {
+    if (!state.token) return;
+    apiJson("/api/drivers/me/cancelled-rides").then(function (res) {
+      if (res.ok) {
+        var list = Array.isArray(res.j) ? res.j : (res.j.rides || res.j.cancelled || res.j.cancelled_rides || []);
+        state.cancelledRides = list;
+      } else if (state.cancelledRides === null) {
+        state.cancelledRides = [];
+      }
+      if (!$("screen-rides").classList.contains("hidden")) renderRides();
+      renderHistory();
+    }).catch(function () {
+      if (state.cancelledRides === null) state.cancelledRides = [];
+    });
+  }
+
+  /* ---------- Ride History ---------- */
+  document.querySelectorAll("#history-tabs button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      state.histFilter = b.getAttribute("data-hist-filter");
+      renderHistory();
+    });
+  });
+  ["history-from", "history-to"].forEach(function (id) {
+    if ($(id)) $(id).addEventListener("change", renderHistory);
+  });
+  function renderHistory() {
+    var box = $("history-list");
+    if (!box) return;
+    document.querySelectorAll("#history-tabs button").forEach(function (b) {
+      b.classList.toggle("on", b.getAttribute("data-hist-filter") === state.histFilter);
+    });
+    if ($("history-custom")) {
+      if (state.histFilter === "custom") show($("history-custom")); else hide($("history-custom"));
+    }
+    var now = new Date();
+    var today = isoDay(now);
+    var weekStart = new Date(now); weekStart.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+    var rows = [];
+    earningsList().forEach(function (r) { rows.push({ r: r, kind: "completed" }); });
+    (state.cancelledRides || []).forEach(function (r) { rows.push({ r: r, kind: "cancelled" }); });
+    rows.sort(function (a, b) { return rideDay(b.r) < rideDay(a.r) ? -1 : 1; });
+    var f = state.histFilter;
+    var from = $("history-from") ? $("history-from").value : "";
+    var to = $("history-to") ? $("history-to").value : "";
+    rows = rows.filter(function (row) {
+      var day = rideDay(row.r);
+      if (f === "completed") return row.kind === "completed";
+      if (f === "cancelled") return row.kind === "cancelled";
+      if (f === "today") return day === today;
+      if (f === "week") return day >= isoDay(weekStart);
+      if (f === "month") return day.slice(0, 7) === today.slice(0, 7);
+      if (f === "custom") return (!from || day >= from) && (!to || day <= to);
+      return true;
+    });
+    box.innerHTML = rows.map(function (row) {
+      return row.kind === "completed" ? completedRideCard(row.r) : cancelledRideCard(row.r);
+    }).join("");
+    if (rows.length) hide($("history-empty")); else show($("history-empty"));
+  }
+
+  /* ---------- Earnings stats + bars + statement ---------- */
+  function renderEarningsStats(j, list, weeks) {
+    updateHomeStats();
+    var now = new Date();
+    var today = isoDay(now);
+    var weekStart = new Date(now); weekStart.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+    var monthStart = isoDay(new Date(now.getFullYear(), now.getMonth(), 1));
+    var pending = 0, paid = 0;
+    (weeks || []).forEach(function (w) {
+      var amt = pickNumber(w, ["total_earnings", "earnings", "amount"]) || 0;
+      if (w.paid === true || w.status === "paid") paid += amt; else pending += amt;
+    });
+    var set = function (id, v) { if ($(id)) $(id).textContent = v; };
+    set("earn-today", money(sumSince(list, today)));
+    set("earn-week", money(sumSince(list, isoDay(weekStart))));
+    set("earn-month", money(sumSince(list, monthStart)));
+    var completed = pickNumber(j || {}, ["completed_rides"]);
+    set("earn-completed", String(completed !== null ? completed : list.length));
+    set("earn-pending", money(pending));
+    set("earn-paid", money(paid));
+    /* Weekday bars for the current week, from real completed rides. */
+    var labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    var totals = [0, 0, 0, 0, 0, 0, 0];
+    list.forEach(function (r) {
+      var day = rideDay(r);
+      if (!day || day < isoDay(weekStart)) return;
+      var d = new Date(day + "T12:00:00");
+      if (!isNaN(d.getTime())) totals[(d.getDay() + 6) % 7] += rideAmount(r);
+    });
+    var max = Math.max.apply(null, totals.concat([1]));
+    if ($("earn-bars")) {
+      $("earn-bars").innerHTML = totals.map(function (v, i) {
+        var h = Math.max(4, Math.round(v / max * 100));
+        return '<div class="bar" style="height:' + h + '%"><span>' + money(v) + "</span><em>" + labels[i] + "</em></div>";
+      }).join("");
+    }
+  }
+  if ($("statement-btn")) $("statement-btn").addEventListener("click", function () {
+    var note = $("statement-result");
+    note.textContent = "Preparing your statement…";
+    fetch("/api/drivers/me/earnings/statement", { headers: authHeaders() })
+      .then(function (r) {
+        if (!r.ok) throw new Error("unavailable");
+        return r.blob();
+      })
+      .then(function (blob) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = "noel-chauffer-earnings-statement.csv";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+        note.textContent = "Statement downloaded.";
+      })
+      .catch(function () {
+        note.textContent = "Statement download is not available yet.";
+      });
+  });
+
+  /* ---------- Notifications ---------- */
+  function derivedNotifications() {
+    var items = [];
+    var d = state.driver || {};
+    (state.offers || []).forEach(function (o) {
+      items.push({ title: "New ride request",
+        body: [o.pickup, o.dropoff].filter(Boolean).join(" → ") +
+          (o.date ? " · " + o.date + (o.time ? " " + o.time : "") : ""),
+        kind: "warn", screen: "rides" });
+    });
+    (d.expired_docs || []).forEach(function (x) {
+      items.push({ title: "Document expired",
+        body: x.label + " expired " + x.expires_on + ". Upload a new document to go online again.",
+        kind: "bad", screen: "documents" });
+    });
+    (d.expiring_docs || []).forEach(function (x) {
+      items.push({ title: "Document expiring soon",
+        body: x.label + " expires " + x.expires_on + " (in " + x.days_left + " days).",
+        kind: "warn", screen: "documents" });
+    });
+    if (suspensionEnd()) {
+      items.push({ title: "Driver app paused",
+        body: "You will not get job offers until the pause lifts.", kind: "bad", screen: "home" });
+    }
+    return items;
+  }
+  function notificationCard(n) {
+    return '<div class="portal-card notif-card"><b>' + esc(n.title || "Notification") + "</b>" +
+      (n.kind ? ' <span class="pill pill-' + esc(n.kind) + '">' + esc(n.kind === "bad" ? "Action needed" : n.kind === "warn" ? "Soon" : "Info") + "</span>" : "") +
+      '<p class="mut">' + esc(n.body || n.message || "") + "</p>" +
+      (n.screen ? '<button type="button" class="btn-ghost notif-open" data-notif-screen="' + esc(n.screen) + '">Open</button>' : "") +
+      "</div>";
+  }
+  function renderNotifications() {
+    var items = state.notifications !== null ? state.notifications : derivedNotifications();
+    var html = items.map(notificationCard).join("");
+    if ($("notifications-list")) $("notifications-list").innerHTML = html;
+    if ($("notifications-empty")) {
+      if (items.length) hide($("notifications-empty")); else show($("notifications-empty"));
+    }
+    if ($("home-notifications")) {
+      $("home-notifications").innerHTML = items.length
+        ? items.slice(0, 3).map(notificationCard).join("")
+        : '<div class="empty-state"><p>No notifications right now.</p></div>';
+    }
+    document.querySelectorAll("[data-notif-screen]").forEach(function (b) {
+      b.addEventListener("click", function () { showScreen(b.getAttribute("data-notif-screen")); });
+    });
+    updateNavBadges();
+  }
+  function loadNotifications(quiet) {
+    if (!state.token) return;
+    apiJson("/api/drivers/me/notifications").then(function (res) {
+      if (res.ok) {
+        var list = Array.isArray(res.j) ? res.j : (res.j.notifications || []);
+        var screenByType = { offers: "rides", pickup_reminder: "trip",
+          document_expiring: "documents", document_expired: "documents",
+          support_reply: "support", payout_due: "earnings", payout_overdue: "earnings" };
+        state.notifications = list.map(function (n) {
+          return { title: n.title || n.heading || "Notification",
+                   body: n.body || n.message || n.text || "",
+                   kind: n.priority === "urgent" ? "bad" : (n.kind || n.level || "info"),
+                   screen: n.screen || screenByType[n.type] || null };
+        });
+      }
+      renderNotifications();
+    }).catch(function () { renderNotifications(); });
+  }
+
+  /* ---------- Support ---------- */
+  function renderSupport(list) {
+    var box = $("support-list");
+    if (!box) return;
+    if (list === null) {
+      box.innerHTML = '<p class="mut">Support requests are not available yet. Use Chat with us below.</p>';
+      return;
+    }
+    if (!list.length) {
+      box.innerHTML = '<p class="mut">No open requests.</p>';
+      return;
+    }
+    box.innerHTML = list.map(function (r) {
+      var status = String(r.status || "open");
+      return '<div class="support-item"><b>' + esc(r.category || "Support request") + "</b> " +
+        '<span class="pill ' + (status === "closed" || status === "resolved" ? "pill-ok" : "pill-warn") + '">' + esc(status) + "</span>" +
+        '<p class="mut">' + esc(r.message || r.body || "") + "</p>" +
+        ((r.reply_text || r.reply) ? '<p class="support-reply">' + esc(r.reply_text || r.reply) + "</p>" : "") + "</div>";
+    }).join("");
+  }
+  function loadSupport() {
+    if (!state.token) return;
+    apiJson("/api/drivers/me/support").then(function (res) {
+      if (res.ok) {
+        renderSupport(Array.isArray(res.j) ? res.j : (res.j.tickets || res.j.requests || res.j.support || []));
+      } else {
+        renderSupport(null);
+      }
+    }).catch(function () { renderSupport(null); });
+  }
+  if ($("support-form")) $("support-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var msg = $("support-message").value.trim();
+    $("support-error").textContent = "";
+    $("support-result").textContent = "";
+    if (!msg) { $("support-error").textContent = "Please describe the issue."; return; }
+    var btn = $("support-submit");
+    btn.disabled = true;
+    apiJson("/api/drivers/me/support", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ category: $("support-category").value, message: msg })
+    }).then(function (res) {
+      btn.disabled = false;
+      if (res.ok) {
+        $("support-message").value = "";
+        $("support-result").textContent = "Request sent. We will reply here.";
+        loadSupport();
+      } else {
+        $("support-error").textContent = (res.j && (res.j.error || res.j.message)) ||
+          "Support requests are not available yet. Please use Chat with us.";
+      }
+    }).catch(function () {
+      btn.disabled = false;
+      $("support-error").textContent = "Could not reach the service. Please try again.";
+    });
+  });
+
+  /* ---------- Profile edit ---------- */
+  if ($("profile-form")) $("profile-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    $("profile-error").textContent = "";
+    $("profile-result").textContent = "";
+    var btn = $("profile-submit");
+    btn.disabled = true;
+    apiJson("/api/drivers/me/profile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        phone: $("profile-phone").value.trim(),
+        emergency_contact: $("profile-emergency").value.trim()
+      })
+    }).then(function (res) {
+      btn.disabled = false;
+      if (res.ok) {
+        $("profile-result").textContent = "Profile saved.";
+        var d = unwrapDriver(res.j);
+        if (d) { state.driver = d; renderProfile(); renderHello(); }
+        else refreshDriverState().then(function () { renderProfile(); });
+      } else {
+        $("profile-error").textContent = (res.j && (res.j.error || res.j.message)) ||
+          "Profile editing is not available yet.";
+      }
+    }).catch(function () {
+      btn.disabled = false;
+      $("profile-error").textContent = "Could not reach the service. Please try again.";
+    });
   });
 
   /* ---------- Car model dropdown (registration) ---------- */

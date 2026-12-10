@@ -1106,3 +1106,307 @@ input, select { font: inherit; }
 .seo-drive p { margin: 0 0 12px; color: #444444; }
 .seo-drive ul, .seo-drive ol { margin: 0 0 12px; padding-left: 22px; }
 .seo-drive li { margin-bottom: 6px; }
+
+/* ============================================================
+   Driver portal redesign (owner-approved preview, 2026-12-10):
+   black / navy / gold theme, desktop sidebar, mobile bottom nav.
+   Standing button colours: primary very light blue #5b9bd5,
+   Decline light red, Go online/offline white, Chat with us
+   WhatsApp green, no green elsewhere. Wordmark: Noel plain,
+   Chauffer golden.
+   ============================================================ */
+:root {
+  --portal-bg: #07090f;
+  --portal-navy: #0b1f3a;
+  --portal-card: #101827;
+  --portal-card2: #141f31;
+  --portal-gold: #c9a45c;
+  --portal-gold2: #e6c98a;
+  --portal-txt: #f4f1ea;
+  --portal-mut: #9aa7ba;
+  --portal-line: #22314a;
+  --portal-red: #e88a8a;
+  --portal-green: #25d366;
+}
+body { background: var(--portal-bg); color: var(--portal-txt); }
+.phone.portal {
+  max-width: 1240px; width: 100%; margin: 0 auto; background: var(--portal-bg);
+  color: var(--portal-txt); display: flex; min-height: 100vh;
+}
+@media (min-width: 721px) {
+  .phone.portal { margin: 0 auto; min-height: 100vh; border: 0; border-radius: 0; }
+}
+.portal-main { flex: 1; min-width: 0; width: 100%; padding-bottom: 96px; }
+body:not(.portal-signed-in) .portal-main { max-width: 560px; margin: 0 auto; }
+.portal-side {
+  width: 232px; flex: 0 0 232px; background: linear-gradient(180deg, #0a1424, #07090f);
+  border-right: 1px solid var(--portal-line); padding: 24px 14px;
+  position: sticky; top: 0; height: 100vh; overflow-y: auto;
+}
+.side-logo { font-family: Georgia, serif; font-size: 25px; margin: 4px 8px 2px; color: var(--portal-txt); }
+.side-logo span, .gold-word { color: var(--portal-gold); }
+.side-sub { color: var(--portal-mut); font-size: 11px; letter-spacing: 2px; margin: 0 8px 22px; }
+.side-nav button {
+  display: flex; gap: 10px; align-items: center; width: 100%; background: none; border: 0;
+  border-left: 3px solid transparent; color: var(--portal-mut); padding: 11px 12px;
+  border-radius: 10px; font-size: 15px; cursor: pointer; text-align: left;
+}
+.side-nav button.active { background: var(--portal-card2); color: var(--portal-txt); border-left-color: var(--portal-gold); }
+.nav-badge {
+  background: var(--portal-gold); color: #1a1405; border-radius: 20px; font-size: 11px;
+  font-weight: 800; padding: 1px 7px; margin-left: auto;
+}
+.tabbar .nav-badge { margin-left: 4px; }
+.btn-chat {
+  background: var(--portal-green); color: #06280f; border: 0; border-radius: 12px;
+  padding: 13px 20px; font-weight: 700; font-size: 15px; cursor: pointer; width: 100%;
+}
+.side-chat { margin-top: 22px; }
+.btn-emergency {
+  background: var(--portal-red); color: #2a0d0d; border: 0; border-radius: 12px;
+  padding: 14px 20px; font-weight: 700; font-size: 15px; cursor: pointer; width: 100%;
+  margin: 10px 0;
+}
+.portal .app-head { background: transparent; border-bottom: 1px solid var(--portal-line); color: var(--portal-txt); }
+.portal .app-head .tag, .portal .app-head .hello { color: var(--portal-mut); }
+.portal .screen { padding: 24px 26px 40px; max-width: 1080px; margin: 0 auto; }
+.portal .page-title { font-family: Georgia, serif; font-weight: 500; font-size: 30px; margin: 4px 0 8px; }
+.portal .screen h2 { color: var(--portal-txt); }
+.portal .intro, .portal .mut { color: var(--portal-mut); }
+.portal .section-title { color: var(--portal-gold2); border-top-color: var(--portal-line); }
+.portal .field label { color: var(--portal-mut); }
+.portal .field input, .portal .field select, .portal .field textarea,
+.portal .doc-item .expiry-input {
+  background: #0a1220; border: 1px solid var(--portal-line); color: var(--portal-txt); border-radius: 10px;
+}
+.portal .field textarea { width: 100%; padding: 12px; font-size: 15px; }
+.portal .hint, .portal .form-note { color: var(--portal-mut); }
+.portal .link-btn { color: var(--portal-gold2); }
+.portal .doc-item, .portal .photo-tips {
+  background: linear-gradient(160deg, var(--portal-card2), var(--portal-card));
+  border: 1px solid var(--portal-line); border-radius: 16px; color: var(--portal-txt);
+}
+.portal .doc-item .doc-hint, .portal .doc-item .expiry-label { color: var(--portal-mut); }
+.portal .car-model-list, .portal .state-list, .portal .city-list {
+  background: var(--portal-card2); border-color: var(--portal-line);
+}
+.portal .car-model-list li button, .portal .state-list li button, .portal .city-list li button {
+  background: var(--portal-card2); color: var(--portal-txt); border-bottom-color: var(--portal-line);
+}
+.hero-row { display: flex; gap: 18px; align-items: stretch; flex-wrap: wrap; }
+.hero-id { display: flex; gap: 16px; align-items: center; flex: 1; min-width: 240px; }
+.avatar {
+  width: 76px; height: 76px; border-radius: 50%; flex: 0 0 76px;
+  background: linear-gradient(145deg, var(--portal-gold), #8a6d33);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 27px; font-weight: 800; color: #1a1405; border: 3px solid var(--portal-gold2);
+}
+.avail-card {
+  display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+  background: linear-gradient(160deg, var(--portal-card2), var(--portal-card));
+  border: 1px solid var(--portal-line); border-radius: 16px; padding: 18px; max-width: 520px;
+}
+.avail-state { font-weight: 800; font-size: 18px; }
+.avail-card .toggle-btn { width: auto; min-width: 150px; }
+.portal .toggle-btn {
+  background: #fff; color: #111; border: 1px solid #fff; border-radius: 12px;
+  padding: 14px 22px; font-weight: 700;
+}
+.portal .toggle-btn.on { background: #fff; color: #111; border: 1px solid #fff; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin: 18px 0 6px; }
+.stat-card, .portal-card {
+  background: linear-gradient(160deg, var(--portal-card2), var(--portal-card));
+  border: 1px solid var(--portal-line); border-radius: 16px; padding: 18px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+}
+.stat-card .lab { color: var(--portal-mut); font-size: 12px; letter-spacing: 1px; text-transform: uppercase; }
+.stat-card .val { font-size: 28px; font-weight: 700; margin-top: 6px; }
+.stat-card .val.gold, .gold-amount { color: var(--portal-gold2); }
+.pill { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 700; }
+.pill-ok { background: #173a26; color: #7ee2a8; }
+.pill-warn { background: #3d2f10; color: var(--portal-gold2); }
+.pill-bad { background: #3d1717; color: #ff9c9c; }
+.pill-info { background: #16324f; color: #9cc8f0; }
+.quick-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 10px; }
+.quick-actions .quick-btn { width: auto; flex: 1 1 150px; }
+.portal .btn-primary, .portal .btn-gold, .portal .btn-accept {
+  background: #5b9bd5; color: #06121f; border: 0; border-radius: 12px; font-weight: 700;
+}
+.portal .btn-ghost {
+  background: none; border: 1px solid var(--portal-line); color: var(--portal-txt); border-radius: 12px;
+}
+.portal .btn-danger { background: #5b9bd5; border: 0; color: #06121f; border-radius: 12px; font-weight: 700; }
+.portal .btn-decline { background: #f5c6c2; color: #2a0d0d; border: 1px solid #e8a49e; border-radius: 12px; font-weight: 700; }
+.portal .offer, .portal .trip-card, .portal .earn-sum, .portal .pay-week,
+.portal .doc-status, .portal .profile-card, .portal .payout-setup, .portal .chat-box,
+.portal .referral-box, .portal .empty-state {
+  background: linear-gradient(160deg, var(--portal-card2), var(--portal-card));
+  border: 1px solid var(--portal-line); border-radius: 16px; color: var(--portal-txt);
+}
+.portal .empty-state { padding: 22px; text-align: center; color: var(--portal-mut); }
+.offer-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.offer-id { font-weight: 800; color: var(--portal-gold2); }
+.offer-earnings { margin-top: 8px; font-size: 17px; }
+.offer-earnings b { color: var(--portal-gold2); }
+.portal .offer .when, .portal .trip-card .meta, .portal .earn-item .m { color: var(--portal-mut); }
+.portal .route-label { color: var(--portal-gold2); }
+.portal .route-link { color: var(--portal-gold2); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
+.tabs button {
+  background: var(--portal-card); color: var(--portal-mut); border: 1px solid var(--portal-line);
+  padding: 9px 16px; border-radius: 24px; cursor: pointer; font-weight: 600;
+}
+.tabs button.on { background: var(--portal-gold); color: #1a1405; border-color: var(--portal-gold); }
+.portal .stage-list li { color: var(--portal-mut); border-left: 2px solid var(--portal-line); position: relative; }
+.portal .stage-list li.done { color: var(--portal-txt); }
+.portal .stage-list li.done .tick { color: var(--portal-gold); }
+.portal .stage-list li.current { color: var(--portal-gold2); font-weight: 700; }
+.trip-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+.trip-actions button { flex: 1 1 180px; width: auto; }
+.portal .slide-confirm { position: relative; overflow: hidden; }
+.bars-card { padding-bottom: 48px; }
+.bars { display: flex; align-items: flex-end; gap: 10px; height: 150px; margin-top: 26px; }
+.bar {
+  flex: 1; background: linear-gradient(180deg, var(--portal-gold2), var(--portal-gold));
+  border-radius: 8px 8px 0 0; min-height: 8px; position: relative;
+}
+.bar span { position: absolute; top: -22px; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--portal-mut); white-space: nowrap; }
+.bar em { position: absolute; bottom: -24px; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--portal-mut); font-style: normal; }
+.portal .earn-item { border-bottom: 1px solid var(--portal-line); }
+.portal .doc-status { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 18px; margin-bottom: 10px; }
+.portal .doc-expiry { color: var(--portal-mut); margin: -4px 0 10px; }
+.portal .doc-expiry.expired { color: #ff9c9c; }
+.portal .doc-expiry.soon { color: var(--portal-gold2); }
+.portal .doc-reupload { margin-bottom: 16px; }
+.portal .profile-row { border-bottom: 1px solid var(--portal-line); }
+.portal .profile-row .k { color: var(--portal-mut); }
+.support-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.support-item { border-bottom: 1px solid var(--portal-line); padding: 10px 0; }
+.notif-card { margin-bottom: 12px; }
+.notif-open { width: auto; margin-top: 10px; }
+.portal .chat-messages { background: #0a1220; border: 1px solid var(--portal-line); border-radius: 12px; }
+.portal .chat-msg.theirs { background: var(--portal-card2); color: var(--portal-txt); }
+.portal .chat-msg.mine { background: #16324f; color: var(--portal-txt); }
+.portal .chat-input-row input { background: #0a1220; border: 1px solid var(--portal-line); color: var(--portal-txt); }
+.portal .suspension-banner, .portal .expiry-banner, .portal .reminder-banner {
+  background: #3d2f10; color: var(--portal-gold2); border: 1px solid var(--portal-gold);
+  border-radius: 12px; padding: 14px 16px; margin-bottom: 14px;
+}
+.portal .expiry-banner.expired { background: #3d1717; color: #ff9c9c; border-color: #e88a8a; }
+.portal-modal {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, .72); z-index: 90;
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.portal-modal.hidden { display: none; }
+.portal-modal-box {
+  background: var(--portal-card2); border: 1px solid var(--portal-gold); border-radius: 18px;
+  padding: 26px; max-width: 430px; width: 100%; color: var(--portal-txt);
+}
+.portal-modal-actions { display: flex; gap: 10px; margin-top: 18px; }
+.portal-modal-actions button { flex: 1; width: auto; }
+.portal .tabbar {
+  background: #0a1424; border-top: 1px solid var(--portal-line);
+}
+.portal .tabbar button { color: var(--portal-mut); background: none; }
+.portal .tabbar button.active { color: var(--portal-gold2); }
+.portal .home-menu { border-color: var(--portal-line); }
+.portal .home-menu button { background: var(--portal-card2); color: var(--portal-txt); border-bottom-color: var(--portal-line); }
+.portal .namesign-overlay { background: var(--portal-bg); color: var(--portal-txt); }
+.portal .nav-chooser-card { background: var(--portal-card2); color: var(--portal-txt); border: 1px solid var(--portal-gold); }
+.seo-drive { background: var(--portal-bg); color: var(--portal-mut); }
+.seo-drive h1, .seo-drive h2, .seo-drive h3 { color: var(--portal-txt); }
+@media (max-width: 860px) {
+  .portal-side { display: none !important; }
+  .portal .screen { padding: 18px 14px 40px; }
+  .stat-grid { grid-template-columns: 1fr 1fr; }
+  .portal .tabbar { display: flex; }
+  .portal .tabbar.hidden { display: none; }
+}
+@media (min-width: 861px) {
+  .portal .tabbar { display: none !important; }
+  .portal-main { padding-bottom: 30px; }
+}
+.phone.portal { flex-direction: row; overflow: visible; box-shadow: none; }
+.portal .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; }
+.portal .screen { overflow-y: visible; }
+/* Portal theme wins over the legacy white-canvas ID rules above. */
+#screen-login, #screen-register, #screen-home, #screen-rides, #screen-trip,
+#screen-earnings, #screen-history, #screen-tax, #screen-documents,
+#screen-notifications, #screen-support, #screen-profile {
+  color-scheme: dark; background: var(--portal-bg); color: var(--portal-txt);
+}
+#screen-login h2, #screen-register h2, #screen-trip h2, #screen-earnings h2,
+#screen-documents h2, #screen-profile h2, #screen-tax h2 { color: var(--portal-txt); }
+#screen-trip h2::after, #screen-earnings h2::after, #screen-documents h2::after,
+#screen-profile h2::after, #screen-login h2::after, #screen-register h2::after { display: none; }
+.portal .screen .intro, .portal .screen .form-note, .portal .screen .loc-note,
+.portal .screen .empty-state, .portal .avail-state, .portal .stat-card .val,
+.portal .hero-id .page-title { color: var(--portal-txt); }
+.portal .screen .intro, .portal .screen .form-note { color: var(--portal-mut); }
+#screen-home .offer, #screen-rides .offer, #screen-history .offer,
+#screen-trip .trip-card, #screen-trip .chat-box, #screen-earnings .earn-sum,
+#screen-earnings .payout-setup, #screen-tax .earn-sum,
+#screen-documents .doc-status, #screen-profile .profile-card,
+#screen-profile .referral-box, #screen-earnings .pay-week {
+  background: linear-gradient(160deg, var(--portal-card2), var(--portal-card));
+  border: 1px solid var(--portal-line); color: var(--portal-txt);
+}
+#screen-home .toggle-btn, #screen-home .toggle-btn.on {
+  background: #fff; color: #111; border: 1px solid #fff; box-shadow: none;
+}
+#screen-home #avail-toggle { margin: 0; }
+#screen-trip .chat-box .chat-lang select, #screen-trip .chat-input-row input,
+#screen-login .field input, #screen-register .field input,
+#screen-register .field select, #screen-profile .field input,
+#screen-support .field select, #screen-support .field textarea,
+#screen-history .field input {
+  background: #0a1220; border: 1px solid var(--portal-line); color: var(--portal-txt);
+}
+#screen-trip .chat-msg.theirs { background: var(--portal-card2); color: var(--portal-txt); border-color: var(--portal-line); }
+#screen-trip .chat-msg.mine { background: #16324f; color: var(--portal-txt); border-color: var(--portal-line); }
+#screen-trip .chat-msg .who, #screen-trip .chat-empty { color: var(--portal-mut); }
+#screen-earnings .earn-sum .amount, #screen-tax .earn-sum .amount { color: var(--portal-gold2); }
+#screen-earnings .payout-setup .payout-key,
+#screen-earnings .payout-setup .payout-line span:last-child { color: var(--portal-txt); }
+.portal .stage-list li { background: transparent; border: 0; border-left: 2px solid var(--portal-line); }
+.portal .stage-list li.current { background: transparent; border-color: var(--portal-line); }
+.portal .quick-actions .btn-ghost, .portal .trip-actions .btn-ghost { color: var(--portal-txt); }
+.portal .password-eye { color: var(--portal-gold2); }
+#screen-login #show-register-link { color: var(--portal-gold2); background: transparent; border: 1px solid var(--portal-line); }
+.portal .reason-option { color: var(--portal-txt); }
+.portal .doc-reupload-file, .portal .doc-reupload-expiry { color: var(--portal-txt); }
+.portal .referral-line, .portal .payout-line { color: var(--portal-txt); }
+.portal a { color: var(--portal-gold2); }
+.portal .stat-card .val.gold { color: var(--portal-gold2); }
+#screen-home .intro, #screen-rides .intro, #screen-trip .intro, #screen-earnings .intro,
+#screen-history .intro, #screen-tax .intro, #screen-documents .intro, #screen-profile .intro,
+#screen-support .intro, #screen-notifications .intro { color: var(--portal-mut); }
+.portal .doc-status .name { color: var(--portal-txt); font-weight: 700; }
+.portal .doc-reupload {
+  background: linear-gradient(160deg, var(--portal-card2), var(--portal-card));
+  border: 1px solid var(--portal-line); border-radius: 16px; padding: 16px 18px; color: var(--portal-txt);
+}
+.portal .doc-reupload-label { color: var(--portal-mut); display: block; margin: 8px 0 6px; }
+.portal .doc-reupload-file, .portal .doc-reupload-expiry {
+  width: 100%; background: #0a1220; border: 1px solid var(--portal-line);
+  color: var(--portal-txt); border-radius: 10px; padding: 10px; margin-bottom: 10px;
+}
+.portal .section-title { color: var(--portal-gold2); }
+#screen-profile .profile-row, #screen-profile .profile-row span { color: var(--portal-txt); }
+#screen-profile .profile-row .k { color: var(--portal-mut); }
+#screen-trip .stage-list li {
+  background: transparent; color: var(--portal-mut);
+  border: 0; border-left: 2px solid var(--portal-line); border-radius: 0;
+  padding: 10px 0 10px 20px; position: relative;
+}
+#screen-trip .stage-list li.done { color: var(--portal-txt); }
+#screen-trip .stage-list li.current { color: var(--portal-gold2); background: transparent; }
+.portal .screen .section-title { color: var(--portal-gold2); border-top-color: var(--portal-line); }
+#screen-earnings .earn-item, #screen-earnings .earn-item .r { color: var(--portal-txt); }
+#screen-earnings .pay-week .pw-range { color: var(--portal-txt); }
+#screen-earnings .pay-week .pw-meta { color: var(--portal-mut); }
+#screen-home .section-title, #screen-rides .section-title, #screen-trip .section-title,
+#screen-earnings .section-title, #screen-history .section-title, #screen-tax .section-title,
+#screen-documents .section-title, #screen-profile .section-title,
+#screen-support .section-title, #screen-notifications .section-title,
+#screen-login .section-title, #screen-register .section-title { color: var(--portal-gold2); }

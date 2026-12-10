@@ -48,7 +48,24 @@
 <link rel="stylesheet" href="/static/css/driver.css">
 </head>
 <body>
-<div class="phone">
+<div class="phone portal" id="portal">
+  <aside class="portal-side hidden" id="portal-side" aria-label="Driver portal">
+    <div class="side-logo">Noel <span>Chauffer</span></div>
+    <div class="side-sub">DRIVER PORTAL</div>
+    <nav class="side-nav" id="side-nav">
+      <button type="button" data-screen="home"><span class="ico">&#8962;</span>Home</button>
+      <button type="button" data-screen="rides"><span class="ico">&#9783;</span>My Rides<span class="nav-badge hidden" id="badge-rides"></span></button>
+      <button type="button" data-screen="trip"><span class="ico">&#10148;</span>Active Ride</button>
+      <button type="button" data-screen="earnings"><span class="ico">&#9673;</span>Earnings</button>
+      <button type="button" data-screen="history"><span class="ico">&#9776;</span>Ride History</button>
+      <button type="button" data-screen="documents"><span class="ico">&#9782;</span>My Documents</button>
+      <button type="button" data-screen="notifications"><span class="ico">&#9834;</span>Notifications<span class="nav-badge hidden" id="badge-alerts"></span></button>
+      <button type="button" data-screen="support"><span class="ico">&#9993;</span>Support</button>
+      <button type="button" data-screen="profile"><span class="ico">&#9684;</span>My Profile</button>
+    </nav>
+    <button class="btn-chat side-chat" type="button" data-chat-us>Chat with us</button>
+  </aside>
+  <div class="portal-main">
   <header class="app-head">
     <div class="app-head-row">
       <button class="home-menu-btn hidden" type="button" id="home-menu-btn">Home</button>
@@ -57,10 +74,14 @@
     <div class="tag">Driver app</div>
     <div class="hello hidden" id="hello-line"></div>
     <div class="home-menu hidden" id="home-menu" role="menu" aria-label="Home menu">
-      <button type="button" data-screen="profile" role="menuitem">Profile</button>
+      <button type="button" data-screen="rides" role="menuitem">My Rides</button>
+      <button type="button" data-screen="history" role="menuitem">Ride History</button>
       <button type="button" data-screen="documents" role="menuitem">Documents</button>
       <button type="button" data-screen="earnings" role="menuitem">Earnings</button>
+      <button type="button" data-screen="notifications" role="menuitem">Notifications</button>
+      <button type="button" data-screen="support" role="menuitem">Support</button>
       <button type="button" data-screen="tax" role="menuitem">Tax info</button>
+      <button type="button" data-screen="profile" role="menuitem">Profile</button>
     </div>
   </header>
 
@@ -304,19 +325,133 @@
   <section class="screen hidden" id="screen-home">
     <div class="suspension-banner hidden" id="suspension-banner" role="status"></div>
     <div class="expiry-banner hidden" id="expiry-banner" role="status"></div>
-    <div class="section-title">Job offers</div>
+    <div class="hero-row">
+      <div class="hero-id">
+        <div class="avatar" id="home-avatar" aria-hidden="true">N</div>
+        <div>
+          <h1 class="page-title" id="home-welcome">Welcome</h1>
+          <p class="mut" id="home-meta"></p>
+          <span class="pill pill-info" id="home-status-pill">Driver</span>
+        </div>
+      </div>
+      <div class="avail-card">
+        <div>
+          <div class="avail-state" id="avail-state">You are OFFLINE</div>
+          <p class="mut" id="avail-note">New ride requests can reach you when you are online. Going offline stops new requests — rides already assigned to you stay assigned to you.</p>
+          <p class="form-error" id="avail-error" role="alert"></p>
+        </div>
+        <button class="toggle-btn" type="button" id="avail-toggle">Go online</button>
+      </div>
+    </div>
+    <div class="stat-grid">
+      <div class="stat-card"><div class="lab">Today's earnings</div><div class="val gold" id="stat-today">$0.00</div></div>
+      <div class="stat-card"><div class="lab">This week</div><div class="val gold" id="stat-week">$0.00</div></div>
+      <div class="stat-card"><div class="lab">This month</div><div class="val gold" id="stat-month">$0.00</div></div>
+      <div class="stat-card"><div class="lab">Rides today</div><div class="val" id="stat-rides-today">0</div></div>
+      <div class="stat-card"><div class="lab">Upcoming rides</div><div class="val" id="stat-upcoming">0</div></div>
+      <div class="stat-card"><div class="lab">Completed rides</div><div class="val" id="stat-completed">0</div></div>
+    </div>
+    <div class="section-title">Next ride</div>
+    <div id="home-next"><div class="empty-state"><p>No upcoming ride assigned to you yet.</p></div></div>
+    <div class="section-title">Quick actions</div>
+    <div class="quick-actions">
+      <button class="btn-primary quick-btn" type="button" data-goto="rides">Ride requests</button>
+      <button class="btn-primary quick-btn" type="button" data-goto="earnings">Earnings</button>
+      <button class="btn-primary quick-btn" type="button" data-goto="documents">Documents</button>
+      <button class="btn-ghost quick-btn" type="button" data-goto="support">Support</button>
+      <button class="btn-chat quick-btn" type="button" data-chat-us>Chat with us</button>
+    </div>
+    <div class="section-title">New ride requests</div>
     <div id="offers-list"></div>
     <div class="empty-state" id="offers-empty">
       <div class="big">✦</div>
       <p>No job offers right now.<br>New jobs will appear here when you are available.</p>
     </div>
+    <div class="section-title">Notifications</div>
+    <div id="home-notifications"><div class="empty-state"><p>No notifications right now.</p></div></div>
+  </section>
 
-    <button class="toggle-btn" type="button" id="avail-toggle">Go online</button>
+  <!-- ============ MY RIDES ============ -->
+  <section class="screen hidden" id="screen-rides">
+    <h1 class="page-title">My <span class="gold-word">Rides</span></h1>
+    <p class="intro">Only rides for your vehicle class reach you. You see your own earnings only.</p>
+    <div class="tabs" id="ride-tabs" role="tablist" aria-label="Ride lists">
+      <button type="button" data-ride-tab="new" class="on">New</button>
+      <button type="button" data-ride-tab="upcoming">Upcoming</button>
+      <button type="button" data-ride-tab="active">Active</button>
+      <button type="button" data-ride-tab="completed">Completed</button>
+      <button type="button" data-ride-tab="cancelled">Cancelled</button>
+    </div>
+    <div id="rides-list"></div>
+    <div class="empty-state hidden" id="rides-empty"><div class="big">✦</div><p id="rides-empty-text">Nothing here yet.</p></div>
+  </section>
+
+  <!-- ============ RIDE HISTORY ============ -->
+  <section class="screen hidden" id="screen-history">
+    <h1 class="page-title">Ride <span class="gold-word">History</span></h1>
+    <p class="intro">Your completed and cancelled rides. You see your own earnings only.</p>
+    <div class="tabs" id="history-tabs" role="tablist" aria-label="History filter">
+      <button type="button" data-hist-filter="all" class="on">All</button>
+      <button type="button" data-hist-filter="today">Today</button>
+      <button type="button" data-hist-filter="week">This week</button>
+      <button type="button" data-hist-filter="month">This month</button>
+      <button type="button" data-hist-filter="custom">Custom</button>
+      <button type="button" data-hist-filter="completed">Completed</button>
+      <button type="button" data-hist-filter="cancelled">Cancelled</button>
+    </div>
+    <div class="field-row hidden" id="history-custom">
+      <div class="field"><label for="history-from">From</label><input type="date" id="history-from"></div>
+      <div class="field"><label for="history-to">To</label><input type="date" id="history-to"></div>
+    </div>
+    <div id="history-list"></div>
+    <div class="empty-state hidden" id="history-empty"><div class="big">✦</div><p>No rides in this period yet.</p></div>
+  </section>
+
+  <!-- ============ NOTIFICATIONS ============ -->
+  <section class="screen hidden" id="screen-notifications">
+    <h1 class="page-title"><span class="gold-word">Notifications</span></h1>
+    <div id="notifications-list"></div>
+    <div class="empty-state hidden" id="notifications-empty"><div class="big">✦</div><p>No notifications right now.</p></div>
+  </section>
+
+  <!-- ============ SUPPORT ============ -->
+  <section class="screen hidden" id="screen-support">
+    <h1 class="page-title">Driver <span class="gold-word">Support</span></h1>
+    <div class="support-grid">
+      <div class="portal-card">
+        <div class="section-title">New support request</div>
+        <form id="support-form" novalidate>
+          <div class="field">
+            <label for="support-category">Category</label>
+            <select id="support-category">
+              <option value="booking">Booking issue</option>
+              <option value="payment">Payment dispute</option>
+              <option value="passenger">Passenger issue</option>
+              <option value="vehicle">Vehicle issue</option>
+              <option value="admin">Contact administration</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="support-message">Describe the issue</label>
+            <textarea id="support-message" rows="4" maxlength="2000" placeholder="Describe the issue"></textarea>
+          </div>
+          <button class="btn-primary" type="submit" id="support-submit">Send request</button>
+          <p class="form-note" id="support-result" role="status"></p>
+          <p class="form-error" id="support-error" role="alert"></p>
+        </form>
+      </div>
+      <div class="portal-card">
+        <div class="section-title">Your requests</div>
+        <div id="support-list"><p class="mut">Loading…</p></div>
+        <button class="btn-emergency" type="button" data-emergency>Emergency assistance</button>
+        <button class="btn-chat" type="button" data-chat-us>Chat with us</button>
+      </div>
+    </div>
   </section>
 
   <!-- ============ TRIP ============ -->
   <section class="screen hidden" id="screen-trip">
-    <h2>Current trip</h2>
+    <h1 class="page-title">Active <span class="gold-word">Ride</span> <span id="trip-id-label"></span></h1>
     <div class="reminder-banner hidden" id="trip-reminder-banner" role="status"></div>
     <div class="trip-card">
       <div class="route" id="trip-route"></div>
@@ -329,12 +464,20 @@
       </div>
     </div>
 
+    <div class="section-title">Journey progress</div>
     <ul class="stage-list" id="stage-list">
-      <li data-stage="en_route"><span>Head to pickup</span><span class="tick"></span></li>
-      <li data-stage="arrived"><span>Arrived at pickup</span><span class="tick"></span></li>
-      <li data-stage="start"><span>Start trip</span><span class="tick"></span></li>
-      <li data-stage="complete"><span>Complete trip</span><span class="tick"></span></li>
+      <li><span>Ride assigned</span><span class="tick"></span></li>
+      <li><span>Driver confirmed</span><span class="tick"></span></li>
+      <li><span>On the way to pickup</span><span class="tick"></span></li>
+      <li><span>Arrived at pickup</span><span class="tick"></span></li>
+      <li><span>Passenger picked up</span><span class="tick"></span></li>
+      <li><span>Trip started</span><span class="tick"></span></li>
+      <li><span>Trip completed</span><span class="tick"></span></li>
     </ul>
+    <div class="trip-actions">
+      <button class="btn-ghost" type="button" id="trip-navigate-btn">Navigate</button>
+      <button class="btn-primary" type="button" id="trip-message-btn">Message passenger</button>
+    </div>
 
     <div class="field hidden" id="waiting-field">
       <label for="waiting-minutes">Waiting minutes at pickup (if any)</label>
@@ -356,6 +499,8 @@
     <button class="btn-ghost hidden" type="button" id="trip-noshow-btn">Customer no-show</button>
     <div style="height:10px;"></div>
     <button class="btn-danger" type="button" id="trip-cancel-btn">Cancel this job</button>
+    <div style="height:10px;"></div>
+    <button class="btn-emergency" type="button" data-emergency>Emergency support</button>
     <p class="form-note" id="trip-cancel-note">If you cancel, the job goes to the next driver automatically.</p>
 
     <div class="cancel-reason-panel hidden" id="trip-cancel-reason-panel">
@@ -398,7 +543,7 @@
     </div>
 
     <div class="chat-box" id="trip-chat">
-      <div class="section-title">Chat with your customer</div>
+      <div class="section-title">Message passenger</div>
       <label class="chat-lang">Language:
         <select id="trip-chat-language" aria-label="Chat language">
           <option value="en">English</option>
@@ -423,8 +568,20 @@
 
   <!-- ============ EARNINGS ============ -->
   <section class="screen hidden" id="screen-earnings">
-    <h2>Earnings</h2>
-    <p class="intro">Your earnings from completed rides.</p>
+    <h1 class="page-title"><span class="gold-word">Earnings</span></h1>
+    <p class="intro">Earnings are grouped by week (7 days each). After the week ends, you will get paid directly to your bank.</p>
+    <div class="stat-grid">
+      <div class="stat-card"><div class="lab">Today</div><div class="val gold" id="earn-today">$0.00</div></div>
+      <div class="stat-card"><div class="lab">This week</div><div class="val gold" id="earn-week">$0.00</div></div>
+      <div class="stat-card"><div class="lab">This month</div><div class="val gold" id="earn-month">$0.00</div></div>
+      <div class="stat-card"><div class="lab">Completed rides</div><div class="val" id="earn-completed">0</div></div>
+      <div class="stat-card"><div class="lab">Pending payment</div><div class="val gold" id="earn-pending">$0.00</div></div>
+      <div class="stat-card"><div class="lab">Paid so far</div><div class="val gold" id="earn-paid">$0.00</div></div>
+    </div>
+    <div class="section-title">This week</div>
+    <div class="portal-card bars-card"><div class="bars" id="earn-bars"></div></div>
+    <button class="btn-ghost" type="button" id="statement-btn">Download statement (CSV)</button>
+    <p class="form-note" id="statement-result" role="status"></p>
     <div class="earn-sum">
       <div class="label">Your earnings so far</div>
       <div class="amount" id="earnings-sum">—</div>
@@ -436,7 +593,7 @@
       <p class="form-note" id="payout-weekly-note"></p>
       <button class="btn-ghost" type="button" id="payout-setup-btn">Set up payouts</button>
       <div class="payout-line"><span class="payout-key">Instant payout</span><span id="payout-debit-line">—</span></div>
-      <p class="form-note">Instant cash-out is paused while prices are being updated.</p>
+      <p class="form-note">Instant cash-out is available where a debit card is linked. A fee applies — you confirm the amount before anything is sent.</p>
       <button class="btn-ghost" type="button" id="payout-link-card-btn">Link debit card</button>
       <div class="payout-line"><span class="payout-key">Available to cash out now</span><span id="payout-cashout-amount">—</span></div>
       <button class="btn-primary btn-gold" type="button" id="payout-cashout-btn" disabled>Cash out now</button>
@@ -444,7 +601,7 @@
       <p class="form-note" id="payout-cashout-result" role="status"></p>
     </div>
     <div class="section-title">Pay weeks</div>
-    <p class="intro">Earnings are grouped by week (7 days each). Each week's pay comes due 7 days after the week starts — the first week is due Nov 23, 2026.</p>
+    <p class="intro">After the week ends, you will get paid directly to your bank. Only completed rides count.</p>
     <div id="payout-weeks"></div>
     <div class="section-title">Rides</div>
     <div id="earnings-list"></div>
@@ -477,15 +634,28 @@
 
   <!-- ============ DOCUMENTS ============ -->
   <section class="screen hidden" id="screen-documents">
-    <h2>Documents</h2>
-    <p class="intro">Each item shows whether it is complete or still needs attention.</p>
+    <h1 class="page-title">My <span class="gold-word">Documents</span></h1>
+    <p class="intro">All documents are compulsory. An expired document pauses your registration — you cannot go online or receive new rides until it is renewed.</p>
     <div id="documents-list"></div>
   </section>
 
   <!-- ============ PROFILE ============ -->
   <section class="screen hidden" id="screen-profile">
-    <h2>Profile</h2>
+    <h1 class="page-title">My <span class="gold-word">Profile</span></h1>
     <div class="profile-card" id="profile-card"></div>
+    <div class="section-title">Edit profile</div>
+    <form id="profile-form" novalidate>
+      <div class="field"><label for="profile-phone">Phone</label><input id="profile-phone" type="tel" autocomplete="tel"></div>
+      <div class="field"><label for="profile-emergency">Emergency contact</label><input id="profile-emergency" type="text" placeholder="Name and phone number"></div>
+      <button class="btn-primary" type="submit" id="profile-submit">Save profile</button>
+      <p class="form-note" id="profile-result" role="status"></p>
+      <p class="form-error" id="profile-error" role="alert"></p>
+    </form>
+    <div class="quick-actions">
+      <button class="btn-primary quick-btn" type="button" data-goto="earnings">Payout setup</button>
+      <button class="btn-ghost quick-btn" type="button" data-goto="tax">Tax info</button>
+      <button class="btn-ghost quick-btn" type="button" data-goto="documents">Documents</button>
+    </div>
     <div class="section-title">Refer friends</div>
     <div class="referral-box" id="driver-referral-box">
       <p class="referral-line">Refer a driver friend and earn referral credit.</p>
@@ -504,12 +674,25 @@
 
   <!-- Bottom tabs -->
   <nav class="tabbar hidden" id="tabbar" aria-label="Driver app">
-    <button type="button" data-screen="home" class="active"><span class="ico">◆</span>Home</button>
-    <button type="button" data-screen="earnings"><span class="ico">✦</span>Earnings</button>
-    <button type="button" data-screen="tax"><span class="ico">§</span>Tax info</button>
-    <button type="button" data-screen="documents"><span class="ico">▤</span>Documents</button>
-    <button type="button" data-screen="profile"><span class="ico">●</span>Profile</button>
+    <button type="button" data-screen="home" class="active"><span class="ico">&#8962;</span>Home</button>
+    <button type="button" data-screen="rides"><span class="ico">&#9783;</span>Rides</button>
+    <button type="button" data-screen="earnings"><span class="ico">&#9673;</span>Earnings</button>
+    <button type="button" data-screen="notifications"><span class="ico">&#9834;</span>Alerts<span class="nav-badge hidden" id="badge-alerts-mobile"></span></button>
+    <button type="button" data-screen="profile"><span class="ico">&#9684;</span>Profile</button>
   </nav>
+  </div>
+</div>
+
+<!-- Confirm modal (complete trip / emergency) -->
+<div class="portal-modal hidden" id="portal-modal" role="dialog" aria-modal="true" aria-labelledby="portal-modal-title">
+  <div class="portal-modal-box">
+    <h2 id="portal-modal-title"></h2>
+    <p class="mut" id="portal-modal-body"></p>
+    <div class="portal-modal-actions">
+      <button class="btn-primary" type="button" id="portal-modal-confirm">Confirm</button>
+      <button class="btn-ghost" type="button" id="portal-modal-cancel">Not yet</button>
+    </div>
+  </div>
 </div>
 
 <!-- Digital name sign: full-screen customer name for airport arrivals -->

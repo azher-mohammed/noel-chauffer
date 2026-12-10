@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Noel Chauffer — Owner Dashboard</title>
 <meta name="description" content="Owner-only dashboard for Noel Chauffer.">
 <meta name="robots" content="noindex, nofollow">
@@ -13,8 +13,9 @@
 <!-- PIN GATE -->
 <div class="pin-wrap" id="pin-gate">
   <div class="pin-card">
-    <h1>Noel <span>Chauffer</span></h1>
-    <p>Owner dashboard. Enter your PIN to continue.</p>
+    <div class="brand"><span class="noel">Noel</span> <span class="chauffeur">Chauffer</span>
+      <small>Owner Dashboard</small></div>
+    <p>Enter your PIN to continue.</p>
     <form id="pin-form" novalidate>
       <input id="pin-input" type="password" inputmode="numeric" required autocomplete="off" placeholder="••••" aria-label="Owner PIN">
       <button type="submit" id="pin-submit">Enter dashboard</button>
@@ -25,253 +26,421 @@
 
 <!-- DASHBOARD -->
 <div class="hidden" id="dashboard">
-  <header class="dash-head">
-    <div class="dash-head-inner">
-      <div>
-        <div class="brand">Noel <span>Chauffer</span> — Owner</div>
-        <div class="sub">Private dashboard. Breakdowns shown here come from the booking records.</div>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand"><span class="noel">Noel</span> <span class="chauffeur">Chauffer</span>
+        <small>Owner Dashboard</small></div>
+      <nav aria-label="Dashboard sections">
+        <button type="button" class="tab-btn nav-btn active" data-tab="overview" aria-selected="true"><span class="ico">◆</span>Overview</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="analytics" aria-selected="false"><span class="ico">▥</span>Analytics</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="bookings" aria-selected="false"><span class="ico">▤</span>Bookings</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="drivers" aria-selected="false"><span class="ico">◎</span>Drivers</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="payments" aria-selected="false"><span class="ico">$</span>Payments</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="profit" aria-selected="false"><span class="ico">✦</span>Profit</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="notifications" aria-selected="false"><span class="ico">♪</span>Notifications<span class="badge hidden" id="nav-notif-badge"></span></button>
+        <button type="button" class="tab-btn nav-btn" data-tab="support" aria-selected="false"><span class="ico">✉</span>Support<span class="badge hidden" id="nav-support-badge"></span></button>
+      </nav>
+      <div class="foot">
+        Signed in as <b>Owner</b><br>PIN session
+        <button type="button" id="logout-btn" class="btn ghost sm logout-btn">Log out</button>
       </div>
-      <button type="button" id="logout-btn">Log out</button>
-    </div>
-    <!-- Tabs (owner decision 2026-11-23): one screen per section, no long
-         scrolling — everything lives behind its tab. -->
-    <nav class="tabs" aria-label="Dashboard sections">
-      <div class="tabs-inner">
-        <button type="button" class="tab-btn active" data-tab="dashboard" aria-selected="true">Dashboard</button>
-        <button type="button" class="tab-btn" data-tab="rides" aria-selected="false">Rides</button>
-        <button type="button" class="tab-btn" data-tab="drivers" aria-selected="false">Drivers</button>
-        <button type="button" class="tab-btn" data-tab="money" aria-selected="false">Money</button>
-        <button type="button" class="tab-btn" data-tab="profit" aria-selected="false">Profit</button>
-        <button type="button" class="tab-btn" data-tab="more" aria-selected="false">More</button>
-      </div>
-    </nav>
-  </header>
+    </aside>
 
-  <main class="wrap">
+    <main class="wrap">
 
-    <!-- ============ DASHBOARD TAB: today at a glance ============ -->
-    <section class="tab-panel" id="tab-dashboard" data-panel="dashboard" aria-label="Dashboard">
-      <h2>Today at a glance</h2>
-      <div class="cards">
-        <div class="card"><div class="label">Gross</div><div class="value" id="sum-gross">—</div><div class="hint" id="sum-gross-hint">Customer payments</div></div>
-        <div class="card"><div class="label">Profit</div><div class="value" id="sum-profit">—</div><div class="hint">After driver share and tolls</div></div>
-        <div class="card"><div class="label">Driver owed</div><div class="value" id="sum-owed">—</div><div class="hint">Unpaid driver earnings</div></div>
-        <div class="card"><div class="label">Rides</div><div class="value" id="sum-rides">—</div><div class="hint" id="sum-rides-hint"></div></div>
-      </div>
-
-      <div class="dash-grid">
-        <div>
-          <h3>Latest rides</h3>
-          <div class="panel compact-list" id="today-list"><div class="empty">Loading…</div></div>
-          <button type="button" class="link-btn" data-goto-tab="rides">View all rides →</button>
+      <!-- ============ OVERVIEW ============ -->
+      <section class="tab-panel" id="tab-overview" data-panel="overview" aria-label="Overview">
+        <div class="page-head">
+          <div>
+            <h1 id="overview-greeting">Overview</h1>
+            <div class="sub" id="overview-date">Noel Chauffer at a glance</div>
+          </div>
+          <button type="button" class="btn ghost sm mobile-logout" data-logout>Log out</button>
         </div>
-        <div>
-          <h3>Needs attention</h3>
-          <div class="panel compact-list" id="attention-list"><div class="empty">Loading…</div></div>
-          <h3>Latest alerts</h3>
-          <div class="panel compact-list" id="dash-alerts"><div class="empty">Loading…</div></div>
+
+        <div class="cards" id="overview-cards">
+          <div class="card stat hero"><div class="label"><span class="ico">$</span>Today's Revenue</div><div class="value" id="card-today-revenue">—</div><div class="delta">Completed &amp; paid today</div></div>
+          <div class="card stat hero"><div class="label"><span class="ico">✦</span>Today's Net Profit</div><div class="value" id="card-today-profit">—</div><div class="delta">After driver share · tolls excluded</div></div>
+          <div class="card stat"><div class="label"><span class="ico">▤</span>Total Bookings</div><div class="value" id="card-total-bookings">—</div><div class="delta">All time</div></div>
+          <div class="card stat"><div class="label"><span class="ico">✓</span>Completed Rides</div><div class="value" id="card-completed-rides">—</div><div class="delta">Paid &amp; not refunded</div></div>
+          <div class="card stat"><div class="label"><span class="ico">➤</span>Active Rides</div><div class="value" id="card-active-rides">—</div><div class="delta">Upcoming &amp; in progress</div></div>
+          <div class="card stat"><div class="label"><span class="ico">◎</span>Available Drivers</div><div class="value" id="card-available-drivers">—</div><div class="delta">Online now</div></div>
+          <div class="card stat"><div class="label"><span class="ico">◷</span>Pending Driver Payments</div><div class="value" id="card-pending-payments">—</div><div class="delta" id="card-pending-hint">Unpaid driver earnings</div></div>
         </div>
-      </div>
-    </section>
 
-    <!-- ============ RIDES TAB ============ -->
-    <section class="tab-panel hidden" id="tab-rides" data-panel="rides" aria-label="Rides">
-      <h2>Bookings</h2>
-      <p class="section-note">Full per-ride breakdown, as recorded. Tolls are entered by you per ride.</p>
-      <input id="bookings-search" type="search" class="bookings-search" placeholder="Search rides — customer, phone, pickup, drop-off, driver, booking #, date, status…" aria-label="Search bookings" autocomplete="off">
-      <div class="panel">
-        <table>
-          <thead>
-            <tr>
-              <th>Ride</th>
-              <th>Customer</th>
-              <th>Driver</th>
-              <th>Status</th>
-              <th class="num">Customer paid</th>
-              <th class="num">Fare</th>
-              <th class="num">Driver share</th>
-              <th class="num">Toll</th>
-              <th class="num">Waiting</th>
-              <th class="num">Extra dist.</th>
-              <th class="num">Profit</th>
-              <th>Toll entry</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody id="bookings-body"></tbody>
-        </table>
-        <div class="empty hidden" id="bookings-empty">No bookings yet.</div>
-      </div>
-      <div class="bookings-pager hidden" id="bookings-pager">
-        <button type="button" class="row-btn" id="bookings-prev">← Newer</button>
-        <span id="bookings-page-info"></span>
-        <button type="button" class="row-btn" id="bookings-next">Older →</button>
-      </div>
-      <div class="detail-panel hidden" id="booking-detail"></div>
-    </section>
-
-    <!-- ============ DRIVERS TAB ============ -->
-    <section class="tab-panel hidden" id="tab-drivers" data-panel="drivers" aria-label="Drivers">
-      <h2>Drivers</h2>
-      <p class="section-note">Documents, statuses and masked bank details. Select a document to view it.</p>
-      <div id="drivers-list"><div class="empty">Loading…</div></div>
-
-      <details class="sub-block" id="expiry-block">
-        <summary>Documents expiring soon <span class="count-badge zero" id="expiry-count">0</span></summary>
-        <p class="section-note">Every driver document expiring within the next 10 days, plus expired ones — expired means that driver's registration is paused until they upload a new document. Read-only.</p>
-        <div class="feed" id="expiry-feed"><div class="empty">Loading…</div></div>
-      </details>
-
-      <details class="sub-block" id="flags-block">
-        <summary>Flagged documents <span class="count-badge zero" id="flags-count">0</span></summary>
-        <p class="section-note">Registration attempts rejected by the document checks — a photo already used on another driver account, the same photo in two document slots, a blank or too-small photo, or an expired document. Read-only; nothing is stored for these attempts.</p>
-        <div class="feed" id="flags-feed"><div class="empty">Loading…</div></div>
-      </details>
-
-      <!-- Removed drivers (owner decision 2026-11-23): every driver
-           removed from the dashboard leaves a snapshot here, newest
-           first, with a Restore button per row. Restoring brings the
-           driver back with the same name, phone, email and car — but
-           documents are gone, so the driver must re-upload all
-           documents and set a new password before going available.
-           Only drivers removed from now on appear here; earlier
-           removals left no record. -->
-      <details class="sub-block" id="removed-block">
-        <summary>Removed drivers <span class="count-badge zero" id="removed-count">0</span></summary>
-        <p class="section-note">Drivers removed from the dashboard, newest first. Restoring brings the driver back with the same name, phone, email and car — but documents are gone: the driver must re-upload all documents and set a new password (forgot password on the driver sign-in) before going available. Bookings stay unlinked. Only drivers removed from now on appear here — earlier removals left no record.</p>
-        <div class="feed" id="removed-feed"><div class="empty">Loading…</div></div>
-      </details>
-    </section>
-
-    <!-- ============ MONEY TAB ============ -->
-    <section class="tab-panel hidden" id="tab-money" data-panel="money" aria-label="Money">
-      <h2>Driver payouts</h2>
-      <p class="section-note">Completed rides grouped by week (7 days each). Each week's payout comes due 7 days after the week starts — the Nov 16–22 week is due Nov 23, the Nov 23–29 week is due Nov 30, the Nov 30–Dec 6 week is due Dec 7. Mark a week paid once the driver has been paid.</p>
-      <div class="panel">
-        <table>
-          <thead>
-            <tr>
-              <th>Driver</th>
-              <th>Pay period</th>
-              <th>Due</th>
-              <th class="num">Rides</th>
-              <th class="num">Total earnings</th>
-              <th>Status</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody id="payouts-body"></tbody>
-        </table>
-        <div class="empty hidden" id="payouts-empty">No completed rides yet.</div>
-      </div>
-
-      <h2>Driver referrals</h2>
-      <p class="section-note">Drivers who registered through another driver's referral link, and the $5 earned per completed ride (first 15 rides each). Tracking only — no money moves here.</p>
-      <div class="feed" id="referrals-feed"><div class="empty">Loading…</div></div>
-    </section>
-
-    <!-- ============ PROFIT TAB (owner decision 2026-11-23) ============
-         Dedicated Profit section — separate from Money and Dashboard.
-         Four sub-tabs: Daily / Weekly / Monthly / Till date. Whichever
-         sub-tab is open shows that period's profit plus that period's
-         rides (customer paid, driver got, profit). Only completed rides
-         whose payment actually landed count — pending, unpaid and
-         cancelled rides earn nothing yet. Toll is collected from the
-         customer and paid to the driver, so it never counts as profit. -->
-    <section class="tab-panel hidden" id="tab-profit" data-panel="profit" aria-label="Profit">
-      <h2>Profit</h2>
-      <p class="section-note">Only completed rides with a payment that succeeded count here — pending, unpaid and cancelled rides earn nothing yet. Toll is collected from the customer and paid to the driver, so it never counts as profit.</p>
-      <div class="sub-tabs" role="tablist" aria-label="Profit period">
-        <button type="button" class="sub-tab-btn" data-profit-period="daily" role="tab" aria-selected="false">Daily</button>
-        <button type="button" class="sub-tab-btn" data-profit-period="weekly" role="tab" aria-selected="false">Weekly</button>
-        <button type="button" class="sub-tab-btn" data-profit-period="monthly" role="tab" aria-selected="false">Monthly</button>
-        <button type="button" class="sub-tab-btn active" data-profit-period="tilldate" role="tab" aria-selected="true">Till date</button>
-      </div>
-      <div class="cards">
-        <div class="card"><div class="label">Profit</div><div class="value" id="profit-total">—</div><div class="hint" id="profit-total-hint"></div></div>
-        <div class="card"><div class="label">Customer paid</div><div class="value" id="profit-paid">—</div><div class="hint" id="profit-paid-hint"></div></div>
-        <div class="card"><div class="label">Driver got</div><div class="value" id="profit-driver">—</div><div class="hint">Driver share of these rides</div></div>
-        <div class="card"><div class="label">Rides</div><div class="value" id="profit-rides">—</div><div class="hint" id="profit-rides-hint">Completed &amp; paid rides</div></div>
-      </div>
-      <h3 id="profit-rides-heading">Rides</h3>
-      <div class="panel">
-        <table>
-          <thead>
-            <tr>
-              <th>Ride</th>
-              <th>Customer</th>
-              <th>Date</th>
-              <th class="num">Customer paid</th>
-              <th class="num">Driver got</th>
-              <th class="num">Profit</th>
-            </tr>
-          </thead>
-          <tbody id="profit-body"></tbody>
-        </table>
-        <div class="empty hidden" id="profit-empty">No completed &amp; paid rides in this period yet.</div>
-      </div>
-      <div class="bookings-pager hidden" id="profit-pager">
-        <button type="button" class="row-btn" id="profit-prev">← Newer</button>
-        <span id="profit-page-info"></span>
-        <button type="button" class="row-btn" id="profit-next">Older →</button>
-      </div>
-    </section>
-
-    <!-- ============ MORE TAB ============ -->
-    <section class="tab-panel hidden" id="tab-more" data-panel="more" aria-label="More">
-      <div class="cols">
-        <div>
-          <h2>Alerts</h2>
-          <p class="section-note">Booking, accept, drop-off and cancel events.</p>
-          <div class="feed" id="alerts-feed"><div class="empty">Loading…</div></div>
+        <div class="summary-strip card" aria-label="All-time summary">
+          <div><span class="label">Gross (all time)</span><strong id="sum-gross">—</strong><span class="hint" id="sum-gross-hint">Customer payments</span></div>
+          <div><span class="label">Profit (all time)</span><strong id="sum-profit">—</strong><span class="hint">After driver share and tolls</span></div>
+          <div><span class="label">Driver owed</span><strong id="sum-owed">—</strong><span class="hint">Unpaid driver earnings</span></div>
+          <div><span class="label">Rides</span><strong id="sum-rides">—</strong><span class="hint" id="sum-rides-hint"></span></div>
         </div>
-        <div>
-          <h2>Messages outbox</h2>
-          <p class="section-note">Outbox — messages are recorded here. Email rows show Sent once delivered, otherwise Queued.</p>
-          <div class="feed" id="outbox-feed"><div class="empty">Loading…</div></div>
+
+        <div class="grid2">
+          <div class="card">
+            <div class="chart-head"><h2 id="overview-chart-title">Revenue &amp; profit</h2>
+              <div class="legend"><span><i style="background:var(--gold)"></i>Revenue</span><span><i style="background:var(--green)"></i>Net profit</span></div></div>
+            <div id="overview-chart"><div class="empty">Loading…</div></div>
+          </div>
+          <div class="card">
+            <div class="chart-head"><h2>Where each dollar goes</h2></div>
+            <div id="overview-donut"><div class="empty">Loading…</div></div>
+            <div class="legend center"><span><i style="background:var(--green)"></i>Net profit</span><span><i style="background:var(--gold)"></i>Driver share (incl. tolls)</span></div>
+            <p class="zero-note">Tolls collected for the driver are inside the driver share — never counted as business profit.</p>
+          </div>
         </div>
-      </div>
 
-      <h2>Support messages</h2>
-      <p class="section-note">Typed messages from the 'Chat with us' box on the website — sent before booking, no booking needed. Flagged messages mention a problem or a lost item and need your attention first.</p>
-      <div class="feed" id="support-feed"><div class="empty">Loading…</div></div>
+        <div class="grid2b">
+          <div class="card">
+            <div class="chart-head"><h2>Latest rides</h2>
+              <button type="button" class="btn ghost sm" data-goto-tab="bookings">View all bookings →</button></div>
+            <div class="compact-list" id="today-list"><div class="empty">Loading…</div></div>
+          </div>
+          <div>
+            <div class="card">
+              <div class="chart-head"><h2>Needs attention</h2></div>
+              <div class="compact-list" id="attention-list"><div class="empty">Loading…</div></div>
+            </div>
+            <div class="card" style="margin-top:16px">
+              <div class="chart-head"><h2>Latest alerts</h2>
+                <button type="button" class="btn ghost sm" data-goto-tab="notifications">Notification center</button></div>
+              <div class="compact-list" id="dash-alerts"><div class="empty">Loading…</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
 
-      <h2>Test only</h2>
-      <p class="section-note">Temporary test-only buttons (owner decisions 2026-11-17) — remove before real launch.</p>
-      <div class="danger-zone">
-        <button type="button" id="clear-rides-btn" class="danger-btn">Clear all rides</button>
-        <button type="button" id="clear-drivers-btn" class="danger-btn">Remove all drivers</button>
-      </div>
-    </section>
+      <!-- ============ ANALYTICS ============ -->
+      <section class="tab-panel hidden" id="tab-analytics" data-panel="analytics" aria-label="Analytics">
+        <div class="page-head"><div>
+          <h1>Financial <span class="gold">analytics</span></h1>
+          <div class="sub">Only completed rides with successful, non-refunded payments count as revenue.</div>
+        </div></div>
 
-  </main>
+        <div class="toolbar">
+          <div class="chips" id="range-chips" role="tablist" aria-label="Date range">
+            <button type="button" class="chip" data-range="today">Today</button>
+            <button type="button" class="chip active" data-range="week">This Week</button>
+            <button type="button" class="chip" data-range="month">This Month</button>
+            <button type="button" class="chip" data-range="custom">Custom Date</button>
+          </div>
+          <span class="custom-range hidden" id="custom-range">
+            <input type="date" id="analytics-from" aria-label="From date">
+            <input type="date" id="analytics-to" aria-label="To date">
+            <button type="button" class="btn sm" id="analytics-apply">Apply</button>
+          </span>
+        </div>
+        <p class="section-note" id="analytics-range-note"></p>
+
+        <div class="cards">
+          <div class="card stat hero"><div class="label"><span class="ico">$</span>Revenue</div><div class="value" id="analytics-revenue">—</div><div class="delta">Selected period</div></div>
+          <div class="card stat hero"><div class="label"><span class="ico">✦</span>Net Profit</div><div class="value" id="analytics-profit">—</div><div class="delta">After driver share · tolls excluded</div></div>
+          <div class="card stat"><div class="label"><span class="ico">◎</span>Driver Earnings</div><div class="value" id="analytics-driver">—</div><div class="delta">Including tolls passed to drivers</div></div>
+          <div class="card stat"><div class="label"><span class="ico">▤</span>Customer Payments</div><div class="value" id="analytics-payments">—</div><div class="delta">Collected from customers</div></div>
+          <div class="card stat"><div class="label"><span class="ico">✓</span>Rides</div><div class="value" id="analytics-rides">—</div><div class="delta">Completed &amp; paid</div></div>
+        </div>
+
+        <div class="grid2">
+          <div class="card">
+            <div class="chart-head"><h2>Daily revenue &amp; profit</h2>
+              <div class="legend"><span><i style="background:var(--gold)"></i>Revenue</span><span><i style="background:var(--green)"></i>Net profit</span></div></div>
+            <div id="chart-daily"><div class="empty">Loading…</div></div>
+          </div>
+          <div class="card">
+            <div class="chart-head"><h2>Customer payments split</h2></div>
+            <div id="analytics-donut"><div class="empty">Loading…</div></div>
+            <div class="legend center"><span><i style="background:var(--green)"></i>Net profit</span><span><i style="background:var(--gold)"></i>Driver earnings</span></div>
+          </div>
+        </div>
+        <div class="grid2b">
+          <div class="card">
+            <div class="chart-head"><h2>Weekly revenue</h2>
+              <div class="legend"><span><i style="background:var(--gold)"></i>Revenue</span><span><i style="background:var(--green)"></i>Net profit</span></div></div>
+            <div id="chart-weekly"><div class="empty">Loading…</div></div>
+          </div>
+          <div class="card">
+            <div class="chart-head"><h2>Monthly revenue</h2>
+              <div class="legend"><span><i style="background:var(--gold)"></i>Revenue</span><span><i style="background:var(--green)"></i>Net profit</span></div></div>
+            <div id="chart-monthly"><div class="empty">Loading…</div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ BOOKINGS ============ -->
+      <section class="tab-panel hidden" id="tab-bookings" data-panel="bookings" aria-label="Bookings">
+        <div class="page-head"><div>
+          <h1><span class="gold">Bookings</span></h1>
+          <div class="sub">Search, filter and open any ride — customer, driver, money and profit in one place. Tolls are entered by you per ride.</div>
+        </div></div>
+
+        <div class="toolbar">
+          <input id="bookings-search" type="search" placeholder="Search rides — customer, phone, pickup, drop-off, driver, booking #, date, status…" aria-label="Search bookings" autocomplete="off">
+          <select id="bookings-status" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            <option value="awaiting_payment">Awaiting payment</option>
+            <option value="offered">Waiting for driver</option>
+            <option value="accepted">Accepted</option>
+            <option value="en_route">En route</option>
+            <option value="arrived">Arrived</option>
+            <option value="in_progress">Active ride</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="no_show">No-show</option>
+          </select>
+          <select id="bookings-sort" aria-label="Sort bookings">
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="amount_desc">Highest customer payment</option>
+            <option value="amount_asc">Lowest customer payment</option>
+            <option value="profit_desc">Highest profit</option>
+          </select>
+        </div>
+
+        <div class="card table-card">
+          <div class="table-wrap">
+            <table class="bookings-table">
+              <thead><tr>
+                <th>Booking</th><th>Customer</th><th>Route</th><th>Date &amp; time</th><th>Driver</th>
+                <th class="num">Customer paid</th><th class="num">Driver share</th><th class="num">Toll</th>
+                <th class="num">Waiting</th><th class="num">Extra dist.</th><th class="num">Net profit</th>
+                <th>Status</th><th>Toll entry</th><th></th>
+              </tr></thead>
+              <tbody id="bookings-body"></tbody>
+            </table>
+          </div>
+          <div class="empty hidden" id="bookings-empty">No bookings yet.</div>
+        </div>
+        <div class="pager hidden" id="bookings-pager">
+          <button type="button" class="btn ghost sm" id="bookings-prev">← Newer</button>
+          <span id="bookings-page-info"></span>
+          <button type="button" class="btn ghost sm" id="bookings-next">Older →</button>
+        </div>
+        <p class="section-note">Status filter and sorting apply to the page shown; search checks every booking.</p>
+      </section>
+
+      <!-- ============ DRIVERS ============ -->
+      <section class="tab-panel hidden" id="tab-drivers" data-panel="drivers" aria-label="Drivers">
+        <div class="page-head"><div>
+          <h1><span class="gold">Drivers</span></h1>
+          <div class="sub">Profiles, vehicles, documents, earnings and payment history. Select a document to view it.</div>
+        </div></div>
+
+        <div class="drivers" id="drivers-list"><div class="empty">Loading…</div></div>
+
+        <details class="sub-block card" id="expiry-block">
+          <summary>Documents expiring soon <span class="count-badge zero" id="expiry-count">0</span></summary>
+          <p class="section-note">Every driver document expiring within the next 10 days, plus expired ones — expired means that driver's registration is paused until they upload a new document. Read-only.</p>
+          <div class="feed" id="expiry-feed"><div class="empty">Loading…</div></div>
+        </details>
+
+        <details class="sub-block card" id="flags-block">
+          <summary>Flagged documents <span class="count-badge zero" id="flags-count">0</span></summary>
+          <p class="section-note">Registration attempts rejected by the document checks — a photo already used on another driver account, the same photo in two document slots, a blank or too-small photo, or an expired document. Read-only; nothing is stored for these attempts.</p>
+          <div class="feed" id="flags-feed"><div class="empty">Loading…</div></div>
+        </details>
+
+        <details class="sub-block card" id="removed-block">
+          <summary>Removed drivers <span class="count-badge zero" id="removed-count">0</span></summary>
+          <p class="section-note">Drivers removed from the dashboard, newest first. Restoring brings the driver back with the same name, phone, email and car — but documents are gone: the driver must re-upload all documents and set a new password (forgot password on the driver sign-in) before going available. Bookings stay unlinked. Only drivers removed from now on appear here — earlier removals left no record.</p>
+          <div class="feed" id="removed-feed"><div class="empty">Loading…</div></div>
+        </details>
+
+        <div class="danger-zone card">
+          <h2>Danger zone</h2>
+          <p class="section-note">Remove every driver registration, document and profile photo. Ride history is kept. This asks for your PIN again and cannot be undone.</p>
+          <button type="button" id="clear-drivers-btn" class="btn danger">Remove all drivers</button>
+        </div>
+      </section>
+
+      <!-- ============ PAYMENTS ============ -->
+      <section class="tab-panel hidden" id="tab-payments" data-panel="payments" aria-label="Payments">
+        <div class="page-head"><div>
+          <h1>Driver <span class="gold">payments</span></h1>
+          <div class="sub">Weekly payouts — each week's payout comes due 7 days after the week starts. Mark a week paid once the driver has been paid. Tracking only — no money moves here.</div>
+        </div></div>
+
+        <div class="cards">
+          <div class="card stat hero"><div class="label"><span class="ico">$</span>Pending payments</div><div class="value" id="pay-pending">—</div><div class="delta">Unpaid driver earnings</div></div>
+          <div class="card stat"><div class="label"><span class="ico">✓</span>Paid out</div><div class="value" id="pay-paid-total">—</div><div class="delta">Weeks marked paid below</div></div>
+          <div class="card stat"><div class="label"><span class="ico">◷</span>Next due date</div><div class="value small-value" id="pay-next-due">—</div><div class="delta">Earliest unpaid week</div></div>
+        </div>
+
+        <div class="card table-card">
+          <div class="table-wrap">
+            <table class="payments-table">
+              <thead><tr>
+                <th>Driver</th><th>Payout week</th><th>Due date</th>
+                <th class="num">Rides</th><th class="num">Amount</th><th>Status</th><th></th>
+              </tr></thead>
+              <tbody id="payouts-body"></tbody>
+            </table>
+          </div>
+          <div class="empty hidden" id="payouts-empty">No completed rides yet.</div>
+        </div>
+        <p class="section-note">A driver needs bank details on file before a week can be marked paid.</p>
+
+        <h2 class="section-title">Driver referrals</h2>
+        <p class="section-note">Drivers who registered through another driver's referral link, and the $5 earned per completed ride (first 15 rides each). Tracking only — no money moves here.</p>
+        <div class="card"><div class="feed" id="referrals-feed"><div class="empty">Loading…</div></div></div>
+      </section>
+
+      <!-- ============ PROFIT ============ -->
+      <section class="tab-panel hidden" id="tab-profit" data-panel="profit" aria-label="Profit">
+        <div class="page-head"><div>
+          <h1>Profit <span class="gold">management</span></h1>
+          <div class="sub">Actual business profit, with the calculation shown plainly. Only completed rides with a payment that succeeded count — pending, unpaid and cancelled rides earn nothing yet.</div>
+        </div></div>
+
+        <div class="chips" role="tablist" aria-label="Profit period">
+          <button type="button" class="chip" data-profit-period="daily" role="tab" aria-selected="false">Daily</button>
+          <button type="button" class="chip" data-profit-period="weekly" role="tab" aria-selected="false">Weekly</button>
+          <button type="button" class="chip" data-profit-period="monthly" role="tab" aria-selected="false">Monthly</button>
+          <button type="button" class="chip active" data-profit-period="tilldate" role="tab" aria-selected="true">Till date</button>
+        </div>
+
+        <div class="cards" style="margin-top:16px">
+          <div class="card stat hero"><div class="label"><span class="ico">✦</span>Profit</div><div class="value" id="profit-total">—</div><div class="delta" id="profit-total-hint"></div></div>
+          <div class="card stat"><div class="label"><span class="ico">$</span>Customer paid</div><div class="value" id="profit-paid">—</div><div class="delta" id="profit-paid-hint"></div></div>
+          <div class="card stat"><div class="label"><span class="ico">◎</span>Driver got</div><div class="value" id="profit-driver">—</div><div class="delta">Driver share of these rides</div></div>
+          <div class="card stat"><div class="label"><span class="ico">✓</span>Rides</div><div class="value" id="profit-rides">—</div><div class="delta" id="profit-rides-hint">Completed &amp; paid rides</div></div>
+        </div>
+
+        <div class="grid2">
+          <div class="card">
+            <div class="chart-head"><h2 id="profit-breakdown-title">How this profit is calculated</h2></div>
+            <div class="profit-lines">
+              <div class="row"><span>Customer payments (completed, paid, not refunded)</span><span class="pos" id="profit-line-paid">—</span></div>
+              <div class="row"><span>Driver share (slab pay + tolls for drivers)</span><span class="neg" id="profit-line-driver">—</span></div>
+              <div class="row"><span>Tolls</span><span class="small">collected from the customer and passed to the driver — never business profit</span></div>
+              <div class="row total"><span>Net profit</span><span id="profit-line-total">—</span></div>
+            </div>
+            <p class="zero-note">Waiting and extra-distance charges are part of the customer payment. A referral discount comes out of owner profit only. Every figure here comes from the booking records.</p>
+          </div>
+          <div class="card">
+            <div class="chart-head"><h2>Profit by period</h2></div>
+            <div class="profit-lines" id="profit-periods"><div class="empty">Loading…</div></div>
+          </div>
+        </div>
+
+        <h2 class="section-title" id="profit-rides-heading">Rides</h2>
+        <div class="card table-card">
+          <div class="table-wrap">
+            <table class="profit-table">
+              <thead><tr>
+                <th>Ride</th><th>Customer</th><th>Date</th>
+                <th class="num">Customer paid</th><th class="num">Driver got</th><th class="num">Profit</th>
+              </tr></thead>
+              <tbody id="profit-body"></tbody>
+            </table>
+          </div>
+          <div class="empty hidden" id="profit-empty">No completed &amp; paid rides in this period yet.</div>
+        </div>
+        <div class="pager hidden" id="profit-pager">
+          <button type="button" class="btn ghost sm" id="profit-prev">← Newer</button>
+          <span id="profit-page-info"></span>
+          <button type="button" class="btn ghost sm" id="profit-next">Older →</button>
+        </div>
+      </section>
+
+      <!-- ============ NOTIFICATIONS ============ -->
+      <section class="tab-panel hidden" id="tab-notifications" data-panel="notifications" aria-label="Notifications">
+        <div class="page-head"><div>
+          <h1>Notification <span class="gold">center</span></h1>
+          <div class="sub">Urgent items first — bookings, cancellations, documents, payments and support.</div>
+        </div></div>
+
+        <div class="card">
+          <div class="feed" id="notifications-feed"><div class="empty">Loading…</div></div>
+        </div>
+
+        <h2 class="section-title">Booking alerts</h2>
+        <p class="section-note">Booking, accept, drop-off and cancel events.</p>
+        <div class="card"><div class="feed" id="alerts-feed"><div class="empty">Loading…</div></div></div>
+      </section>
+
+      <!-- ============ SUPPORT ============ -->
+      <section class="tab-panel hidden" id="tab-support" data-panel="support" aria-label="Support">
+        <div class="page-head"><div>
+          <h1>Customer <span class="gold">support</span></h1>
+          <div class="sub">Typed messages from the 'Chat with us' box on the website — sent before booking, no booking needed. Flagged messages mention a problem or a lost item and need your attention first.</div>
+        </div></div>
+
+        <div class="toolbar">
+          <div class="chips" id="support-chips">
+            <button type="button" class="chip active" data-support-filter="all">All</button>
+            <button type="button" class="chip" data-support-filter="unread">Unread</button>
+            <button type="button" class="chip" data-support-filter="flagged">Flagged</button>
+            <button type="button" class="chip" data-support-filter="lost">Lost items</button>
+          </div>
+        </div>
+
+        <div class="card"><div class="feed" id="support-feed"><div class="empty">Loading…</div></div></div>
+        <p class="section-note">Replies are stored with the message. These chat messages carry no customer contact details, so a reply cannot be sent to the customer from here.</p>
+
+        <h2 class="section-title">Messages outbox</h2>
+        <p class="section-note">Outbox — messages are recorded here. Email rows show Sent once delivered, otherwise Queued.</p>
+        <div class="card"><div class="feed" id="outbox-feed"><div class="empty">Loading…</div></div></div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Mobile bottom nav -->
+  <nav class="bottom-nav" aria-label="Dashboard sections">
+    <button type="button" class="tab-btn bottom-btn active" data-tab="overview" aria-selected="true"><span class="ico">◆</span>Home</button>
+    <button type="button" class="tab-btn bottom-btn" data-tab="analytics" aria-selected="false"><span class="ico">▥</span>Charts</button>
+    <button type="button" class="tab-btn bottom-btn" data-tab="bookings" aria-selected="false"><span class="ico">▤</span>Rides</button>
+    <button type="button" class="tab-btn bottom-btn" data-tab="drivers" aria-selected="false"><span class="ico">◎</span>Drivers</button>
+    <button type="button" class="tab-btn bottom-btn" data-tab="payments" aria-selected="false"><span class="ico">$</span>Pay</button>
+    <button type="button" class="tab-btn bottom-btn" data-tab="profit" aria-selected="false"><span class="ico">✦</span>Profit</button>
+    <button type="button" class="tab-btn bottom-btn" data-tab="notifications" aria-selected="false"><span class="ico">♪</span>Alerts<span class="badge hidden" id="bottom-notif-badge"></span></button>
+    <button type="button" class="tab-btn bottom-btn" data-tab="support" aria-selected="false"><span class="ico">✉</span>Help<span class="badge hidden" id="bottom-support-badge"></span></button>
+  </nav>
+</div>
+
+<!-- Booking detail modal -->
+<div class="modal-back hidden" id="booking-detail-backdrop">
+  <div class="modal modal-wide" id="booking-detail" role="dialog" aria-modal="true" aria-label="Booking detail"></div>
 </div>
 
 <!-- Document viewer -->
-<div class="viewer-backdrop hidden" id="viewer-backdrop">
-  <div class="viewer" role="dialog" aria-label="Document viewer">
-    <div class="close-row"><button class="row-btn" type="button" id="viewer-close">Close</button></div>
+<div class="modal-back hidden" id="viewer-backdrop">
+  <div class="modal modal-wide viewer" role="dialog" aria-modal="true" aria-label="Document viewer">
+    <div class="close-row"><button class="btn ghost sm" type="button" id="viewer-close">Close</button></div>
     <h3 id="viewer-title">Document</h3>
     <div id="viewer-body"></div>
   </div>
 </div>
 
-<!-- PIN re-confirmation (owner decision 2026-11-19): every clear/remove
-     action asks for the PIN again at that moment. -->
-<div class="pin-confirm-backdrop hidden" id="pin-confirm-modal">
-  <div class="pin-confirm-card" role="dialog" aria-label="Enter PIN to confirm">
+<!-- Generic confirmation modal (e.g. mark payout paid) -->
+<div class="modal-back hidden" id="confirm-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <h3 id="confirm-title">Are you sure?</h3>
+    <div id="confirm-body"></div>
+    <p class="pin-error" id="confirm-error" role="alert"></p>
+    <div class="actions">
+      <button type="button" id="confirm-cancel" class="btn ghost">Cancel</button>
+      <button type="button" id="confirm-ok" class="btn">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- PIN re-confirmation: clear-drivers and restore ask for the PIN again. -->
+<div class="modal-back hidden" id="pin-confirm-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pin-confirm-title">
     <h3 id="pin-confirm-title">Enter PIN to continue</h3>
     <p id="pin-confirm-text"></p>
     <form id="pin-confirm-form" novalidate>
       <input id="pin-confirm-input" type="password" inputmode="numeric" autocomplete="off" placeholder="••••" aria-label="Owner PIN">
       <p class="pin-error" id="pin-confirm-error" role="alert"></p>
-      <div class="pin-confirm-actions">
-        <button type="button" id="pin-confirm-cancel" class="row-btn">Cancel</button>
-        <button type="submit" id="pin-confirm-submit">Confirm</button>
+      <div class="actions">
+        <button type="button" id="pin-confirm-cancel" class="btn ghost">Cancel</button>
+        <button type="submit" id="pin-confirm-submit" class="btn">Confirm</button>
       </div>
     </form>
   </div>
 </div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="/static/js/owner.js"></script>
 </body>

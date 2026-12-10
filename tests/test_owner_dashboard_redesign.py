@@ -71,15 +71,17 @@ class OwnerRedesignCase(unittest.TestCase):
 
     # -- tabs exist, one panel per section ----------------------------------
     def test_five_tabs_present(self):
+        # 2026-12-10 redesign: eight tabs (Overview / Analytics /
+        # Bookings / Drivers / Payments / Profit / Notifications /
+        # Support), approved luxury preview.
         html = read("static/owner.html")
-        for tab in ("dashboard", "rides", "drivers", "money", "more"):
+        for tab in ("overview", "analytics", "bookings", "drivers",
+                    "payments", "profit", "notifications", "support"):
             self.assertIn('data-tab="%s"' % tab, html)
             self.assertIn('id="tab-%s"' % tab, html)
-        self.assertIn("Dashboard", html)
-        self.assertIn("Rides", html)
-        self.assertIn("Drivers", html)
-        self.assertIn("Money", html)
-        self.assertIn("More", html)
+        for label in ("Overview", "Analytics", "Bookings", "Drivers",
+                      "Payments", "Profit", "Notifications", "Support"):
+            self.assertIn(label, html)
         js = read("static/js/owner.js")
         self.assertIn("showTab", js)
         self.assertIn("tab-btn", js)
@@ -88,11 +90,17 @@ class OwnerRedesignCase(unittest.TestCase):
     # -- every old feature still has its home ------------------------------
     def test_all_sections_still_present(self):
         html = read("static/owner.html")
-        for section in ("Today at a glance", "Bookings", "Driver payouts",
-                        "Driver referrals", "Alerts", "Messages outbox",
-                        "Support messages", "Documents expiring soon",
-                        "Flagged documents", "Test only"):
+        for section in ("Today's Revenue", "Today's Net Profit",
+                        "Bookings", "Payments",
+                        "Driver referrals", "Notifications", "Outbox",
+                        "Support", "Documents expiring soon",
+                        "Flagged documents", "Danger zone",
+                        "Remove all drivers"):
             self.assertIn(section, html)
+        # Removed 2026-12-10 on owner order ("Drivers rehne doh,
+        # baqi sab hata do"): no clear-rides / remove buttons.
+        self.assertNotIn("clear-rides", html)
+        self.assertNotIn("clear-rides", read("static/js/owner.js"))
         for el in ("sum-gross", "sum-profit", "sum-owed", "sum-rides",
                    "sum-gross-hint", "sum-rides-hint",
                    "bookings-search", "bookings-body", "bookings-empty",
@@ -123,20 +131,17 @@ class OwnerRedesignCase(unittest.TestCase):
         self.assertIn('"Sent"', js)
         self.assertIn('"Queued"', js)
 
-    # -- danger buttons: still PIN-guarded, still after the dashboard ------
+    # -- danger button: clear-drivers kept + PIN-guarded (clear-rides
+    #    endpoint removed 2026-12-10; its button is frontend Phase 2) --
     def test_danger_buttons_still_present_and_guarded(self):
         html = read("static/owner.html")
         gate = html.index('id="pin-gate"')
         dash = html.index('id="dashboard"')
-        rides = html.index('id="clear-rides-btn"')
         drivers = html.index('id="clear-drivers-btn"')
-        self.assertIn("Clear all rides", html)
         self.assertIn("Remove all drivers", html)
         self.assertGreater(dash, gate)
-        self.assertGreater(rides, dash)
-        self.assertGreater(drivers, rides)
+        self.assertGreater(drivers, dash)
         js = read("static/js/owner.js")
-        self.assertIn("/api/owner/clear-rides", js)
         self.assertIn("/api/owner/clear-drivers", js)
         self.assertIn("pin-confirm-modal", js)
         self.assertIn("pin-confirm-input", js)
@@ -196,18 +201,16 @@ class OwnerRedesignCase(unittest.TestCase):
         js = read("static/js/owner.js")
         self.assertIn("detail-close", js)
 
-    # -- style rules: blue buttons, gold only on "Chauffeur", no green --------
+    # -- style rules: luxury black/navy/champagne-gold (2026-12-10) -------
     def test_owner_style_rules(self):
         css = read("static/css/owner.css").lower()
-        self.assertIn("#5b9bd5", css)
-        self.assertIn("#4a8ac2", css)
-        self.assertIn("#d4af37", css)
-        self.assertNotIn("#c9a227", css)
-        self.assertNotIn("#1e7a4c", css)
-        self.assertNotIn("#25d366", css)
-        self.assertNotIn("linear-gradient", css)
+        self.assertIn("#d4af37", css)   # champagne gold
+        self.assertIn("#07090f", css)   # luxury black
+        self.assertIn("#0e1428", css)   # dark navy
+        self.assertNotIn("#25d366", css)  # no WhatsApp green
         html = read("static/owner.html")
-        self.assertIn("Noel <span>Chauffer</span>", html)
+        self.assertIn('<span class="noel">Noel</span>', html)
+        self.assertIn('<span class="chauffeur">Chauffer</span>', html)
 
 
 if __name__ == "__main__":

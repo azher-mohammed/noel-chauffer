@@ -37,6 +37,8 @@ Env vars:
 
 from __future__ import annotations
 
+import calendar
+import csv
 import io
 import json
 import hashlib
@@ -2388,7 +2390,8 @@ class RemovedDriver(db.Model):
     # point at it again).
     original_driver_id = db.Column(db.Integer, nullable=True)
     removed_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
-    # "single" (one driver removed) or "bulk" (Remove all drivers).
+    # "bulk" (Remove all drivers); "single" on snapshots taken before
+    # the single-driver remove endpoint was removed (2026-12-10).
     removed_via = db.Column(db.String(10), nullable=False, default="single")
     name = db.Column(db.String(120), nullable=False, default="")
     phone = db.Column(db.String(40), nullable=False, default="")
@@ -2729,10 +2732,8 @@ class DriverReferralCredit(db.Model):
     here, like the existing payout tracking. `referrer_driver_id`
     and `referred_driver_id` have no foreign keys and the names are
     snapshots, mirroring EmergencyCancel, so the record survives the
-    test-only driver clear. `booking_id` DOES reference the booking,
-    so the test-only clear-rides reset deletes these rows with the
-    rides (children first, like emergency cancels). A new table, so
-    create_all() creates it on the live database too."""
+    test-only driver clear. A new table, so create_all() creates it
+    on the live database too."""
     __tablename__ = "driver_referral_credits"
     id = db.Column(db.Integer, primary_key=True)
     booking_id = db.Column(db.Integer, db.ForeignKey("bookings.id"), nullable=False)
@@ -2753,13 +2754,23 @@ class SupportMessage(db.Model):
     fields; the widget never asks for them. `flagged` marks
     problem/escalation keywords (see SUPPORT_FLAG_KEYWORDS). A new
     table, so create_all() creates it on the live database too. It
-    has no booking link, so the test-only clear-rides reset (which
-    deletes ride-related rows) leaves it untouched."""
+    has no booking link."""
     __tablename__ = "support_messages"
     id = db.Column(db.Integer, primary_key=True)
     text = db.Column(db.Text, nullable=False)
     flagged = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    # Owner dashboard Phase 2 (2026-12-10): inbox triage. All
+    # nullable / additive — rows stored before this existed read as
+    # unread, unreplied, and with a derived category (see
+    # _support_category). There is still no customer contact on a
+    # support message, so a stored reply is never emailed anywhere.
+    read_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    reply_text = db.Column(db.Text, nullable=True)
+    replied_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    # lost_item | complaint | general (set at creation; NULL on old
+    # rows, derived on read).
+    category = db.Column(db.String(30), nullable=True)
 
 
 with app.app_context():
@@ -3150,6 +3161,27 @@ with app.app_context():
                 )
     except Exception as exc:  # logged, never fatal at startup
         log.warning("return-trip flag column check failed: %s", exc)
+    # Same pattern for the support inbox triage columns (owner
+    # dashboard Phase 2, 2026-12-10). All nullable, so messages
+    # stored before this existed keep reading as unread/unreplied
+    # with a derived category.
+    try:
+        from sqlalchemy import inspect as _sa_inspect
+        from sqlalchemy import text as _sa_text
+
+        _scols = [c["name"] for c in _sa_inspect(db.engine).get_columns("support_messages")]
+        _sadds = {
+            "read_at": "ALTER TABLE support_messages ADD COLUMN read_at TIMESTAMP WITH TIME ZONE",
+            "reply_text": "ALTER TABLE support_messages ADD COLUMN reply_text TEXT",
+            "replied_at": "ALTER TABLE support_messages ADD COLUMN replied_at TIMESTAMP WITH TIME ZONE",
+            "category": "ALTER TABLE support_messages ADD COLUMN category VARCHAR(30)",
+        }
+        for _name, _ddl in _sadds.items():
+            if _name not in _scols:
+                with db.engine.begin() as _conn:
+                    _conn.execute(_sa_text(_ddl))
+    except Exception as exc:  # logged, never fatal at startup
+        log.warning("support triage column check failed: %s", exc)
 
 # --------------------------------------------------------------- helpers ---
 
@@ -3772,7 +3804,7 @@ def require_owner():
 def require_owner_pin():
     """Re-confirm the owner PIN at the moment of a destructive action
     (owner decision 2026-11-19, voice call): whenever the owner clears
-    anything — rides or drivers, website or owner app — the PIN must be
+    drivers or restores one, website or owner app — the PIN must be
     typed again right then. A signed-in session alone is NOT enough.
     The PIN travels in the request body and is checked here,
     server-side, against OWNER_PIN — never trusted from the client.
@@ -6576,6 +6608,23 @@ def _support_flagged(text):
     return any(kw in lowered for kw in SUPPORT_FLAG_KEYWORDS)
 
 
+# Support inbox category (owner dashboard Phase 2, 2026-12-10):
+# lost-item wording wins, then a flagged (problem/escalation)
+# message is a complaint, everything else is general. The same
+# derivation is used on read for rows stored before the category
+# column existed (category NULL).
+SUPPORT_LOST_ITEM_KEYWORDS = ("lost", "found", "forgot", "left my")
+
+
+def _support_category(text, flagged):
+    lowered = (text or "").lower()
+    if any(kw in lowered for kw in SUPPORT_LOST_ITEM_KEYWORDS):
+        return "lost_item"
+    if flagged:
+        return "complaint"
+    return "general"
+
+
 @app.route("/api/support-messages", methods=["POST"])
 def support_message_create():
     """Store one typed 'Chat with us' message for the owner. No
@@ -6587,7 +6636,9 @@ def support_message_create():
     text, error = _validate_chat_text(data)
     if error:
         return error
-    message = SupportMessage(text=text, flagged=_support_flagged(text))
+    flagged = _support_flagged(text)
+    message = SupportMessage(text=text, flagged=flagged,
+                             category=_support_category(text, flagged))
     db.session.add(message)
     db.session.commit()
     return jsonify({"message": {
@@ -8846,6 +8897,297 @@ def owner_profit():
     })
 
 
+# --- Owner dashboard Phase 2 analytics (owner decision 2026-12-10) ----------
+# Additive read-only endpoints for the redesigned owner dashboard.
+# Money rules are NOT re-invented here: analytics reuses the Profit
+# tab eligibility (completed + succeeded/captured payment + not
+# refunded, via _payout_eligible + _profit_paid_booking_ids) and
+# booking_profit() per ride, so toll — inside both the customer
+# total and driver earnings — cancels out exactly as before.
+# /api/owner/summary semantics are untouched.
+
+ANALYTICS_RANGES = ("today", "week", "month", "custom")
+ANALYTICS_MAX_CUSTOM_DAYS = 366
+
+
+def _analytics_bucket(pairs, payment_totals):
+    """Money totals for [(completion_date, booking), ...].
+
+    revenue is the customer-paid ride total (fare_total + waiting),
+    customer_payments is what actually landed (succeeded/captured
+    Payment rows, captured_amount when set), profit is
+    booking_profit() summed, driver_earnings is the driver share."""
+    revenue = Decimal("0.00")
+    profit = Decimal("0.00")
+    driver_earnings = Decimal("0.00")
+    customer_payments = Decimal("0.00")
+    for _done, b in pairs:
+        revenue += money(b.fare_total) + money(b.waiting_charge)
+        profit += booking_profit(b)
+        driver_earnings += money(b.driver_earnings)
+        customer_payments += payment_totals.get(b.id, Decimal("0.00"))
+    return {
+        "revenue": num(revenue),
+        "profit": num(profit),
+        "driver_earnings": num(driver_earnings),
+        "customer_payments": num(customer_payments),
+        "rides": len(pairs),
+    }
+
+
+@app.route("/api/owner/analytics", methods=["GET"])
+def owner_analytics():
+    """Revenue/profit analytics over a date range.
+
+    ?range=today (default) | week (current payout week) | month
+    (current calendar month) | custom&from=YYYY-MM-DD&to=YYYY-MM-DD
+    (custom span capped at 366 days). Only completed rides with a
+    succeeded/captured payment and no refund count, bucketed by
+    America/New_York completion date. Daily series covers every day
+    in range (zero days included); weekly/monthly series cover every
+    payout week / calendar month overlapping the range."""
+    error = require_owner()
+    if error:
+        return error
+    range_name = (request.args.get("range") or "today").strip().lower()
+    if range_name not in ANALYTICS_RANGES:
+        return err("range must be today, week, month or custom.")
+    today = _today_ny()
+    if range_name == "today":
+        start = end = today
+    elif range_name == "week":
+        week = week_for(today)
+        start, end = week["start"], week["end"]
+    elif range_name == "month":
+        start = date(today.year, today.month, 1)
+        end = date(today.year, today.month,
+                   calendar.monthrange(today.year, today.month)[1])
+    else:
+        raw_from = (request.args.get("from") or "").strip()
+        raw_to = (request.args.get("to") or "").strip()
+        if not raw_from or not raw_to:
+            return err("custom range requires from and to (YYYY-MM-DD).")
+        try:
+            start = date.fromisoformat(raw_from)
+            end = date.fromisoformat(raw_to)
+        except ValueError:
+            return err("from and to must be YYYY-MM-DD dates.")
+        if end < start:
+            return err("to must not be before from.")
+        if (end - start).days + 1 > ANALYTICS_MAX_CUSTOM_DAYS:
+            return err("custom range must not span more than 366 days.")
+
+    # Eligible rides + what actually landed per ride.
+    paid_ids = _profit_paid_booking_ids()
+    payment_totals = {}
+    for p in Payment.query.filter(
+            Payment.status.in_(("succeeded", "captured"))).all():
+        amount = p.captured_amount if p.captured_amount is not None else p.amount
+        payment_totals[p.booking_id] = (
+            payment_totals.get(p.booking_id, Decimal("0.00")) + money(amount))
+    dated = []
+    for b in _payout_eligible(Booking.query.all()):
+        if b.id not in paid_ids:
+            continue
+        try:
+            done = completion_date(b.completed_at, b.created_at)
+        except ValueError:
+            continue
+        dated.append((done, b))
+    in_range = [(d, b) for d, b in dated if start <= d <= end]
+
+    # Daily series: every day in range, zero days included.
+    by_day = {}
+    for d, b in in_range:
+        by_day.setdefault(d, []).append((d, b))
+    series_daily = []
+    day = start
+    while day <= end:
+        row = {"date": day.isoformat()}
+        row.update(_analytics_bucket(by_day.get(day, []), payment_totals))
+        series_daily.append(row)
+        day += timedelta(days=1)
+
+    # Weekly series: every payout week overlapping the range.
+    by_week = {}
+    for d, b in in_range:
+        by_week.setdefault(week_for(d)["index"], []).append((d, b))
+    series_weekly = []
+    week = week_for(start)
+    while week["start"] <= end:
+        row = {
+            "week_index": week["index"],
+            "week_start": week["start"].isoformat(),
+            "week_end": week["end"].isoformat(),
+            "due_date": week["due_date"].isoformat(),
+        }
+        row.update(_analytics_bucket(by_week.get(week["index"], []),
+                                     payment_totals))
+        series_weekly.append(row)
+        week = week_bounds(week["index"] + 1)
+
+    # Monthly series: every calendar month overlapping the range.
+    by_month = {}
+    for d, b in in_range:
+        by_month.setdefault((d.year, d.month), []).append((d, b))
+    series_monthly = []
+    year, month = start.year, start.month
+    while (year, month) <= (end.year, end.month):
+        row = {"month": f"{year:04d}-{month:02d}"}
+        row.update(_analytics_bucket(by_month.get((year, month), []),
+                                     payment_totals))
+        series_monthly.append(row)
+        month += 1
+        if month > 12:
+            year, month = year + 1, 1
+
+    # Cards: today + live counts. pending_driver_payments uses the
+    # exact /summary driver_owed rule (completed, not refunded, not
+    # payout_paid) — summary itself is unchanged.
+    today_bucket = _analytics_bucket(
+        [(d, b) for d, b in dated if d == today], payment_totals)
+    refunded_ids = _refunded_booking_ids()
+    pending = Decimal("0.00")
+    for b in Booking.query.filter_by(status="completed").all():
+        if b.id in refunded_ids or b.payout_paid:
+            continue
+        pending += money(b.driver_earnings)
+    cards = {
+        "today_revenue": today_bucket["revenue"],
+        "today_profit": today_bucket["profit"],
+        "total_bookings": Booking.query.count(),
+        "completed_rides": Booking.query.filter_by(status="completed").count(),
+        "active_rides": Booking.query.filter(
+            Booking.status.in_(ACTIVE_BOOKING_STATUSES)).count(),
+        "available_drivers": Driver.query.filter_by(available=True).count(),
+        "pending_driver_payments": num(pending),
+    }
+    return jsonify({
+        "range": range_name,
+        "from": start.isoformat(),
+        "to": end.isoformat(),
+        "totals": _analytics_bucket(in_range, payment_totals),
+        "series_daily": series_daily,
+        "series_weekly": series_weekly,
+        "series_monthly": series_monthly,
+        "cards": cards,
+    })
+
+
+@app.route("/api/owner/driver-stats", methods=["GET"])
+def owner_driver_stats():
+    """Per-driver earnings stats from payout-eligible completed
+    rides (completed + not refunded — the payout rule), grouped by
+    accepted driver and payout week. Every registered driver is
+    listed, even with no rides yet; rides with no accepted driver
+    (history kept after a driver clear) appear as one driver_id
+    null row so the totals never silently drop money."""
+    error = require_owner()
+    if error:
+        return error
+    eligible = _payout_eligible(
+        Booking.query.filter_by(status="completed").all())
+    by_driver = {}
+    for b in eligible:
+        by_driver.setdefault(b.accepted_driver_id, []).append(b)
+    drivers = {d.id: d for d in Driver.query.order_by(Driver.id).all()}
+    driver_ids = list(drivers)
+    if None in by_driver:
+        driver_ids.append(None)
+    result = []
+    for driver_id in driver_ids:
+        rides = by_driver.get(driver_id, [])
+        total = sum((money(b.driver_earnings) for b in rides),
+                    Decimal("0.00"))
+        paid_amount = sum((money(b.driver_earnings) for b in rides
+                           if b.payout_paid), Decimal("0.00"))
+        weeks = {}
+        for b in rides:
+            w = _booking_week(b)
+            weeks.setdefault(w["index"], (w, []))[1].append(b)
+        history = []
+        for index in sorted(weeks):
+            w, members = weeks[index]
+            history.append({
+                "week_index": index,
+                "week_start": w["start"].isoformat(),
+                "week_end": w["end"].isoformat(),
+                "due_date": w["due_date"].isoformat(),
+                "rides": len(members),
+                "total_earnings": num(sum(
+                    (money(b.driver_earnings) for b in members),
+                    Decimal("0.00"))),
+                "paid": bool(members) and all(b.payout_paid for b in members),
+            })
+        driver = drivers.get(driver_id)
+        result.append({
+            "driver_id": driver_id,
+            "driver_name": driver.name if driver else None,
+            "completed_rides": len(rides),
+            "total_earnings": num(total),
+            "paid_amount": num(paid_amount),
+            "unpaid_amount": num(total - paid_amount),
+            "payment_history": history,
+        })
+    return jsonify(result)
+
+
+@app.route("/api/owner/payouts/statement", methods=["GET"])
+def owner_payout_statement():
+    """CSV payout statement for one driver + one payout week:
+    ?driver_id=&week_index=. Header rows (driver, week start/end/
+    due), then booking_id,completed_date,route,earnings,
+    payout_paid rows and a total row. 404 when the driver does not
+    exist or has no payout-eligible rides that week."""
+    error = require_owner()
+    if error:
+        return error
+    try:
+        driver_id = int(request.args.get("driver_id"))
+        week_index = int(request.args.get("week_index"))
+    except (TypeError, ValueError):
+        return err("driver_id and week_index are required integers.")
+    driver = db.session.get(Driver, driver_id)
+    if not driver:
+        return err("Driver not found.", 404)
+    bookings = (Booking.query
+                .filter_by(status="completed", accepted_driver_id=driver_id)
+                .all())
+    members = [b for b in _payout_eligible(bookings)
+               if _booking_week(b)["index"] == week_index]
+    if not members:
+        return err("No completed trips in this week for this driver.", 404)
+    members.sort(key=lambda b: (completion_date(b.completed_at, b.created_at),
+                                b.id))
+    week = week_bounds(week_index)
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["driver_name", driver.name])
+    writer.writerow(["driver_id", driver.id])
+    writer.writerow(["week_start", week["start"].isoformat()])
+    writer.writerow(["week_end", week["end"].isoformat()])
+    writer.writerow(["due_date", week["due_date"].isoformat()])
+    writer.writerow(["booking_id", "completed_date", "route",
+                     "earnings", "payout_paid"])
+    total = Decimal("0.00")
+    for b in members:
+        earnings = money(b.driver_earnings)
+        total += earnings
+        writer.writerow([
+            b.id,
+            completion_date(b.completed_at, b.created_at).isoformat(),
+            f"{b.pickup} to {b.dropoff}" if b.dropoff else b.pickup,
+            f"{earnings:.2f}",
+            "true" if b.payout_paid else "false",
+        ])
+    writer.writerow(["total", "", "", f"{total:.2f}", ""])
+    response = Response(output.getvalue(), mimetype="text/csv")
+    response.headers["Content-Disposition"] = (
+        f"attachment; filename=noel-payout-driver-{driver_id}"
+        f"-week-{week_index}.csv")
+    return response
+
+
 def _owner_booking_row(b):
     row = {
         "id": b.id,
@@ -9548,73 +9890,225 @@ def daily_summary_endpoint():
                     "email_status": status, "summary": summary})
 
 
+def _owner_support_row(m):
+    return {
+        "id": m.id, "text": m.text, "flagged": bool(m.flagged),
+        "created_at": iso(m.created_at),
+        # Phase 2 triage fields. Category is derived on read for
+        # rows stored before the column existed (NULL).
+        "read": m.read_at is not None,
+        "read_at": iso(m.read_at),
+        "reply_text": m.reply_text,
+        "replied_at": iso(m.replied_at),
+        "category": m.category or _support_category(m.text, m.flagged),
+    }
+
+
 @app.route("/api/owner/support-messages", methods=["GET"])
 def owner_support_messages():
     error = require_owner()
     if error:
         return error
     messages = (SupportMessage.query.order_by(SupportMessage.id.desc()).limit(200).all())
-    return jsonify([{
-        "id": m.id, "text": m.text, "flagged": m.flagged,
-        "created_at": iso(m.created_at),
-    } for m in messages])
+    return jsonify([_owner_support_row(m) for m in messages])
 
 
-# TEMPORARY TEST-ONLY endpoint (owner decision 2026-11-17, "filhal ke
-# vaaste"): REMOVE this endpoint, the dashboard button, and their
-# tests before real launch. It must never be called automatically and
-# no automatic deletion/expiry of ride records may ever be added —
-# driver ride history is retained for a minimum of one year.
-@app.route("/api/owner/clear-rides", methods=["POST"])
-def owner_clear_rides():
-    """Owner-only MANUAL test reset: delete ALL rides and every
-    ride-related row so the driver app starts empty again.
-
-    TEMPORARY, testing only — see the banner comment above. This is
-    only ever a manual, owner-PIN-confirmed reset from the dashboard
-    button (itself guarded by a confirm dialog). Nothing calls it
-    automatically, and ride history is otherwise retained for a
-    minimum of one year.
-
-    PIN re-confirmation (owner decision 2026-11-19): the request must
-    carry the owner PIN in its JSON body ("pin") and it is checked
-    server-side by require_owner_pin() — a signed-in session alone is
-    not enough, and a missing or wrong PIN deletes nothing.
-
-    Deleted: bookings, chat messages, booking events (alerts),
-    emergency cancel records, driver referral credits, payments,
-    decline exclusions and outbox messages. Kept untouched: drivers,
-    their documents and profile photos.
-    Referral codes stay valid: a code issued by a deleted booking
-    keeps its code and used_count — only the link to the deleted
-    booking is detached (issued_booking_id set to NULL) — because
-    the code is what a customer holds and may still present.
-    """
+@app.route("/api/owner/support-messages/<int:message_id>/read",
+           methods=["POST"])
+def owner_support_message_read(message_id):
+    """Mark one support message read (owner dashboard Phase 2)."""
     error = require_owner()
     if error:
         return error
-    error = require_owner_pin()
+    message = db.session.get(SupportMessage, message_id)
+    if not message:
+        return err("Support message not found.", 404)
+    if message.read_at is None:
+        message.read_at = utcnow()
+        db.session.commit()
+    return jsonify({"ok": True, "message": _owner_support_row(message)})
+
+
+@app.route("/api/owner/support-messages/<int:message_id>/reply",
+           methods=["POST"])
+def owner_support_message_reply(message_id):
+    """Store the owner's reply to one support message.
+
+    Store-only: support messages carry no customer name/phone/email
+    (the widget never asks), so there is nowhere to deliver a reply
+    — no email is sent and the response says so plainly."""
+    error = require_owner()
     if error:
         return error
-    # Children first: their booking FKs have no ON DELETE CASCADE,
-    # so the bookings themselves go last.
-    deleted = {
-        "chat_messages": ChatMessage.query.delete(synchronize_session=False),
-        "booking_events": BookingEvent.query.delete(synchronize_session=False),
-        "emergency_cancels": EmergencyCancel.query.delete(synchronize_session=False),
-        "driver_referral_credits": DriverReferralCredit.query.delete(synchronize_session=False),
-        "payments": Payment.query.delete(synchronize_session=False),
-        "booking_exclusions": BookingExclusion.query.delete(synchronize_session=False),
-        "outbox_messages": OutboxMessage.query.delete(synchronize_session=False),
-    }
-    detached = ReferralCode.query.filter(
-        ReferralCode.issued_booking_id.isnot(None)
-    ).update({"issued_booking_id": None}, synchronize_session=False)
-    deleted["bookings"] = Booking.query.delete(synchronize_session=False)
-    deleted["referral_codes_detached"] = detached
+    message = db.session.get(SupportMessage, message_id)
+    if not message:
+        return err("Support message not found.", 404)
+    data = request.get_json(silent=True) or {}
+    text = data.get("text")
+    if not isinstance(text, str) or not text.strip():
+        return err("text is required.")
+    now = utcnow()
+    message.reply_text = text.strip()
+    message.replied_at = now
+    message.read_at = now
     db.session.commit()
-    log.info("owner cleared all rides: %s", deleted)
-    return jsonify({"cleared": True, "deleted": deleted})
+    return jsonify({
+        "ok": True,
+        "delivered": False,
+        "note": ("Stored only — support messages have no customer "
+                 "contact, so no email was sent."),
+        "message": _owner_support_row(message),
+    })
+
+
+# Booking event types that need the owner's eye first in the
+# notifications feed (cancel/problem family; see add_event calls).
+_NOTIFICATION_URGENT_EVENT_MARKERS = (
+    "cancel", "problem", "failed", "shortfall", "no_show", "emergency",
+)
+
+
+@app.route("/api/owner/notifications", methods=["GET"])
+def owner_notifications():
+    """Prioritized owner notifications (dashboard Phase 2), built
+    live from existing records — no new read-state table.
+
+    Urgent first, then newest: expired documents, unpaid payout
+    weeks past their due date, flagged unread support messages and
+    cancelled/problem booking events are urgent; expiring-soon
+    documents, payout weeks due within 3 days, other unread
+    support, recent booking events and recent document flags are
+    normal."""
+    error = require_owner()
+    if error:
+        return error
+    today = _today_ny()
+    items = []  # (priority_rank, sort_dt, row); rank 0 = urgent
+
+    def add(priority, sort_dt, row):
+        if sort_dt is not None and sort_dt.tzinfo is None:
+            sort_dt = sort_dt.replace(tzinfo=timezone.utc)
+        row["priority"] = priority
+        row["created_at"] = iso(sort_dt)
+        items.append((0 if priority == "urgent" else 1, sort_dt, row))
+
+    # Expiring / expired driver documents (same window as the
+    # expiring-documents endpoint: expired + next EXPIRY_ALERT_DAYS).
+    for doc in (DriverDocument.query
+                .options(_orm_defer(DriverDocument.file))
+                .filter(DriverDocument.expires_on.isnot(None))
+                .order_by(DriverDocument.expires_on, DriverDocument.id)
+                .all()):
+        days_left = (doc.expires_on - today).days
+        if days_left > EXPIRY_ALERT_DAYS:
+            continue
+        driver = db.session.get(Driver, doc.driver_id)
+        if not driver:
+            continue
+        label = ALL_DOC_LABELS.get(doc.doc_type, doc.doc_type)
+        expired = days_left < 0
+        add("urgent" if expired else "normal", doc.created_at, {
+            "id": f"document-{doc.id}",
+            "type": "document_expired" if expired else "document_expiring",
+            "title": (f"{label} expired" if expired
+                      else f"{label} expiring soon"),
+            "message": (
+                f"{driver.name}'s {label} "
+                + (f"expired on {doc.expires_on.isoformat()}."
+                   if expired else
+                   f"expires on {doc.expires_on.isoformat()} "
+                   f"({days_left} day{'s' if days_left != 1 else ''} left).")),
+            "driver_id": driver.id,
+        })
+
+    # Unpaid payout weeks: past due = urgent, due within 3 days =
+    # normal, further out = not a notification yet.
+    eligible = _payout_eligible(
+        Booking.query.filter_by(status="completed").all())
+    groups = {}
+    for b in eligible:
+        if b.payout_paid:
+            continue
+        w = _booking_week(b)
+        groups.setdefault((b.accepted_driver_id, w["index"]),
+                          (w, []))[1].append(b)
+    drivers = {d.id: d for d in Driver.query.all()}
+    for (driver_id, week_index), (w, members) in groups.items():
+        due = w["due_date"]
+        if due < today:
+            priority = "urgent"
+        elif due <= today + timedelta(days=3):
+            priority = "normal"
+        else:
+            continue
+        driver = drivers.get(driver_id)
+        name = driver.name if driver else "Unknown driver"
+        amount = sum((money(b.driver_earnings) for b in members),
+                     Decimal("0.00"))
+        newest = max((b.completed_at or b.created_at) for b in members)
+        add(priority, newest, {
+            "id": f"payout-{driver_id}-{week_index}",
+            "type": "payout_overdue" if priority == "urgent" else "payout_due",
+            "title": ("Driver payout overdue" if priority == "urgent"
+                      else "Driver payout due soon"),
+            "message": (f"{name} is owed ${amount:.2f} for "
+                        f"{len(members)} ride{'s' if len(members) != 1 else ''} "
+                        f"({w['start'].isoformat()} to "
+                        f"{w['end'].isoformat()}), due {due.isoformat()}."),
+            "driver_id": driver_id,
+            "week_index": week_index,
+        })
+
+    # Unread support messages: flagged = urgent.
+    unread = (SupportMessage.query.filter(SupportMessage.read_at.is_(None))
+              .order_by(SupportMessage.id.desc()).all())
+    for m in unread:
+        add("urgent" if m.flagged else "normal", m.created_at, {
+            "id": f"support-{m.id}",
+            "type": "support_flagged" if m.flagged else "support_unread",
+            "title": ("Flagged support message" if m.flagged
+                      else "Unread support message"),
+            "message": m.text,
+            "support_message_id": m.id,
+        })
+
+    # Recent booking events (latest 50): cancelled/problem = urgent.
+    events = (BookingEvent.query.order_by(BookingEvent.id.desc())
+              .limit(50).all())
+    for e in events:
+        urgent = any(marker in (e.type or "")
+                     for marker in _NOTIFICATION_URGENT_EVENT_MARKERS)
+        add("urgent" if urgent else "normal", e.created_at, {
+            "id": f"booking-event-{e.id}",
+            "type": e.type,
+            "title": (e.type or "booking event").replace("_", " ").capitalize(),
+            "message": e.message,
+            "booking_id": e.booking_id,
+        })
+
+    # Recent flagged registration attempts (latest 50, as the
+    # document-flags endpoint shows).
+    flags = (DocumentFlag.query
+             .order_by(DocumentFlag.created_at.desc(), DocumentFlag.id.desc())
+             .limit(50).all())
+    for f in flags:
+        add("normal", f.created_at, {
+            "id": f"document-flag-{f.id}",
+            "type": "document_flag",
+            "title": "Flagged document",
+            "message": (f"{f.name or 'A driver'} — {f.doc_label or f.doc_type}: "
+                        f"{f.detail or f.reason}"),
+        })
+
+    epoch = datetime.min.replace(tzinfo=timezone.utc)
+    items.sort(key=lambda item: (item[0], -(item[1] or epoch).timestamp()))
+    notifications = [row for _rank, _dt, row in items]
+    return jsonify({
+        "notifications": notifications,
+        "urgent_count": sum(1 for n in notifications
+                            if n["priority"] == "urgent"),
+        "unread_support": len(unread),
+    })
 
 
 # TEMPORARY TEST-ONLY endpoint (owner decision 2026-11-17, voice call):
@@ -9732,116 +10226,6 @@ def owner_clear_drivers():
     }
     log.info("owner cleared all drivers: %s", removed)
     return jsonify({"cleared": True, "deleted": removed})
-
-
-@app.route("/api/owner/drivers/<int:driver_id>/remove", methods=["POST"])
-def owner_remove_driver(driver_id):
-    """Owner-only MANUAL removal of ONE driver (owner decision
-    2026-11-19, voice call): the owner can remove an individual
-    driver from the dashboard or the owner app.
-
-    Mirrors the bulk clear-drivers reset, scoped to one driver:
-    the Driver row and every DriverDocument row go (ORM cascade),
-    that driver's BookingExclusion rows go, and bookings keep their
-    records — accepted_driver_id / assigned_driver_id are set to
-    NULL. Referral credits are untouched (snapshots, no FKs), and a
-    removed driver's phone number becomes free to register again.
-
-    PIN re-confirmation (owner decision 2026-11-19): the request
-    must carry the owner PIN in its JSON body ("pin") and it is
-    checked server-side by require_owner_pin() — a signed-in session
-    alone is not enough, and a missing or wrong PIN removes nothing.
-    """
-    error = require_owner()
-    if error:
-        return error
-    error = require_owner_pin()
-    if error:
-        return error
-    driver = db.session.get(Driver, driver_id)
-    if not driver:
-        return err("Driver not found.", 404)
-    unlinked_accepted = Booking.query.filter(
-        Booking.accepted_driver_id == driver.id
-    ).update({"accepted_driver_id": None}, synchronize_session=False)
-    unlinked_assigned = Booking.query.filter(
-        Booking.assigned_driver_id == driver.id
-    ).update({"assigned_driver_id": None}, synchronize_session=False)
-    exclusions = BookingExclusion.query.filter_by(
-        driver_id=driver.id
-    ).delete(synchronize_session=False)
-    documents = DriverDocument.query.filter_by(driver_id=driver.id).count()
-    name = driver.name
-    # Snapshot first: once the row is gone the only record of this
-    # driver is the RemovedDriver snapshot (owner decision
-    # 2026-11-23) — it feeds the dashboard "Removed drivers" list
-    # and Restore.
-    _snapshot_removed_driver(driver, "single")
-    db.session.delete(driver)
-    db.session.commit()
-    removed = {
-        "drivers": 1,
-        "documents": documents,
-        "booking_exclusions": exclusions,
-        "bookings_unlinked": unlinked_accepted + unlinked_assigned,
-    }
-    log.info("owner removed driver %s (%s): %s", driver_id, name, removed)
-    return jsonify({"removed": True, "deleted": removed})
-
-
-@app.route("/api/owner/bookings/<int:booking_id>/remove", methods=["POST"])
-def owner_remove_booking(booking_id):
-    """Owner-only MANUAL removal of ONE ride (owner decision
-    2026-11-19, voice call): the owner can remove an individual
-    booking from the dashboard or the owner app.
-
-    Mirrors the bulk clear-rides reset, scoped to one booking: the
-    booking and its chat messages, booking events, emergency cancel
-    records, driver referral credits, payments, decline exclusions
-    and outbox messages go. Referral codes stay valid — a code
-    issued by the deleted booking keeps its code and used_count,
-    only the link to the booking is detached (issued_booking_id set
-    to NULL). Drivers and their documents are untouched.
-
-    PIN re-confirmation (owner decision 2026-11-19): the request
-    must carry the owner PIN in its JSON body ("pin") and it is
-    checked server-side by require_owner_pin() — a signed-in session
-    alone is not enough, and a missing or wrong PIN deletes nothing.
-    """
-    error = require_owner()
-    if error:
-        return error
-    error = require_owner_pin()
-    if error:
-        return error
-    booking = db.session.get(Booking, booking_id)
-    if not booking:
-        return err("Booking not found.", 404)
-    deleted = {
-        "chat_messages": ChatMessage.query.filter_by(
-            booking_id=booking.id).delete(synchronize_session=False),
-        "booking_events": BookingEvent.query.filter_by(
-            booking_id=booking.id).delete(synchronize_session=False),
-        "emergency_cancels": EmergencyCancel.query.filter_by(
-            booking_id=booking.id).delete(synchronize_session=False),
-        "driver_referral_credits": DriverReferralCredit.query.filter_by(
-            booking_id=booking.id).delete(synchronize_session=False),
-        "payments": Payment.query.filter_by(
-            booking_id=booking.id).delete(synchronize_session=False),
-        "booking_exclusions": BookingExclusion.query.filter_by(
-            booking_id=booking.id).delete(synchronize_session=False),
-        "outbox_messages": OutboxMessage.query.filter_by(
-            booking_id=booking.id).delete(synchronize_session=False),
-    }
-    detached = ReferralCode.query.filter(
-        ReferralCode.issued_booking_id == booking.id
-    ).update({"issued_booking_id": None}, synchronize_session=False)
-    deleted["referral_codes_detached"] = detached
-    db.session.delete(booking)
-    db.session.commit()
-    deleted["bookings"] = 1
-    log.info("owner removed booking %s: %s", booking_id, deleted)
-    return jsonify({"removed": True, "deleted": deleted})
 
 
 @app.route("/api/owner/drivers", methods=["GET"])

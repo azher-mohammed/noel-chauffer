@@ -329,11 +329,9 @@ class ClearDriversCase(unittest.TestCase):
         dash = html.index('id="dashboard"')
         button = html.index('id="clear-drivers-btn"')
         self.assertIn("Remove all drivers", html)
-        # The button lives inside the post-login dashboard, not the PIN gate,
-        # next to the Clear all rides button.
+        # The button lives inside the post-login dashboard, not the PIN gate.
         self.assertGreater(button, dash)
         self.assertGreater(dash, gate)
-        self.assertGreater(button, html.index('id="clear-rides-btn"'))
         js = read("static/js/owner.js")
         self.assertIn("/api/owner/clear-drivers", js)
         self.assertIn("clear-drivers-btn", js)
@@ -345,9 +343,10 @@ class ClearDriversCase(unittest.TestCase):
         self.assertIn("pin-confirm-modal", js)
         self.assertIn("pin-confirm-input", js)
         self.assertIn("pin: pin", js)
-        # On success the handler shows the returned counts and refreshes
-        # the lists, including the driver list.
-        self.assertIn("window.alert(", js)
+        # On success the handler toasts the result and refreshes
+        # the lists, including the driver list (2026-12-10 redesign
+        # replaced window.alert with a toast).
+        self.assertIn("toast(", js)
         self.assertIn("loadDrivers()", js)
 
 

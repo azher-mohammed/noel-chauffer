@@ -1,20 +1,32 @@
-/* Noel Chauffer — owner dashboard logic.
-   Every money figure shown here comes from the API. Nothing is
-   calculated in this file and no pricing figure is hard-coded. */
+/* Noel Chauffer — owner dashboard logic (redesign Phase 2).
+   Luxury 8-tab dashboard: Overview, Analytics, Bookings, Drivers,
+   Payments, Profit, Notifications, Support.
+   Every money figure shown here comes from the API. Profit is never
+   recomputed in this file and no pricing figure is hard-coded; the
+   only arithmetic is chart scaling and summing payout rows already
+   displayed. All user data is escaped before it reaches the page. */
 (function () {
   "use strict";
 
   function $(id) { return document.getElementById(id); }
-  function show(el) { el.classList.remove("hidden"); }
-  function hide(el) { el.classList.add("hidden"); }
-  function money(n) {
-    if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
-    return "$" + Number(n).toFixed(2);
-  }
+  function show(el) { if (el) el.classList.remove("hidden"); }
+  function hide(el) { if (el) el.classList.add("hidden"); }
   function esc(s) {
     return String(s === null || s === undefined ? "" : s)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function money(n) {
+    if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
+    var v = Number(n);
+    var s = Math.abs(v).toLocaleString("en-US", {
+      minimumFractionDigits: 2, maximumFractionDigits: 2
+    });
+    return (v < 0 ? "-$" : "$") + s;
+  }
+  function numOr(n, fallback) {
+    var v = Number(n);
+    return isNaN(v) ? (fallback || 0) : v;
   }
   function pick(obj, keys) {
     for (var i = 0; i < keys.length; i++) {
@@ -37,15 +49,96 @@
     return "••••" + digits.slice(-4);
   }
   function whenLabel(b) {
-    return [b.date, b.time].filter(Boolean).join(" · ");
+    return [fmtDate(b.date), b.time].filter(Boolean).join(" · ");
+  }
+  /* "2026-12-10" -> "Dec 10, 2026" (parsed by hand, no timezone shift).
+     Anything else is returned as-is. */
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function fmtDate(s) {
+    if (!s) return "";
+    var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return String(s);
+    var mon = MONTHS[Number(m[2]) - 1];
+    if (!mon) return String(s);
+    return mon + " " + Number(m[3]) + ", " + m[1];
+  }
+  function fmtDateShort(s) {
+    if (!s) return "";
+    var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return String(s);
+    var mon = MONTHS[Number(m[2]) - 1];
+    return mon ? mon + " " + Number(m[3]) : String(s);
+  }
+  /* ISO timestamp -> "Dec 10, 2026 · 9:30 AM" in the viewer's timezone. */
+  function fmtWhen(s) {
+    if (!s) return "";
+    var d = new Date(s);
+    if (isNaN(d.getTime())) return String(s);
+    var date = MONTHS[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear();
+    var h = d.getHours(), min = d.getMinutes();
+    var ampm = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+    return date + " · " + h + ":" + (min < 10 ? "0" : "") + min + " " + ampm;
+  }
+  function statusLabel(status) {
+    var map = {
+      awaiting_payment: "Awaiting payment",
+      offered: "Waiting for driver",
+      accepted: "Accepted",
+      en_route: "En route",
+      arrived: "Arrived",
+      in_progress: "Active ride",
+      completed: "Completed",
+      cancelled: "Cancelled",
+      no_show: "No-show"
+    };
+    return map[status] || String(status || "—").replace(/_/g, " ");
+  }
+  function statusPill(status) {
+    var cls = "offered";
+    if (status === "completed") cls = "completed";
+    else if (status === "cancelled" || status === "no_show") cls = "cancelled";
+    else if (status === "accepted" || status === "en_route" ||
+             status === "arrived" || status === "in_progress") cls = "active";
+    return '<span class="pill ' + cls + '">' + esc(statusLabel(status)) + "</span>";
   }
 
-  /* ---------- Tabs (owner decision 2026-11-23): the dashboard is
-     one screen per section — Dashboard / Rides / Drivers / Money /
-     More. No long scrolling; every section lives behind its tab. */
-  var TABS = ["dashboard", "rides", "drivers", "money", "profit", "more"];
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $("toast");
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 3800);
+  }
+
+  /* ---------- API helper: 401 anywhere means the PIN session is
+     gone, so the dashboard closes back to the PIN gate. PIN-guarded
+     actions use postWithPin below instead, where 401 means the
+     re-entered PIN was wrong. ---------- */
+  function api(path, options) {
+    options = options || {};
+    options.credentials = "same-origin";
+    if (options.body !== undefined && typeof options.body !== "string") {
+      options.method = options.method || "POST";
+      options.headers = { "Content-Type": "application/json" };
+      options.body = JSON.stringify(options.body);
+    }
+    return fetch(path, options).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 401) backToPinGate();
+        return { ok: r.ok, status: r.status, j: j };
+      });
+    });
+  }
+
+  /* ---------- Tabs: 8 sections, sidebar + mobile bottom nav ---------- */
+  var TABS = ["overview", "analytics", "bookings", "drivers",
+              "payments", "profit", "notifications", "support"];
   function showTab(name) {
-    if (TABS.indexOf(name) === -1) name = "dashboard";
+    if (TABS.indexOf(name) === -1) name = "overview";
     TABS.forEach(function (t) {
       var panel = $("tab-" + t);
       if (panel) { if (t === name) show(panel); else hide(panel); }
@@ -55,6 +148,7 @@
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-selected", active ? "true" : "false");
     });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
   Array.prototype.forEach.call(document.querySelectorAll(".tab-btn"), function (btn) {
     btn.addEventListener("click", function () { showTab(btn.getAttribute("data-tab")); });
@@ -63,57 +157,14 @@
     el.addEventListener("click", function () { showTab(el.getAttribute("data-goto-tab")); });
   });
 
-  /* ---------- Dashboard overview: needs-attention counts ----------
-     Each loader below reports its count here; the Dashboard tab
-     shows the four numbers at a glance, each jumping to its tab. */
-  var attention = { support: 0, expiry: 0, flags: 0, payouts: 0 };
-  function renderAttention() {
-    var box = $("attention-list");
-    if (!box) return;
-    var rows = [
-      ["Support messages needing attention", attention.support, "more"],
-      ["Documents expiring soon", attention.expiry, "drivers"],
-      ["Flagged documents", attention.flags, "drivers"],
-      ["Unpaid payout weeks", attention.payouts, "money"]
-    ];
-    box.innerHTML = rows.map(function (r) {
-      var n = r[1];
-      return '<button type="button" class="mini-row" data-goto-tab="' + r[2] + '">' +
-        "<span>" + esc(r[0]) + "</span>" +
-        '<span class="count-badge' + (n ? "" : " zero") + '">' + n + "</span></button>";
-    }).join("");
-    Array.prototype.forEach.call(box.querySelectorAll("[data-goto-tab]"), function (el) {
-      el.addEventListener("click", function () { showTab(el.getAttribute("data-goto-tab")); });
+  function setBadge(ids, n) {
+    ids.forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.textContent = n ? String(n) : "";
+      el.classList.toggle("hidden", !n);
     });
   }
-
-  /* Dashboard "Latest rides": the 5 newest bookings, so the owner
-     sees what is happening without opening the Rides tab. */
-  function renderTodayList(list) {
-    var box = $("today-list");
-    if (!box) return;
-    if (!list.length) { box.innerHTML = '<div class="empty">No bookings yet.</div>'; return; }
-    box.innerHTML = list.slice(0, 5).map(function (b) {
-      var f = breakdownFields(b);
-      var route = b.route ? esc(b.route) : (esc(b.pickup || "") + (b.dropoff ? " → " + esc(b.dropoff) : ""));
-      return '<div class="mini-row"><div><div>' + route + '</div><div class="sub">' + esc(whenLabel(b)) + " · " + esc(b.customer_name || b.name || "") + '</div></div>' +
-        '<div style="text-align:right;white-space:nowrap;"><div><span class="pill">' + esc(b.status || "") + '</span></div>' +
-        '<div class="sub">' + esc(money(f.paid)) + "</div></div></div>";
-    }).join("");
-  }
-
-  /* Dashboard "Latest alerts": the 3 newest events. */
-  function renderDashAlerts(list) {
-    var box = $("dash-alerts");
-    if (!box) return;
-    if (!list.length) { box.innerHTML = '<div class="empty">No alerts yet.</div>'; return; }
-    box.innerHTML = list.slice(0, 3).map(function (a) {
-      var text = a.message || a.text || a.event || a.type || "";
-      var when = a.created_at || a.timestamp || a.time || "";
-      return '<div class="mini-row"><div><div>' + esc(text) + '</div><div class="sub">' + esc(when) + "</div></div></div>";
-    }).join("");
-  }
-
   function setCountBadge(id, n) {
     var el = $(id);
     if (!el) return;
@@ -121,19 +172,62 @@
     el.classList.toggle("zero", !n);
   }
 
-  /* ---------- PIN login: fresh PIN check on every visit ----------
-     Owner decision 2026-11-23: the dashboard used to auto-log-in on
-     page load (checkSession fetched /api/owner/summary and opened
-     the dashboard whenever a session cookie existed), so a browser
-     that had logged in once showed the full dashboard without a
-     PIN. That is gone: every visit starts at the PIN gate and the
-     dashboard only opens after the PIN is typed here and checked
-     server-side. There is no cached dashboard data to render
-     before then — the dashboard starts hidden in the HTML. */
+  /* ---------- Overview "Needs attention" counts ----------
+     Each loader reports its count here; every row jumps to its tab. */
+  var attention = { support: 0, expiry: 0, flags: 0, payouts: 0, urgent: 0 };
+  function renderAttention() {
+    var box = $("attention-list");
+    if (!box) return;
+    var rows = [
+      ["Urgent notifications", attention.urgent, "notifications"],
+      ["Support messages needing attention", attention.support, "support"],
+      ["Documents expiring soon", attention.expiry, "drivers"],
+      ["Flagged documents", attention.flags, "drivers"],
+      ["Unpaid payout weeks", attention.payouts, "payments"]
+    ];
+    box.innerHTML = rows.map(function (r) {
+      return '<button type="button" class="mini-row" data-goto-tab="' + r[2] + '">' +
+        "<span>" + esc(r[0]) + "</span>" +
+        '<span class="count-badge' + (r[1] ? "" : " zero") + '">' + r[1] + "</span></button>";
+    }).join("");
+    Array.prototype.forEach.call(box.querySelectorAll("[data-goto-tab]"), function (el) {
+      el.addEventListener("click", function () { showTab(el.getAttribute("data-goto-tab")); });
+    });
+  }
 
-  /* The PIN session expired while the dashboard was open (the
-     server caps it at 8 hours): hide the dashboard, show the PIN
-     gate, and say so — the owner types the PIN again. */
+  /* Overview "Latest rides": the newest bookings from page 1. */
+  function renderTodayList(list) {
+    var box = $("today-list");
+    if (!box) return;
+    if (!list.length) { box.innerHTML = '<div class="empty">No bookings yet.</div>'; return; }
+    box.innerHTML = list.slice(0, 5).map(function (b) {
+      var f = breakdownFields(b);
+      var route = b.route || ((b.pickup || "") + (b.dropoff ? " → " + b.dropoff : ""));
+      return '<div class="mini-row"><div><div>' + esc(route) + '</div><div class="sub">' +
+        esc(whenLabel(b)) + " · " + esc(b.customer_name || b.name || "") + "</div></div>" +
+        '<div style="text-align:right;white-space:nowrap;"><div>' + statusPill(b.status) + "</div>" +
+        '<div class="sub">' + esc(money(f.paid)) + "</div></div></div>";
+    }).join("");
+  }
+
+  /* Overview "Latest alerts": the 3 newest events. */
+  function renderDashAlerts(list) {
+    var box = $("dash-alerts");
+    if (!box) return;
+    if (!list.length) { box.innerHTML = '<div class="empty">No alerts yet.</div>'; return; }
+    box.innerHTML = list.slice(0, 3).map(function (a) {
+      var text = a.message || a.text || a.event || a.type || "";
+      var when = a.created_at || a.timestamp || a.time || "";
+      return '<div class="mini-row"><div><div>' + esc(text) + '</div><div class="sub">' +
+        esc(fmtWhen(when)) + "</div></div></div>";
+    }).join("");
+  }
+
+  /* ---------- PIN login: fresh PIN check on every visit ----------
+     Owner decision 2026-11-23: no auto-login on page load (the old
+     checkSession opened the dashboard whenever a session cookie
+     existed). Every visit starts at the PIN gate and the dashboard
+     only opens after the PIN is typed here and checked server-side. */
   function backToPinGate(message) {
     hide($("dashboard"));
     show($("pin-gate"));
@@ -176,29 +270,32 @@
   });
 
   function loadSummaryThenEnter() {
-    fetch("/api/owner/summary", { credentials: "same-origin" })
-      .then(function (r) {
-        if (!r.ok) { backToPinGate(); return null; }
-        return r.json();
+    api("/api/owner/summary")
+      .then(function (res) {
+        if (!res.ok) { backToPinGate(); return; }
+        enterDashboard(res.j);
       })
-      .then(function (j) { if (j) enterDashboard(j); })
       .catch(function () { backToPinGate(); });
   }
 
   function enterDashboard(summary) {
     hide($("pin-gate"));
     show($("dashboard"));
-    showTab("dashboard");
+    showTab("overview");
+    renderGreeting();
     renderSummary(summary);
     renderAttention();
     runPickupReminders();
+    loadAnalytics();
     loadBookings();
     loadPayouts();
     loadProfit();
+    loadNotifications();
     loadAlerts();
     loadOutbox();
     loadSupportMessages();
     loadDrivers();
+    loadDriverStats();
     loadRemovedDrivers();
     loadDriverReferrals();
     loadDocumentFlags();
@@ -206,12 +303,33 @@
     loadExpiringDocuments();
   }
 
+  function renderGreeting() {
+    var now = new Date();
+    var h = now.getHours();
+    var word = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+    $("overview-greeting").innerHTML = esc(word) + ', <span class="gold">Azher</span>';
+    var days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    $("overview-date").textContent = days[now.getDay()] + ", " +
+      MONTHS[now.getMonth()] + " " + now.getDate() + ", " + now.getFullYear() +
+      " · Noel Chauffer at a glance";
+  }
+
+  function doLogout() {
+    fetch("/api/owner/logout", { method: "POST", credentials: "same-origin" })
+      .then(function () { window.location.reload(); })
+      .catch(function () { window.location.reload(); });
+  }
+  $("logout-btn").addEventListener("click", doLogout);
+  Array.prototype.forEach.call(document.querySelectorAll("[data-logout]"), function (el) {
+    el.addEventListener("click", doLogout);
+  });
+
   /* 1-hour pickup reminder trigger (owner decision 2026-11-18):
      when the dashboard loads, run the reminder check for every
      driver (fire-and-forget, silent) so reminders queue whenever
      the owner has the dashboard open — no cron, no new
-     infrastructure. The check is idempotent; the outbox and alerts
-     reload afterwards so queued reminders show at once. */
+     infrastructure. The check is idempotent; the outbox, alerts
+     and notifications reload afterwards so queued reminders show. */
   function runPickupReminders() {
     fetch("/api/owner/run-pickup-reminders", {
       method: "POST",
@@ -220,7 +338,7 @@
       body: "{}"
     })
       .then(function (r) { return r.json().catch(function () { return {}; }); })
-      .then(function () { loadOutbox(); loadAlerts(); })
+      .then(function () { loadOutbox(); loadAlerts(); loadNotifications(); })
       .catch(function () { /* reminders never break the dashboard */ });
   }
 
@@ -240,253 +358,18 @@
       .catch(function () { /* expiry alerts never break the dashboard */ });
   }
 
-  /* ---------- Documents expiring soon ---------- */
-  /* Owner decision 2026-11-19: every stored document expiring
-     within 10 days, plus expired ones (registration paused).
-     Read-only information — no action, no approval step. */
-  function loadExpiringDocuments() {
-    fetch("/api/owner/expiring-documents", { credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        var list = asList(j, "documents");
-        var feed = $("expiry-feed");
-        attention.expiry = list.length;
-        setCountBadge("expiry-count", list.length);
-        renderAttention();
-        if (!list.length) { feed.innerHTML = '<div class="empty">No documents expiring in the next 10 days.</div>'; return; }
-        feed.innerHTML = list.map(function (d) {
-          var who = [d.driver_name, d.phone].filter(Boolean).join(" · ") || "Unknown driver";
-          var when = d.days_left < 0
-            ? "Expired " + esc(d.expires_on) + " — registration paused"
-            : d.days_left === 0 ? "Expires today"
-            : d.days_left === 1 ? "Expires tomorrow"
-            : "Expires in " + d.days_left + " days";
-          return '<div class="feed-item"><div class="ch">' + (d.status === "expired" ? "Expired" : "Expiring soon") + "</div>" +
-            '<div class="body"><strong>' + esc(d.label || d.doc_type || "") + "</strong> — " + esc(when) +
-            "<br>" + esc(who) +
-            (d.alert_sent ? ' · <span class="ch">Driver alerted</span>' : "") + "</div>" +
-            '<div class="t">' + esc(d.expires_on || "") + "</div></div>";
-        }).join("");
-      })
-      .catch(function () { $("expiry-feed").innerHTML = '<div class="empty">Could not load expiring documents.</div>'; });
-  }
-
-  $("logout-btn").addEventListener("click", function () {
-    fetch("/api/owner/logout", { method: "POST", credentials: "same-origin" })
-      .then(function () { window.location.reload(); })
-      .catch(function () { window.location.reload(); });
-  });
-
-  /* ---------- PIN re-confirmation (owner decision 2026-11-19) ----------
-     Every clear/remove action asks for the PIN again at that moment.
-     The PIN is sent to the server with the action and checked there
-     (require_owner_pin); a signed-in session alone is never enough.
-     A wrong PIN leaves everything exactly as it was. */
-  var pinConfirmAction = null;
-  function openPinConfirm(title, text, action) {
-    pinConfirmAction = action;
-    $("pin-confirm-title").textContent = title;
-    $("pin-confirm-text").textContent = text;
-    $("pin-confirm-error").textContent = "";
-    $("pin-confirm-input").value = "";
-    show($("pin-confirm-modal"));
-    $("pin-confirm-input").focus();
-  }
-  function closePinConfirm() {
-    pinConfirmAction = null;
-    hide($("pin-confirm-modal"));
-  }
-  $("pin-confirm-cancel").addEventListener("click", closePinConfirm);
-  $("pin-confirm-modal").addEventListener("click", function (e) {
-    if (e.target === $("pin-confirm-modal")) closePinConfirm();
-  });
-  $("pin-confirm-form").addEventListener("submit", function (e) {
-    e.preventDefault();
-    var pin = $("pin-confirm-input").value.trim();
-    if (!pin) { $("pin-confirm-error").textContent = "Please enter your PIN."; return; }
-    var action = pinConfirmAction;
-    if (!action) { closePinConfirm(); return; }
-    /* The action posts the PIN and reports a wrong PIN back; the
-       modal stays open so the owner can retry. */
-    action(pin, function (wrongPin) {
-      if (wrongPin) {
-        $("pin-confirm-error").textContent = "Wrong PIN. Nothing was cleared or removed.";
-        $("pin-confirm-input").value = "";
-        $("pin-confirm-input").focus();
-      } else {
-        closePinConfirm();
-      }
-    });
-  });
-
-  /* POST a PIN-guarded destructive action. done receives
-     { ok, status, j }; status 401 means the PIN was wrong. */
-  function postWithPin(url, pin, done) {
-    fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify({ pin: pin })
-    })
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }).catch(function () { return { ok: r.ok, status: r.status, j: {} }; }); })
-      .then(function (res) { done(res); })
-      .catch(function () { done({ ok: false, status: 0, j: {} }); });
-  }
-
-  /* ---------- Clear all rides (TEMPORARY TEST-ONLY: remove before real launch) ---------- */
-  $("clear-rides-btn").addEventListener("click", function () {
-    openPinConfirm("Enter PIN to clear all rides",
-      "This deletes every ride on the account — every booking, chat message, alert and outbox message. Drivers and their documents are kept. This cannot be undone.",
-      function (pin, finish) {
-        var btn = $("clear-rides-btn");
-        btn.disabled = true;
-        postWithPin("/api/owner/clear-rides", pin, function (res) {
-          btn.disabled = false;
-          if (res.status === 401) { finish(true); return; }
-          finish(false);
-          if (!res.ok) return;
-          hide($("booking-detail"));
-          $("booking-detail").innerHTML = "";
-          loadSummaryThenEnterSoft();
-          loadBookings();
-          loadPayouts();
-          loadAlerts();
-          loadOutbox();
-        });
-      });
-  });
-
-  /* ---------- Remove all drivers (TEMPORARY TEST-ONLY: remove before real launch) ---------- */
-  $("clear-drivers-btn").addEventListener("click", function () {
-    openPinConfirm("Enter PIN to remove all drivers",
-      "This removes every driver registration, document and profile photo. Ride history is kept, but bookings will no longer show a driver. Drivers must re-register. This cannot be undone.",
-      function (pin, finish) {
-        var btn = $("clear-drivers-btn");
-        btn.disabled = true;
-        postWithPin("/api/owner/clear-drivers", pin, function (res) {
-          btn.disabled = false;
-          if (res.status === 401) { finish(true); return; }
-          finish(false);
-          if (!res.ok) return;
-          var d = res.j.deleted || {};
-          window.alert("Removed " + (d.drivers || 0) + " driver(s), " + (d.documents || 0) + " document(s) and " + (d.booking_exclusions || 0) + " exclusion(s). " + (d.bookings_unlinked || 0) + " booking(s) unlinked. Ride history was kept.");
-          loadSummaryThenEnterSoft();
-          loadBookings();
-          loadPayouts();
-          loadAlerts();
-          loadOutbox();
-          loadDrivers();
-          loadRemovedDrivers();
-        });
-      });
-  });
-
-  /* ---------- Remove ONE driver (owner decision 2026-11-19) ---------- */
-  function removeDriver(d) {
-    openPinConfirm("Enter PIN to remove driver",
-      "Remove " + (d.name || "this driver") + "? This deletes the driver registration, documents and profile photo. Ride history is kept, but bookings will no longer show this driver. The driver must re-register. This cannot be undone.",
-      function (pin, finish) {
-        postWithPin("/api/owner/drivers/" + encodeURIComponent(d.id) + "/remove", pin, function (res) {
-          if (res.status === 401) { finish(true); return; }
-          finish(false);
-          if (!res.ok) return;
-          loadDrivers();
-          loadRemovedDrivers();
-          loadBookings();
-          loadSummaryThenEnterSoft();
-        });
-      });
-  }
-
-  /* ---------- Removed drivers + Restore (owner decision 2026-11-23) ----
-     Every driver removed from the dashboard leaves a snapshot in
-     GET /api/owner/removed-drivers, newest first. Restoring brings
-     the driver back with the same name, phone, email and car — but
-     documents are gone, so the driver must re-upload all documents
-     and set a new password before going available. Restore asks for
-     the PIN again, same as removal; a 409 means that phone or email
-     is registered to another driver by now, and nothing changes. */
-  function loadRemovedDrivers() {
-    fetch("/api/owner/removed-drivers", { credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        var list = asList(j, "removed_drivers");
-        var feed = $("removed-feed");
-        setCountBadge("removed-count", list.length);
-        if (!list.length) { feed.innerHTML = '<div class="empty">No drivers removed yet.</div>'; return; }
-        feed.innerHTML = "";
-        list.forEach(function (r) {
-          var item = document.createElement("div");
-          item.className = "feed-item";
-          var carBits = [r.car_year, r.car].filter(Boolean).join(" · ");
-          var when = r.removed_at ? r.removed_at.slice(0, 10) : "";
-          var who = [r.name, r.phone].filter(Boolean).join(" · ") || "Unknown driver";
-          item.innerHTML = '<div class="ch">Removed' + (r.removed_via === "bulk" ? " · Remove all" : "") + '</div>' +
-            '<div class="body"><strong>' + esc(who) + '</strong>' +
-            (r.email ? "<br>" + esc(r.email) : "") +
-            (carBits ? "<br>" + esc(carBits) : "") +
-            (r.plate ? " · Plate " + esc(r.plate) : "") +
-            (r.state ? "<br>" + esc(r.state) + (r.city ? " · " + esc(r.city) : "") : "") +
-            '</div>' +
-            (when ? '<div class="t">Removed ' + esc(when) + "</div>" : "");
-          var btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "row-btn";
-          btn.textContent = "Restore driver";
-          btn.addEventListener("click", function () { restoreRemovedDriver(r); });
-          item.appendChild(btn);
-          feed.appendChild(item);
-        });
-      })
-      .catch(function () { $("removed-feed").innerHTML = '<div class="empty">Could not load removed drivers.</div>'; });
-  }
-
-  function restoreRemovedDriver(r) {
-    openPinConfirm("Enter PIN to restore driver",
-      "Restore " + (r.name || "this driver") + "? The driver comes back with the same name, phone, email and car. Documents are gone — the driver must re-upload all documents and set a new password before going available. Bookings stay unlinked.",
-      function (pin, finish) {
-        postWithPin("/api/owner/removed-drivers/" + encodeURIComponent(r.id) + "/restore", pin, function (res) {
-          if (res.status === 401) { finish(true); return; }
-          finish(false);
-          if (!res.ok) {
-            if (res.status === 409) window.alert(res.j.error || "That phone or email is already registered to another driver.");
-            return;
-          }
-          loadRemovedDrivers();
-          loadDrivers();
-          loadSummaryThenEnterSoft();
-        });
-      });
-  }
-
-  /* ---------- Remove ONE ride (owner decision 2026-11-19) ---------- */
-  function removeBooking(b) {
-    openPinConfirm("Enter PIN to remove ride",
-      "Remove ride #" + b.id + " (" + (b.route || "") + ")? This deletes the booking and its messages. Drivers are kept. This cannot be undone.",
-      function (pin, finish) {
-        postWithPin("/api/owner/bookings/" + encodeURIComponent(b.id) + "/remove", pin, function (res) {
-          if (res.status === 401) { finish(true); return; }
-          finish(false);
-          if (!res.ok) return;
-          hide($("booking-detail"));
-          $("booking-detail").innerHTML = "";
-          loadBookings();
-          loadSummaryThenEnterSoft();
-        });
-      });
-  }
-
-  /* ---------- Summary ---------- */
+  /* ---------- Summary (all-time strip on Overview) ---------- */
+  var summaryData = null;
   function renderSummary(s) {
     s = s || {};
     var inner = s.summary || s;
+    summaryData = inner;
     $("sum-gross").textContent = money(pick(inner, ["gross", "gross_revenue", "revenue", "total_collected"]));
     $("sum-profit").textContent = money(pick(inner, ["profit", "net_profit", "total_profit"]));
     $("sum-owed").textContent = money(pick(inner, ["driver_owed", "driver_payable", "owed_to_drivers", "unpaid_driver_earnings"]));
-    var rides = pick(inner, ["ride_count", "rides", "total_rides", "booking_count", "bookings"]);
     var counts = inner.counts || {};
+    var rides = pick(inner, ["ride_count", "rides", "total_rides", "booking_count", "bookings"]);
     if ((rides === null || rides === undefined) && counts && typeof counts === "object") {
-      /* The API returns per-status counts: total them for the Rides card. */
       var total = 0;
       Object.keys(counts).forEach(function (k) { total += Number(counts[k]) || 0; });
       rides = total;
@@ -505,19 +388,279 @@
       });
       active = n;
     }
-    if (completed !== null) bits.push(completed + " completed");
-    if (active !== null) bits.push(active + " active");
-    if (cancelled !== null) bits.push(cancelled + " cancelled");
+    if (completed !== null && completed !== undefined) bits.push(completed + " completed");
+    if (active !== null && active !== undefined) bits.push(active + " active");
+    if (cancelled !== null && cancelled !== undefined) bits.push(cancelled + " cancelled");
     $("sum-rides-hint").textContent = bits.join(" · ");
+    /* Pending-payments card falls back to driver_owed until the
+       analytics cards arrive. */
+    if (!analyticsCards) {
+      var owed = pick(inner, ["driver_owed"]);
+      if (owed !== null) {
+        $("card-pending-payments").textContent = money(owed);
+        $("pay-pending").textContent = money(owed);
+      }
+    }
+  }
+  function loadSummaryThenEnterSoft() {
+    api("/api/owner/summary")
+      .then(function (res) { if (res.ok) renderSummary(res.j); })
+      .catch(function () { /* ignore */ });
   }
 
-  /* ---------- Bookings table ---------- */
+  /* ---------- Analytics + Overview cards/charts ----------
+     GET /api/owner/analytics?range=today|week|month|custom&from=&to=
+     Cards (today revenue/profit, totals, drivers, pending payments)
+     feed the 7 Overview stat cards; totals + daily/weekly/monthly
+     series feed the Analytics tab and the Overview chart. Charts
+     are inline SVG — no external library. */
+  var analyticsRange = "week";
+  var analyticsCards = null;
+  var RANGE_LABELS = {
+    today: "Today", week: "This week", month: "This month", custom: "Custom range"
+  };
+
+  function analyticsUrl() {
+    var url = "/api/owner/analytics?range=" + encodeURIComponent(analyticsRange);
+    if (analyticsRange === "custom") {
+      var from = $("analytics-from").value;
+      var to = $("analytics-to").value;
+      if (from) url += "&from=" + encodeURIComponent(from);
+      if (to) url += "&to=" + encodeURIComponent(to);
+    }
+    return url;
+  }
+
+  function loadAnalytics() {
+    api(analyticsUrl())
+      .then(function (res) {
+        if (!res.ok) { renderAnalyticsEmpty(); return; }
+        renderAnalytics(res.j || {});
+      })
+      .catch(function () { renderAnalyticsEmpty(); });
+  }
+
+  function renderAnalyticsEmpty() {
+    ["card-today-revenue", "card-today-profit", "analytics-revenue",
+     "analytics-profit", "analytics-driver", "analytics-payments"].forEach(function (id) {
+      $(id).textContent = money(0);
+    });
+    ["card-total-bookings", "card-completed-rides", "card-active-rides",
+     "card-available-drivers", "analytics-rides"].forEach(function (id) {
+      $(id).textContent = "0";
+    });
+    if (!summaryData) {
+      $("card-pending-payments").textContent = money(0);
+      $("pay-pending").textContent = money(0);
+    }
+    var note = '<div class="empty">No completed, paid rides yet — ' + money(0) + ".</div>";
+    $("overview-chart").innerHTML = note;
+    $("chart-daily").innerHTML = note;
+    $("chart-weekly").innerHTML = note;
+    $("chart-monthly").innerHTML = note;
+    $("overview-donut").innerHTML = donutChart(0, 0, 0);
+    $("analytics-donut").innerHTML = donutChart(0, 0, 0);
+    $("analytics-range-note").textContent = "";
+  }
+
+  function renderAnalytics(j) {
+    var cards = j.cards || {};
+    analyticsCards = cards;
+    $("card-today-revenue").textContent = money(cards.today_revenue);
+    $("card-today-profit").textContent = money(cards.today_profit);
+    $("card-total-bookings").textContent = String(numOr(cards.total_bookings));
+    $("card-completed-rides").textContent = String(numOr(cards.completed_rides));
+    $("card-active-rides").textContent = String(numOr(cards.active_rides));
+    $("card-available-drivers").textContent = String(numOr(cards.available_drivers));
+    $("card-pending-payments").textContent = money(cards.pending_driver_payments);
+    $("pay-pending").textContent = money(cards.pending_driver_payments);
+    $("card-pending-hint").textContent = numOr(cards.pending_driver_payments) > 0
+      ? "Unpaid driver earnings" : "Nothing owed right now";
+
+    var totals = j.totals || {};
+    $("analytics-revenue").textContent = money(totals.revenue);
+    $("analytics-profit").textContent = money(totals.profit);
+    $("analytics-driver").textContent = money(totals.driver_earnings);
+    $("analytics-payments").textContent = money(totals.customer_payments);
+    $("analytics-rides").textContent = String(numOr(totals.rides));
+
+    var rangeName = RANGE_LABELS[j.range || analyticsRange] || "Selected period";
+    var span = "";
+    if (j.from && j.to) {
+      span = j.from === j.to ? fmtDate(j.from)
+        : fmtDate(j.from) + " – " + fmtDate(j.to);
+    }
+    $("analytics-range-note").textContent = rangeName + (span ? " · " + span : "");
+    $("overview-chart-title").textContent = "Revenue & profit — " + rangeName.toLowerCase();
+
+    var daily = asList(j, "series_daily").map(function (d) {
+      return { label: fmtDateShort(d.date), title: fmtDate(d.date),
+               revenue: numOr(d.revenue), profit: numOr(d.profit) };
+    });
+    var weekly = asList(j, "series_weekly").map(function (w) {
+      return { label: fmtDateShort(w.week_start) + " wk",
+               title: "Week " + fmtDate(w.week_start) + " – " + fmtDate(w.week_end),
+               revenue: numOr(w.revenue), profit: numOr(w.profit) };
+    });
+    var monthly = asList(j, "series_monthly").map(function (m) {
+      var label = String(m.month || "");
+      var mm = label.match(/^(\d{4})-(\d{2})/);
+      if (mm && MONTHS[Number(mm[2]) - 1]) label = MONTHS[Number(mm[2]) - 1] + " " + mm[1];
+      return { label: label, title: label,
+               revenue: numOr(m.revenue), profit: numOr(m.profit) };
+    });
+
+    $("overview-chart").innerHTML = barChart(daily, "ov");
+    $("chart-daily").innerHTML = barChart(daily, "dy");
+    $("chart-weekly").innerHTML = barChart(weekly, "wk");
+    $("chart-monthly").innerHTML = barChart(monthly, "mo");
+    var donut = donutChart(numOr(totals.profit), numOr(totals.driver_earnings),
+                           numOr(totals.customer_payments));
+    $("overview-donut").innerHTML = donut;
+    $("analytics-donut").innerHTML = donut;
+  }
+
+  /* Inline-SVG grouped bars: gold revenue bar with a green profit
+     bar in front. Honest zero state: flat baseline + note. */
+  function barChart(data, uid) {
+    if (!data.length) {
+      return '<div class="empty">No completed, paid rides in this period yet — ' +
+        money(0) + ".</div>";
+    }
+    var h = 230, w = 760, padL = 52, padB = 30, padT = 14;
+    var iw = w - padL - 14, ih = h - padB - padT;
+    var max = 0, anyValue = false;
+    data.forEach(function (d) {
+      max = Math.max(max, d.revenue, d.profit);
+      if (d.revenue || d.profit) anyValue = true;
+    });
+    max = Math.max(max * 1.15, 4);
+    var bw = iw / data.length;
+    var gap = Math.min(14, bw * 0.32);
+    var s = '<svg class="chart" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Revenue and profit chart">';
+    for (var i = 0; i <= 4; i++) {
+      var y = padT + ih - (ih * i / 4);
+      var v = Math.round(max * i / 4);
+      s += '<line x1="' + padL + '" y1="' + y + '" x2="' + (w - 8) + '" y2="' + y +
+        '" stroke="rgba(255,255,255,.07)"/>' +
+        '<text class="axis" x="' + (padL - 8) + '" y="' + (y + 4) +
+        '" text-anchor="end">$' + v.toLocaleString("en-US") + "</text>";
+    }
+    data.forEach(function (d, idx) {
+      var x = padL + idx * bw + gap / 2;
+      var wdt = Math.max(bw - gap, 2);
+      var rh = ih * Math.max(d.revenue, 0) / max;
+      var ph = ih * Math.max(d.profit, 0) / max;
+      s += '<rect class="bar" x="' + x.toFixed(1) + '" y="' + (padT + ih - rh).toFixed(1) +
+        '" width="' + wdt.toFixed(1) + '" height="' + Math.max(rh, 1).toFixed(1) +
+        '" rx="5" fill="url(#goldGrad-' + uid + ')"><title>' +
+        esc(d.title) + " revenue " + esc(money(d.revenue)) + "</title></rect>";
+      s += '<rect class="bar" x="' + (x + wdt * 0.22).toFixed(1) + '" y="' +
+        (padT + ih - ph).toFixed(1) + '" width="' + (wdt * 0.56).toFixed(1) +
+        '" height="' + Math.max(ph, 1).toFixed(1) +
+        '" rx="4" fill="#3ecf8e" opacity=".9"><title>' +
+        esc(d.title) + " profit " + esc(money(d.profit)) + "</title></rect>";
+      if (data.length <= 14 || idx % 2 === 0) {
+        s += '<text class="axis" x="' + (x + wdt / 2).toFixed(1) + '" y="' + (h - 8) +
+          '" text-anchor="middle">' + esc(d.label) + "</text>";
+      }
+    });
+    s += '<defs><linearGradient id="goldGrad-' + uid + '" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#e6c98a"/><stop offset="1" stop-color="#a97f38"/>' +
+      "</linearGradient></defs></svg>";
+    if (!anyValue) {
+      s += '<p class="zero-note">No completed, paid rides in this period yet — ' +
+        money(0) + " revenue, " + money(0) + " profit.</p>";
+    }
+    return s;
+  }
+
+  /* Donut: net profit vs driver share; centre = customer payments
+     (server total). All-zero shows an empty ring and $0.00. */
+  function donutChart(profit, driver, payments) {
+    var cx = 110, cy = 110, r = 86, ir = 56;
+    var parts = [
+      ["Net profit", Math.max(profit, 0), "#3ecf8e"],
+      ["Driver share", Math.max(driver, 0), "#c9a45c"]
+    ];
+    var total = parts[0][1] + parts[1][1];
+    var out = "";
+    if (!total) {
+      out = '<circle cx="' + cx + '" cy="' + cy + '" r="' + ((r + ir) / 2) +
+        '" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="' + (r - ir) + '"/>';
+    } else {
+      var a0 = -Math.PI / 2;
+      parts.forEach(function (p) {
+        if (!p[1]) return;
+        var a1 = a0 + 2 * Math.PI * p[1] / total;
+        if (a1 - a0 >= 2 * Math.PI - 0.0001) a1 = a0 + 2 * Math.PI - 0.0001;
+        function pt(a, rr) {
+          return (cx + rr * Math.cos(a)).toFixed(1) + "," + (cy + rr * Math.sin(a)).toFixed(1);
+        }
+        var large = (a1 - a0) > Math.PI ? 1 : 0;
+        out += '<path d="M' + pt(a0, r) + " A" + r + "," + r + " 0 " + large + " 1 " + pt(a1, r) +
+          " L" + pt(a1, ir) + " A" + ir + "," + ir + " 0 " + large + " 0 " + pt(a0, ir) +
+          ' Z" fill="' + p[2] + '" opacity=".92"><title>' + esc(p[0]) + " " +
+          esc(money(p[1])) + "</title></path>";
+        a0 = a1;
+      });
+    }
+    return '<svg class="chart" viewBox="0 0 220 220" style="max-width:240px;margin:auto" role="img" aria-label="Customer payments split">' +
+      out +
+      '<text x="110" y="104" text-anchor="middle" fill="#fff" font-size="21" font-weight="650">' +
+      esc(money(payments)) + "</text>" +
+      '<text x="110" y="126" text-anchor="middle" class="axis">customer payments</text></svg>';
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-range]"), function (btn) {
+    btn.addEventListener("click", function () {
+      analyticsRange = btn.getAttribute("data-range");
+      Array.prototype.forEach.call(document.querySelectorAll("[data-range]"), function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+      if (analyticsRange === "custom") {
+        show($("custom-range"));
+        if (!$("analytics-from").value || !$("analytics-to").value) {
+          var today = new Date();
+          var iso = function (d) {
+            return d.getFullYear() + "-" +
+              String(d.getMonth() + 1).padStart(2, "0") + "-" +
+              String(d.getDate()).padStart(2, "0");
+          };
+          if (!$("analytics-to").value) $("analytics-to").value = iso(today);
+          if (!$("analytics-from").value) {
+            $("analytics-from").value = iso(new Date(today.getTime() - 13 * 86400000));
+          }
+        }
+      } else {
+        hide($("custom-range"));
+        loadAnalytics();
+      }
+    });
+  });
+  $("analytics-apply").addEventListener("click", function () {
+    var from = $("analytics-from").value;
+    var to = $("analytics-to").value;
+    if (from && to && from > to) {
+      toast("From date is after the to date — please fix the range.");
+      return;
+    }
+    loadAnalytics();
+  });
+
+  /* ---------- Bookings: server search + pages, client filter/sort --
+     At 10,000 rides the dashboard must NOT load every booking at
+     once (owner decision 2026-11-19). The list loads 10 rows at a
+     time, newest first, and the search box queries the server
+     (GET /api/owner/bookings?q=…&page=…), debounced 300 ms as the
+     owner types. The status filter and sorting apply to the page
+     shown. Tapping a row opens the booking detail modal. */
   function breakdownFields(b) {
     var inv = b.invoice || {};
     return {
-      paid: pick(b, ["customer_paid", "total", "amount", "customer_total", "charged"]),
+      paid: pick(b, ["customer_paid", "customer_total", "total", "amount", "charged"]),
       fare: pick(b, ["fare", "fare_amount", "base_fare"]),
-      driver: pick(b, ["driver_share", "driver_earnings", "driver_pay", "driver_amount"]),
+      driver: pick(b, ["driver_earnings", "driver_share", "driver_pay", "driver_amount"]),
       toll: pick(b, ["toll", "toll_amount"]) !== null ? pick(b, ["toll", "toll_amount"]) : pick(inv, ["toll"]),
       waiting: pick(b, ["waiting_charge", "waiting"]) !== null ? pick(b, ["waiting_charge", "waiting"]) : pick(inv, ["waiting_charge"]),
       extra: pick(b, ["extra_distance_charge", "extra_distance"]) !== null ? pick(b, ["extra_distance_charge", "extra_distance"]) : pick(inv, ["extra_distance_charge"]),
@@ -526,18 +669,12 @@
     };
   }
 
-  /* ---------- Bookings table: server-side search + pages ----------
-     At 10,000 rides the dashboard must NOT load every booking at
-     once (owner decision 2026-11-19). The list loads 10 rows at a
-     time, newest first, and the search box queries the server
-     (GET /api/owner/bookings?q=…&page=…), debounced 300 ms as the
-     owner types — finding one trip among thousands is instant,
-     with no scrolling through rides. */
   var bookingsPage = 1;
   var bookingsQuery = "";
   var bookingsTotalPages = 1;
   var bookingsTotal = 0;
   var bookingsSearchTimer = null;
+  var bookingsRows = [];
   var BOOKINGS_PER_PAGE = 10;
 
   function bookingsUrl() {
@@ -558,72 +695,126 @@
     $("bookings-next").disabled = bookingsPage >= bookingsTotalPages;
   }
 
+  function visibleBookings() {
+    var status = $("bookings-status").value;
+    var sort = $("bookings-sort").value;
+    var rows = bookingsRows.filter(function (b) {
+      return !status || b.status === status;
+    });
+    rows = rows.slice();
+    if (sort === "oldest") {
+      rows.sort(function (a, b) {
+        return String(a.date || "") < String(b.date || "") ? -1 :
+               String(a.date || "") > String(b.date || "") ? 1 : (a.id - b.id);
+      });
+    } else if (sort === "newest") {
+      rows.sort(function (a, b) {
+        return String(a.date || "") > String(b.date || "") ? -1 :
+               String(a.date || "") < String(b.date || "") ? 1 : (b.id - a.id);
+      });
+    } else if (sort === "amount_desc" || sort === "amount_asc") {
+      rows.sort(function (a, b) {
+        var d = numOr(breakdownFields(a).paid) - numOr(breakdownFields(b).paid);
+        return sort === "amount_desc" ? -d : d;
+      });
+    } else if (sort === "profit_desc") {
+      rows.sort(function (a, b) {
+        return numOr(breakdownFields(b).profit) - numOr(breakdownFields(a).profit);
+      });
+    }
+    return rows;
+  }
+
+  function renderBookings() {
+    var body = $("bookings-body");
+    var rows = visibleBookings();
+    body.innerHTML = "";
+    if (!rows.length) {
+      show($("bookings-empty"));
+      $("bookings-empty").textContent = bookingsQuery
+        ? "No rides match that search."
+        : ($("bookings-status").value
+            ? "No rides with this status on this page."
+            : "No bookings yet.");
+      renderBookingsPager();
+      return;
+    }
+    hide($("bookings-empty"));
+    rows.forEach(function (b) {
+      var f = breakdownFields(b);
+      var driverName = (b.driver && b.driver.name) || b.driver_name ||
+        (b.assigned_driver_name ? "Assigned: " + b.assigned_driver_name : "— unassigned —");
+      var route = b.route || ((b.pickup || "") + (b.dropoff ? " → " + b.dropoff : ""));
+      var classBit = b.vehicle_class_label || "";
+      var typeBit = b.ride_type === "hourly"
+        ? "By the hour" + (b.hours ? " · " + b.hours + " h" : "")
+        : (b.is_return ? "Return trip" : "");
+      var tr = document.createElement("tr");
+      tr.className = "row";
+      tr.innerHTML =
+        '<td data-label="Booking"><b>#' + esc(String(b.id)) + "</b>" +
+          (classBit ? '<div class="sub">' + esc(classBit) + "</div>" : "") +
+          (typeBit ? '<div class="sub">' + esc(typeBit) + "</div>" : "") + "</td>" +
+        '<td data-label="Customer">' + esc(b.customer_name || b.name || "—") +
+          '<div class="sub">' + esc(b.phone || "") + "</div></td>" +
+        '<td data-label="Route" style="min-width:190px">' + esc(route) + "</td>" +
+        '<td data-label="Date &amp; time" style="white-space:nowrap">' + esc(whenLabel(b)) + "</td>" +
+        '<td data-label="Driver">' + esc(driverName) + "</td>" +
+        '<td class="num" data-label="Customer paid">' + esc(money(f.paid)) + "</td>" +
+        '<td class="num" data-label="Driver share">' + esc(money(f.driver)) + "</td>" +
+        '<td class="num" data-label="Toll">' + esc(money(f.toll)) + "</td>" +
+        '<td class="num" data-label="Waiting">' + esc(money(f.waiting)) + "</td>" +
+        '<td class="num" data-label="Extra dist.">' + esc(money(f.extra)) + "</td>" +
+        '<td class="num profit-num" data-label="Net profit">' + esc(money(f.profit)) + "</td>" +
+        '<td data-label="Status">' + statusPill(b.status) + "</td>" +
+        '<td data-label="Toll entry"><span class="toll-entry">' +
+          '<input class="toll-input" type="number" min="0" step="0.01" value="' +
+          esc(f.toll !== null && f.toll !== undefined ? f.toll : "") +
+          '" aria-label="Toll for booking ' + esc(String(b.id)) + '">' +
+          '<button class="btn sm toll-save" type="button">Save</button></span></td>' +
+        '<td data-label=""><button class="btn ghost sm view-btn" type="button">View</button></td>';
+      tr.addEventListener("click", function (e) {
+        if (e.target.closest(".toll-entry")) return;
+        loadBookingDetail(b.id);
+      });
+      tr.querySelector(".view-btn").addEventListener("click", function (e) {
+        e.stopPropagation();
+        loadBookingDetail(b.id);
+      });
+      tr.querySelector(".toll-save").addEventListener("click", function (e) {
+        e.stopPropagation();
+        saveToll(b.id, tr.querySelector(".toll-input").value);
+      });
+      tr.querySelector(".toll-input").addEventListener("click", function (e) {
+        e.stopPropagation();
+      });
+      body.appendChild(tr);
+    });
+    renderBookingsPager();
+  }
+
   function loadBookings() {
-    fetch(bookingsUrl(), { credentials: "same-origin" })
-      .then(function (r) {
-        if (r.status === 401) { backToPinGate(); return null; }
-        return r.json();
-      })
-      .then(function (j) {
-        if (!j) return;
+    api(bookingsUrl())
+      .then(function (res) {
+        if (!res.ok) throw new Error("bookings");
+        var j = res.j;
         var list = asList(j, "bookings");
-        /* The Dashboard tab shows the newest rides; a search only
-           changes the Rides tab, never the overview. */
-        if (!bookingsQuery) renderTodayList(list);
+        /* The Overview shows the newest rides; a search only changes
+           the Bookings tab, never the overview. */
+        if (!bookingsQuery && bookingsPage === 1) renderTodayList(list);
         if (j && typeof j === "object" && !Array.isArray(j)) {
           bookingsTotal = Number(j.total) || 0;
           bookingsTotalPages = Number(j.pages) || 1;
-          /* The server clamps an out-of-range page; follow it. */
           if (j.page && Number(j.page) !== bookingsPage) bookingsPage = Number(j.page);
+        } else {
+          bookingsTotal = list.length;
+          bookingsTotalPages = 1;
         }
-        var body = $("bookings-body");
-        body.innerHTML = "";
-        if (!list.length) {
-          show($("bookings-empty"));
-          $("bookings-empty").textContent = bookingsQuery
-            ? "No rides match that search."
-            : "No bookings yet.";
-          renderBookingsPager();
-          return;
-        }
-        hide($("bookings-empty"));
-        list.forEach(function (b) {
-          var f = breakdownFields(b);
-          var driverName = (b.driver && b.driver.name) || b.driver_name ||
-            (b.assigned_driver_name ? "Assigned: " + b.assigned_driver_name : "—");
-          /* The API returns the ready-made `route` string on list rows. */
-          var route = b.route ? esc(b.route) : (esc(b.pickup || "") + (b.dropoff ? " → " + esc(b.dropoff) : ""));
-          var tr = document.createElement("tr");
-          var classBit = b.vehicle_class_label ? " · " + esc(b.vehicle_class_label) : "";
-          tr.innerHTML =
-            "<td>" + route + '<div class="sub">' + esc(whenLabel(b)) +
-            (b.ride_type === "hourly" ? " · By the hour" + (b.hours ? " · " + b.hours + " h" : "") : classBit + (b.is_return ? " · Return trip" : "")) + "</div></td>" +
-            "<td>" + esc(b.customer_name || b.name || "—") + '<div class="sub">' + esc(b.phone || "") + "</div></td>" +
-            "<td>" + esc(driverName) + "</td>" +
-            '<td><span class="pill">' + esc(b.status || "") + "</span></td>" +
-            '<td class="num">' + esc(money(f.paid)) + "</td>" +
-            '<td class="num">' + esc(money(f.fare)) + "</td>" +
-            '<td class="num">' + esc(money(f.driver)) + "</td>" +
-            '<td class="num">' + esc(money(f.toll)) + "</td>" +
-            '<td class="num">' + esc(money(f.waiting)) + "</td>" +
-            '<td class="num">' + esc(money(f.extra)) + "</td>" +
-            '<td class="num">' + esc(money(f.profit)) + "</td>" +
-            "<td><input class=\"toll-input\" type=\"number\" min=\"0\" step=\"0.01\" value=\"" +
-            esc(f.toll !== null && f.toll !== undefined ? f.toll : "") +
-            "\" aria-label=\"Toll for this ride\"><button class=\"toll-save\" type=\"button\">Save</button></td>" +
-            "<td><button class=\"row-btn\" type=\"button\">View</button>" +
-            "<button class=\"row-btn danger-row-btn ride-remove-btn\" type=\"button\">Remove</button></td>";
-          tr.querySelector(".toll-save").addEventListener("click", function () {
-            var val = tr.querySelector(".toll-input").value;
-            saveToll(b.id, val, tr);
-          });
-          tr.querySelector(".row-btn").addEventListener("click", function () { loadBookingDetail(b.id); });
-          tr.querySelector(".ride-remove-btn").addEventListener("click", function () { removeBooking(b); });
-          body.appendChild(tr);
-        });
-        renderBookingsPager();
+        bookingsRows = list;
+        renderBookings();
       })
       .catch(function () {
+        bookingsRows = [];
         $("bookings-body").innerHTML = "";
         show($("bookings-empty"));
         $("bookings-empty").textContent = "Could not load bookings.";
@@ -631,8 +822,6 @@
       });
   }
 
-  /* Search as he types (300 ms debounce) + page buttons. A new
-     search always starts back on page 1. */
   $("bookings-search").addEventListener("input", function () {
     clearTimeout(bookingsSearchTimer);
     bookingsSearchTimer = setTimeout(function () {
@@ -641,6 +830,8 @@
       loadBookings();
     }, 300);
   });
+  $("bookings-status").addEventListener("change", renderBookings);
+  $("bookings-sort").addEventListener("change", renderBookings);
   $("bookings-prev").addEventListener("click", function () {
     if (bookingsPage <= 1) return;
     bookingsPage -= 1;
@@ -652,38 +843,232 @@
     loadBookings();
   });
 
-  function saveToll(id, value, row) {
+  function saveToll(id, value, after) {
     var toll = value === "" ? 0 : Number(value);
-    if (isNaN(toll) || toll < 0) return;
-    fetch("/api/owner/bookings/" + encodeURIComponent(id) + "/toll", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify({ toll: toll })
-    })
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+    if (isNaN(toll) || toll < 0) { toast("Toll must be a number, 0 or more."); return; }
+    api("/api/owner/bookings/" + encodeURIComponent(id) + "/toll", { body: { toll: toll } })
       .then(function (res) {
-        if (res.ok) { loadBookings(); loadSummaryThenEnterSoft(); }
+        if (res.ok) {
+          toast("Toll saved for booking #" + id + ".");
+          loadBookings();
+          loadSummaryThenEnterSoft();
+          loadAnalytics();
+          if (after) after(true);
+        } else {
+          toast((res.j && res.j.error) || "Could not save the toll.");
+          if (after) after(false);
+        }
       })
-      .catch(function () { /* leave the row as it was */ });
-  }
-  function loadSummaryThenEnterSoft() {
-    fetch("/api/owner/summary", { credentials: "same-origin" })
-      .then(function (r) {
-        if (r.status === 401) { backToPinGate(); return null; }
-        return r.json();
-      })
-      .then(function (j) { if (j) renderSummary(j); })
-      .catch(function () { /* ignore */ });
+      .catch(function () {
+        toast("Could not save the toll.");
+        if (after) after(false);
+      });
   }
 
-  /* ---------- Profit tab (owner decision 2026-11-23) ----------
-     A dedicated Profit section, separate from Money and Dashboard:
-     four sub-tabs — Daily / Weekly / Monthly / Till date. Whichever
-     sub-tab is open shows that period's profit plus that period's
-     rides (customer paid, driver got, profit). Every money figure
+  /* ---------- Booking detail modal ---------- */
+  function closeBookingDetail() { hide($("booking-detail-backdrop")); }
+  $("booking-detail-backdrop").addEventListener("click", function (e) {
+    if (e.target === $("booking-detail-backdrop")) closeBookingDetail();
+  });
+
+  function loadBookingDetail(id) {
+    api("/api/owner/bookings/" + encodeURIComponent(id))
+      .then(function (res) {
+        if (!res.ok) { toast("Could not load booking #" + id + "."); return; }
+        renderBookingDetail(res.j.booking || res.j);
+      })
+      .catch(function () { toast("Could not load booking #" + id + "."); });
+  }
+
+  function renderBookingDetail(b) {
+    var f = breakdownFields(b);
+    var driver = b.driver || {};
+    var panel = $("booking-detail");
+    var rows = [
+      ["Booking", "#" + (b.id || "")],
+      ["Status", statusLabel(b.status)],
+      ["Pickup", b.pickup || "—"],
+      ["Drop-off", b.dropoff || (b.ride_type === "hourly" ? "By the hour" : "—")],
+      ["Date / time", whenLabel(b) || "—"],
+      ["Ride type", b.ride_type === "hourly"
+        ? "By the hour" + (b.hours ? " · " + b.hours + " hour(s)" : "")
+        : (b.is_return ? "Return trip" : "One way")],
+      ["Vehicle class", b.vehicle_class_label || "—"],
+      ["Passengers", (b.passengers !== null && b.passengers !== undefined) ? String(b.passengers) : "—"],
+      ["Miles", (b.miles !== null && b.miles !== undefined) ? String(b.miles) : "—"],
+      ["Flight", b.flight_number
+        ? (b.flight_number + (b.airline_name ? " · " + b.airline_name : "") +
+           (b.terminal ? " · " + b.terminal : "")) : "—"],
+      ["Customer", b.customer_name || b.name || "—"],
+      ["Customer phone", b.phone || b.customer_phone || "—"],
+      ["Customer email", b.email || b.customer_email || "—"],
+      ["Referral code", b.referral_code_used || b.referral_code || "—"],
+      ["Referral discount", money(f.referral_discount)],
+      ["Driver", driver.name || b.driver_name || "—"],
+      ["Driver phone", driver.phone || "—"],
+      ["Car", [driver.car_year, driver.car_model, driver.car_colour].filter(Boolean).join(" · ") || "—"],
+      ["Plate", driver.plate || "—"],
+      ["Assigned driver", b.assigned_driver_name || "— (broadcast to all matching drivers)"],
+      ["Completed at", b.completed_at ? fmtWhen(b.completed_at) : "—"],
+      ["Payout paid", b.payout_paid ? "Yes" : "No"]
+    ];
+    panel.innerHTML =
+      '<div class="close-row"><button type="button" class="btn ghost sm detail-close">Close</button></div>' +
+      "<h3>Booking #" + esc(String(b.id || "")) +
+      (b.vehicle_class_label ? " — " + esc(b.vehicle_class_label) : "") + "</h3>" +
+      "<p>" + statusPill(b.status) + " &nbsp;" + esc(whenLabel(b)) + "</p>" +
+      '<div class="detail-grid">' + rows.map(function (r) {
+        return "<div><div class=\"k\">" + esc(r[0]) + "</div><div>" + esc(r[1]) + "</div></div>";
+      }).join("") + "</div>" +
+      '<div class="profit-lines">' +
+        '<div class="row"><span>Customer payment</span><span class="pos amt">' + esc(money(f.paid)) + "</span></div>" +
+        '<div class="row"><span>Fare</span><span class="amt">' + esc(money(f.fare)) + "</span></div>" +
+        '<div class="row"><span>Driver share (incl. toll ' + esc(money(f.toll)) + ')</span><span class="neg amt">− ' + esc(money(f.driver)) + "</span></div>" +
+        '<div class="row"><span>Waiting charge' +
+          (b.waiting_minutes ? " (" + esc(String(b.waiting_minutes)) + " min)" : "") +
+          '</span><span class="amt">' + esc(money(f.waiting)) + "</span></div>" +
+        '<div class="row"><span>Extra distance charge' +
+          (b.extra_miles !== null && b.extra_miles !== undefined
+            ? " (" + esc(String(b.extra_miles)) + " extra miles)" : "") +
+          '</span><span class="amt">' + esc(money(f.extra)) + "</span></div>" +
+        '<div class="row total"><span>Net profit</span><span class="amt">' + esc(money(f.profit)) + "</span></div>" +
+      "</div>";
+    panel.querySelector(".detail-close").addEventListener("click", closeBookingDetail);
+
+    /* Toll edit (kept from the old dashboard; the server refuses
+       toll changes after a ride is completed and says why). */
+    var tollBox = document.createElement("div");
+    tollBox.className = "detail-section";
+    tollBox.innerHTML = "<h4>Toll for this ride</h4>" +
+      '<div class="toll-edit"><input type="number" min="0" step="0.01" class="detail-toll-input" value="' +
+      esc(f.toll !== null && f.toll !== undefined ? f.toll : "") +
+      '" aria-label="Toll for this booking">' +
+      '<button type="button" class="btn sm">Save toll</button></div>' +
+      '<p class="zero-note">The toll is collected from the customer and passed to the driver — it never counts as profit.</p>';
+    tollBox.querySelector("button").addEventListener("click", function () {
+      saveToll(b.id, tollBox.querySelector(".detail-toll-input").value, function (ok) {
+        if (ok) loadBookingDetail(b.id);
+      });
+    });
+    panel.appendChild(tollBox);
+
+    /* Dispatcher-lite: on a paid booking still waiting for a driver,
+       the owner can assign it to one specific driver — or clear the
+       assignment to broadcast it again. */
+    if (b.status === "offered") {
+      var assignBox = document.createElement("div");
+      assignBox.className = "detail-section";
+      assignBox.innerHTML = "<h4>Assign a driver</h4>";
+      var wrap = document.createElement("div");
+      wrap.className = "assign-box";
+      var sel = document.createElement("select");
+      sel.setAttribute("aria-label", "Assign to a driver");
+      var none = document.createElement("option");
+      none.value = "";
+      none.textContent = "Choose a driver…";
+      sel.appendChild(none);
+      (allDrivers || []).forEach(function (d) {
+        var opt = document.createElement("option");
+        opt.value = String(d.id);
+        opt.textContent = d.name + " — " + (d.car_model || d.car || "") +
+          (d.vehicle_class_label ? " (" + d.vehicle_class_label + ")" : "");
+        if (b.assigned_driver_id && Number(b.assigned_driver_id) === Number(d.id)) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      var assignBtn = document.createElement("button");
+      assignBtn.className = "btn sm";
+      assignBtn.type = "button";
+      assignBtn.textContent = "Assign to this driver";
+      assignBtn.addEventListener("click", function () {
+        if (!sel.value) { toast("Choose a driver first."); return; }
+        assignBooking(b.id, Number(sel.value));
+      });
+      wrap.appendChild(sel);
+      wrap.appendChild(assignBtn);
+      if (b.assigned_driver_id) {
+        var clearBtn = document.createElement("button");
+        clearBtn.className = "btn ghost sm";
+        clearBtn.type = "button";
+        clearBtn.textContent = "Clear assignment (broadcast again)";
+        clearBtn.addEventListener("click", function () { assignBooking(b.id, null); });
+        wrap.appendChild(clearBtn);
+      }
+      assignBox.appendChild(wrap);
+      panel.appendChild(assignBox);
+    }
+
+    /* Payments recorded for this booking. */
+    if (Array.isArray(b.payments) && b.payments.length) {
+      var payBox = document.createElement("div");
+      payBox.className = "detail-section";
+      payBox.innerHTML = "<h4>Payments</h4>" + b.payments.map(function (p) {
+        var bits = [money(p.amount), p.status || ""];
+        if (p.brand || p.last4) bits.push([p.brand, p.last4 ? "••••" + p.last4 : ""].filter(Boolean).join(" "));
+        if (p.test) bits.push("test");
+        return '<div class="feed-item"><div class="grow"><div class="body">' +
+          esc(bits.filter(Boolean).join(" · ")) + '</div></div>' +
+          '<time>' + esc(fmtWhen(p.created_at)) + "</time></div>";
+      }).join("");
+      panel.appendChild(payBox);
+    }
+
+    /* Ride events. */
+    if (Array.isArray(b.events) && b.events.length) {
+      var evBox = document.createElement("div");
+      evBox.className = "detail-section";
+      evBox.innerHTML = "<h4>Ride events</h4>" + b.events.map(function (e) {
+        return '<div class="feed-item"><div class="grow"><div class="body">' +
+          esc(e.message || e.type || "") + '</div></div>' +
+          '<time>' + esc(fmtWhen(e.created_at)) + "</time></div>";
+      }).join("");
+      panel.appendChild(evBox);
+    }
+
+    /* Emergency cancels inside the 2-hour window (owner decision
+       2026-11-18): read-only information — reason, automatic
+       judgment, suspension or not. No action required. */
+    if (Array.isArray(b.emergency_cancels) && b.emergency_cancels.length) {
+      var ecBox = document.createElement("div");
+      ecBox.className = "detail-section emergency-cancels";
+      var ecHtml = "<h4>Emergency cancels</h4>";
+      b.emergency_cancels.forEach(function (c) {
+        ecHtml += '<div class="emergency-cancel">' +
+          "<div><strong>" + esc(c.driver_name || "Driver") + "</strong> — " + esc(fmtWhen(c.created_at)) + "</div>" +
+          "<div>Reason: " + esc(c.reason_label || c.reason || "") +
+          (c.detail ? " — " + esc(c.detail) : "") + "</div>" +
+          "<div>Automatic judgment: " + esc(c.judgment || "") +
+          (c.flagged ? " (flagged for owner review)" : "") + "</div>" +
+          "<div>" + (c.suspended_until
+            ? "Driver app blocked until " + esc(fmtWhen(c.suspended_until))
+            : "No suspension") + "</div></div>";
+      });
+      ecBox.innerHTML = ecHtml;
+      panel.appendChild(ecBox);
+    }
+
+    show($("booking-detail-backdrop"));
+  }
+
+  function assignBooking(id, driverId) {
+    api("/api/owner/bookings/" + encodeURIComponent(id) + "/assign",
+        { body: { driver_id: driverId } })
+      .then(function (res) {
+        if (res.ok) {
+          toast(driverId ? "Driver assigned to booking #" + id + "."
+                         : "Assignment cleared — booking #" + id + " is broadcast again.");
+          loadBookings();
+          loadBookingDetail(id);
+        } else {
+          toast((res.j && res.j.error) || "Could not assign that driver.");
+        }
+      })
+      .catch(function () { toast("Could not assign that driver."); });
+  }
+
+  /* ---------- Profit tab ----------
+     Daily / Weekly / Monthly / Till date sub-tabs. Every figure
      comes from GET /api/owner/profit; nothing is calculated here.
-     The per-ride table pages 10 at a time, like the Rides tab. */
+     The per-ride table pages 10 at a time, like Bookings. */
   var profitPeriod = "tilldate";
   var profitPage = 1;
   var profitTotalPages = 1;
@@ -693,7 +1078,7 @@
 
   function profitPeriodLabel(j, period) {
     if (period === "daily") return "Today";
-    if (period === "weekly") return (j.week_start || "") + " – " + (j.week_end || "");
+    if (period === "weekly") return fmtDate(j.week_start) + " – " + fmtDate(j.week_end);
     if (period === "monthly") return j.month_label || "This month";
     return "All time";
   }
@@ -709,26 +1094,46 @@
     $("profit-driver").textContent = money(pick(active, ["driver_pay"]));
     $("profit-rides").textContent = String(pick(active, ["rides"]) || 0);
     $("profit-rides-heading").textContent = "Rides · " + (PROFIT_LABELS[j.period] || "Till date");
+    $("profit-breakdown-title").textContent =
+      "How this profit is calculated — " + label;
+    $("profit-line-paid").textContent = money(pick(active, ["customer_paid"]));
+    $("profit-line-driver").textContent = "− " + money(pick(active, ["driver_pay"]));
+    $("profit-line-total").textContent = money(pick(active, ["profit"]));
+
+    $("profit-periods").innerHTML = ["daily", "weekly", "monthly", "tilldate"].map(function (p) {
+      var row = periods[p] || {};
+      var name = PROFIT_LABELS[p] +
+        (p === "weekly" && j.week_start ? " (" + fmtDateShort(j.week_start) + " – " + fmtDateShort(j.week_end) + ")" : "") +
+        (p === "monthly" && j.month_label ? " (" + j.month_label + ")" : "");
+      return '<div class="row"><span>' + esc(name) +
+        ' <span class="small">· ' + esc(String(row.rides || 0)) + " rides</span></span>" +
+        '<span class="amt' + (p === j.period ? " pos" : "") + '">' +
+        esc(money(row.profit)) + "</span></div>";
+    }).join("");
+
     var list = asList(j, "rides");
     var body = $("profit-body");
     body.innerHTML = "";
     if (!list.length) {
       show($("profit-empty"));
+      $("profit-empty").textContent = "No completed & paid rides in this period yet — " + money(0) + " profit.";
       renderProfitPager();
       return;
     }
     hide($("profit-empty"));
     list.forEach(function (r) {
-      var route = r.route ? esc(r.route) : "—";
-      var classBit = r.vehicle_class_label ? " · " + esc(r.vehicle_class_label) : "";
       var tr = document.createElement("tr");
+      tr.className = "row";
       tr.innerHTML =
-        "<td>" + route + '<div class="sub">#' + esc(String(r.id)) + classBit + "</div></td>" +
-        "<td>" + esc(r.customer_name || "—") + "</td>" +
-        "<td>" + esc(r.date || "") + "</td>" +
-        '<td class="num">' + esc(money(r.customer_paid)) + "</td>" +
-        '<td class="num">' + esc(money(r.driver_earnings)) + "</td>" +
-        '<td class="num">' + esc(money(r.profit)) + "</td>";
+        '<td data-label="Ride">' + esc(r.route || "—") +
+          '<div class="sub">#' + esc(String(r.id)) +
+          (r.vehicle_class_label ? " · " + esc(r.vehicle_class_label) : "") + "</div></td>" +
+        '<td data-label="Customer">' + esc(r.customer_name || "—") + "</td>" +
+        '<td data-label="Date">' + esc(fmtDate(r.date)) + "</td>" +
+        '<td class="num" data-label="Customer paid">' + esc(money(r.customer_paid)) + "</td>" +
+        '<td class="num" data-label="Driver got">' + esc(money(r.driver_earnings)) + "</td>" +
+        '<td class="num profit-num" data-label="Profit">' + esc(money(r.profit)) + "</td>";
+      tr.addEventListener("click", function () { loadBookingDetail(r.id); });
       body.appendChild(tr);
     });
     renderProfitPager();
@@ -747,21 +1152,15 @@
   }
 
   function loadProfit() {
-    fetch("/api/owner/profit?period=" + encodeURIComponent(profitPeriod) +
-      "&page=" + profitPage + "&per_page=" + PROFIT_PER_PAGE,
-      { credentials: "same-origin" })
-      .then(function (r) {
-        if (r.status === 401) { backToPinGate(); return null; }
-        return r.json();
-      })
-      .then(function (j) {
-        if (!j) return;
-        if (j && typeof j === "object") {
-          profitTotal = Number(j.total_rides) || 0;
-          profitTotalPages = Number(j.pages) || 1;
-          if (j.page && Number(j.page) !== profitPage) profitPage = Number(j.page);
-          if (j.period) profitPeriod = j.period;
-        }
+    api("/api/owner/profit?period=" + encodeURIComponent(profitPeriod) +
+        "&page=" + profitPage + "&per_page=" + PROFIT_PER_PAGE)
+      .then(function (res) {
+        if (!res.ok) throw new Error("profit");
+        var j = res.j;
+        profitTotal = Number(j.total_rides) || 0;
+        profitTotalPages = Number(j.pages) || 1;
+        if (j.page && Number(j.page) !== profitPage) profitPage = Number(j.page);
+        if (j.period) profitPeriod = j.period;
         renderProfit(j);
       })
       .catch(function () {
@@ -797,37 +1196,100 @@
     loadProfit();
   });
 
-  /* ---------- Driver payouts (weekly tallies, each due 7 days after its week starts) ---------- */
+  /* ---------- Generic confirmation modal ---------- */
+  var confirmAction = null;
+  function openConfirm(title, bodyHtml, okLabel, action) {
+    $("confirm-title").textContent = title;
+    $("confirm-body").innerHTML = bodyHtml;
+    $("confirm-error").textContent = "";
+    $("confirm-ok").textContent = okLabel || "Confirm";
+    $("confirm-ok").disabled = false;
+    confirmAction = action;
+    show($("confirm-modal"));
+  }
+  function closeConfirm() {
+    confirmAction = null;
+    hide($("confirm-modal"));
+  }
+  $("confirm-cancel").addEventListener("click", closeConfirm);
+  $("confirm-modal").addEventListener("click", function (e) {
+    if (e.target === $("confirm-modal")) closeConfirm();
+  });
+  $("confirm-ok").addEventListener("click", function () {
+    if (confirmAction) confirmAction();
+  });
+
+  /* ---------- Driver payouts (Payments tab) ----------
+     Weekly tallies per driver, each due 7 days after its week
+     starts. Mark-as-paid asks in a confirmation modal first;
+     the statement link downloads that week's CSV. */
   function loadPayouts() {
-    fetch("/api/owner/payouts", { credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        var list = asList(j, "payouts");
+    api("/api/owner/payouts")
+      .then(function (res) {
+        if (!res.ok) throw new Error("payouts");
+        var list = asList(res.j, "payouts");
         var body = $("payouts-body");
         body.innerHTML = "";
-        if (!list.length) { show($("payouts-empty")); return; }
+        var paidTotal = 0;
+        var nextDue = null;
+        attention.payouts = 0;
+        list.forEach(function (p) {
+          var paid = p.paid === true || p.status === "paid";
+          if (paid) paidTotal += numOr(p.total_earnings);
+          else {
+            attention.payouts += 1;
+            if (p.due_date && (!nextDue || p.due_date < nextDue)) nextDue = p.due_date;
+          }
+        });
+        $("pay-paid-total").textContent = money(paidTotal);
+        $("pay-next-due").textContent = nextDue ? fmtDate(nextDue) : "—";
+        renderAttention();
+        if (!list.length) {
+          show($("payouts-empty"));
+          $("payouts-empty").textContent = "No completed rides yet — nothing owed, " + money(0) + ".";
+          return;
+        }
         hide($("payouts-empty"));
         list.forEach(function (p) {
           var paid = p.paid === true || p.status === "paid";
           var driverName = p.driver_name || "Driver";
+          var ridesHtml = "";
+          if (Array.isArray(p.rides) && p.rides.length) {
+            ridesHtml = "<details><summary class=\"small\" style=\"cursor:pointer;padding:4px 0\">" +
+              p.rides.length + " ride" + (p.rides.length === 1 ? "" : "s") + "</summary>" +
+              p.rides.map(function (r) {
+                return '<div class="small">#' + esc(String(r.id)) + " · " +
+                  esc(fmtDate(r.completed_date || r.date)) + " · " + esc(r.route || "") +
+                  " · " + esc(money(r.earnings)) + "</div>";
+              }).join("") + "</details>";
+          }
+          var statementUrl = "/api/owner/payouts/statement?driver_id=" +
+            encodeURIComponent(p.driver_id) + "&week_index=" + encodeURIComponent(p.index);
           var tr = document.createElement("tr");
           tr.innerHTML =
-            "<td>" + esc(driverName) + '<div class="sub">' + esc(p.driver_phone || "") + "</div></td>" +
-            "<td>" + esc((p.start || "") + " – " + (p.end || "")) + "</td>" +
-            "<td>" + esc(p.due_date || "") + "</td>" +
-            '<td class="num">' + esc(String(pick(p, ["ride_count", "rides"]) || 0)) + "</td>" +
-            '<td class="num">' + esc(money(pick(p, ["total_earnings", "total", "amount"]))) + "</td>" +
-            '<td><span class="pill' + (paid ? "" : " pill-alert") + '">' + (paid ? "Paid" : "Unpaid") + "</span></td>" +
-            "<td>" + (paid ? "" : '<button class="row-btn" type="button">Mark paid</button>') + "</td>";
+            '<td data-label="Driver"><b>' + esc(driverName) + "</b>" +
+              '<div class="sub">' + esc(p.driver_phone || "") + "</div>" +
+              (p.payout_ready === false
+                ? '<div class="sub" style="color:var(--amber)">Bank details needed before payout</div>' : "") +
+              ridesHtml + "</td>" +
+            '<td data-label="Payout week">' + esc(fmtDate(p.start)) + " – " + esc(fmtDate(p.end)) + "</td>" +
+            '<td data-label="Due date">' + esc(fmtDate(p.due_date)) + "</td>" +
+            '<td class="num" data-label="Rides">' + esc(String(pick(p, ["ride_count", "rides"]) || 0)) + "</td>" +
+            '<td class="num" data-label="Amount" style="font-weight:650">' +
+              esc(money(pick(p, ["total_earnings", "total", "amount"]))) + "</td>" +
+            '<td data-label="Status"><span class="pill ' + (paid ? "paid" : "unpaid") + '">' +
+              (paid ? "Paid" : "Unpaid") + "</span></td>" +
+            '<td data-label=""><span class="feed-actions" style="margin:0;justify-content:flex-end">' +
+              (paid ? "" : '<button class="btn sm mark-paid-btn" type="button">Mark as paid</button>') +
+              '<a class="btn ghost sm" href="' + esc(statementUrl) + '">Statement</a>' +
+            "</span></td>";
           if (!paid) {
-            tr.querySelector(".row-btn").addEventListener("click", function () {
-              markPayoutPaid(p, driverName, tr);
+            tr.querySelector(".mark-paid-btn").addEventListener("click", function () {
+              confirmMarkPayoutPaid(p, driverName);
             });
           }
           body.appendChild(tr);
         });
-        attention.payouts = list.filter(function (p) { return !(p.paid === true || p.status === "paid"); }).length;
-        renderAttention();
       })
       .catch(function () {
         $("payouts-body").innerHTML = "";
@@ -836,157 +1298,122 @@
       });
   }
 
-  function markPayoutPaid(p, driverName, row) {
-    var label = (p.start || "") + " to " + (p.end || "");
-    if (!window.confirm("Mark the week " + label + " paid for " + driverName + "?")) return;
-    var btn = row.querySelector(".row-btn");
-    if (btn) btn.disabled = true;
-    fetch("/api/owner/payouts/mark-paid", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify({ driver_id: p.driver_id, week_index: p.index })
-    })
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+  function confirmMarkPayoutPaid(p, driverName) {
+    var amount = money(pick(p, ["total_earnings", "total", "amount"]));
+    openConfirm("Mark this payout as paid?",
+      "<p>Driver: <b style=\"color:#fff\">" + esc(driverName) + "</b><br>" +
+      "Week: " + esc(fmtDate(p.start)) + " – " + esc(fmtDate(p.end)) +
+      " · due " + esc(fmtDate(p.due_date)) + "<br>" +
+      "Rides: " + esc(String(pick(p, ["ride_count", "rides"]) || 0)) +
+      " · Amount: <b style=\"color:#fff\">" + esc(amount) + "</b></p>" +
+      "<p style=\"margin-top:10px\">Only confirm after you have actually paid the driver. " +
+      "This updates the records; it does not send money.</p>",
+      "Yes, paid " + amount,
+      function () {
+        $("confirm-ok").disabled = true;
+        api("/api/owner/payouts/mark-paid",
+            { body: { driver_id: p.driver_id, week_index: p.index } })
+          .then(function (res) {
+            if (res.ok) {
+              closeConfirm();
+              toast("Week marked paid for " + driverName + ".");
+              loadPayouts();
+              loadSummaryThenEnterSoft();
+              loadBookings();
+              loadAnalytics();
+              loadDriverStats();
+            } else {
+              $("confirm-ok").disabled = false;
+              $("confirm-error").textContent =
+                (res.j && res.j.error) || "Could not mark this week paid.";
+            }
+          })
+          .catch(function () {
+            $("confirm-ok").disabled = false;
+            $("confirm-error").textContent = "Could not mark this week paid.";
+          });
+      });
+  }
+
+  /* ---------- Notifications (urgent first) ----------
+     GET /api/owner/notifications -> {notifications, urgent_count,
+     unread_support}. Badges on the nav follow urgent + unread. */
+  function notificationIcon(type, priority) {
+    if (priority === "urgent" || priority === "high") return "!";
+    var t = String(type || "");
+    if (t.indexOf("booking") !== -1) return "▤";
+    if (t.indexOf("cancel") !== -1) return "✕";
+    if (t.indexOf("document") !== -1 || t.indexOf("expir") !== -1) return "◷";
+    if (t.indexOf("driver") !== -1) return "◎";
+    if (t.indexOf("payout") !== -1 || t.indexOf("payment") !== -1) return "$";
+    if (t.indexOf("support") !== -1) return "✉";
+    return "♪";
+  }
+
+  function loadNotifications() {
+    api("/api/owner/notifications")
       .then(function (res) {
-        if (res.ok) { loadPayouts(); loadSummaryThenEnterSoft(); loadBookings(); }
-        else if (btn) { btn.disabled = false; }
-      })
-      .catch(function () { if (btn) btn.disabled = false; });
-  }
-
-  /* ---------- Booking detail ---------- */
-  function loadBookingDetail(id) {
-    fetch("/api/owner/bookings/" + encodeURIComponent(id), { credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        var b = j.booking || j;
-        var f = breakdownFields(b);
-        var driver = b.driver || {};
-        var panel = $("booking-detail");
-        var rows = [
-          ["Booking", "#" + (b.id || "")],
-          ["Status", b.status || "—"],
-          ["Pickup", b.pickup || "—"],
-          ["Drop-off", b.dropoff || (b.ride_type === "hourly" ? "By the hour" : "—")],
-          ["Date / time", whenLabel(b) || "—"],
-          ["Ride type", b.ride_type === "hourly" ? "By the hour" + (b.hours ? " · " + b.hours + " hour(s)" : "") : (b.is_return ? "Return trip" : "One way")],
-          ["Vehicle class", b.vehicle_class_label || "—"],
-          ["Flight", b.flight_number ? (b.flight_number + (b.airline_name ? " · " + b.airline_name : "") + (b.terminal ? " · " + b.terminal : "")) : "—"],
-          ["Customer", b.customer_name || b.name || "—"],
-          ["Customer phone", b.phone || b.customer_phone || "—"],
-          ["Customer email", b.email || b.customer_email || "—"],
-          ["Referral code", b.referral_code_used || b.referral_code || "—"],
-          ["Referral discount", money(f.referral_discount)],
-          ["Driver", driver.name || b.driver_name || "—"],
-          ["Driver phone", driver.phone || "—"],
-          ["Car", [driver.car_year, driver.car_model, driver.car_colour].filter(Boolean).join(" · ") || "—"],
-          ["Plate", driver.plate || "—"],
-          ["Customer paid", money(f.paid)],
-          ["Fare", money(f.fare)],
-          ["Driver share", money(f.driver)],
-          ["Toll", money(f.toll)],
-          ["Waiting charge", money(f.waiting)],
-          ["Extra miles", (b.extra_miles !== null && b.extra_miles !== undefined) ? String(b.extra_miles) : "—"],
-          ["Extra distance charge", money(f.extra)],
-          ["Assigned driver", b.assigned_driver_name || "— (broadcast to all matching drivers)"],
-          ["Profit", money(f.profit)]
-        ];
-        panel.innerHTML = "<h3>Booking detail</h3><div class=\"detail-grid\">" +
-          rows.map(function (r) {
-            return "<div><div class=\"k\">" + esc(r[0]) + "</div><div>" + esc(r[1]) + "</div></div>";
-          }).join("") + "</div>";
-        /* Emergency cancels inside the 2-hour window (owner decision
-           2026-11-18): read-only information — reason, automatic
-           judgment, suspension or not. No action required, no
-           approval step. */
-        if (Array.isArray(b.emergency_cancels) && b.emergency_cancels.length) {
-          var ecBox = document.createElement("div");
-          ecBox.className = "emergency-cancels";
-          var ecHtml = "<h4>Emergency cancels</h4>";
-          b.emergency_cancels.forEach(function (c) {
-            ecHtml += "<div class=\"emergency-cancel\">" +
-              "<div><strong>" + esc(c.driver_name || "Driver") + "</strong> — " + esc(c.created_at || "") + "</div>" +
-              "<div>Reason: " + esc(c.reason_label || c.reason || "") + (c.detail ? " — " + esc(c.detail) : "") + "</div>" +
-              "<div>Automatic judgment: " + esc(c.judgment || "") +
-              (c.flagged ? " (flagged for owner review)" : "") + "</div>" +
-              "<div>" + (c.suspended_until ? "Driver app blocked until " + esc(c.suspended_until) : "No suspension") + "</div>" +
-              "</div>";
-          });
-          ecBox.innerHTML = ecHtml;
-          panel.appendChild(ecBox);
+        var feed = $("notifications-feed");
+        if (!res.ok) {
+          feed.innerHTML = '<div class="empty">No notifications yet.</div>';
+          return;
         }
-        /* Dispatcher-lite: on a paid booking still waiting for a
-           driver, the owner can assign it to one specific driver —
-           or clear the assignment to broadcast it again. */
-        if (b.status === "offered") {
-          var assignBox = document.createElement("div");
-          assignBox.className = "assign-box";
-          var sel = document.createElement("select");
-          sel.setAttribute("aria-label", "Assign to a driver");
-          var none = document.createElement("option");
-          none.value = "";
-          none.textContent = "Choose a driver…";
-          sel.appendChild(none);
-          (allDrivers || []).forEach(function (d) {
-            var opt = document.createElement("option");
-            opt.value = String(d.id);
-            opt.textContent = d.name + " — " + (d.car_model || d.car || "") + (d.vehicle_class_label ? " (" + d.vehicle_class_label + ")" : "");
-            if (b.assigned_driver_id && Number(b.assigned_driver_id) === Number(d.id)) opt.selected = true;
-            sel.appendChild(opt);
-          });
-          var assignBtn = document.createElement("button");
-          assignBtn.className = "row-btn";
-          assignBtn.type = "button";
-          assignBtn.textContent = "Assign to this driver";
-          assignBtn.addEventListener("click", function () {
-            if (!sel.value) return;
-            assignBooking(b.id, Number(sel.value));
-          });
-          assignBox.appendChild(sel);
-          assignBox.appendChild(assignBtn);
-          if (b.assigned_driver_id) {
-            var clearBtn = document.createElement("button");
-            clearBtn.className = "row-btn";
-            clearBtn.type = "button";
-            clearBtn.textContent = "Clear assignment (broadcast again)";
-            clearBtn.addEventListener("click", function () { assignBooking(b.id, null); });
-            assignBox.appendChild(clearBtn);
-          }
-          panel.appendChild(assignBox);
+        var j = res.j || {};
+        var list = asList(j, "notifications").slice();
+        /* Urgent first, then newest — even if the server order differs. */
+        var rank = { urgent: 0, high: 1, normal: 2, low: 3 };
+        list.sort(function (a, b) {
+          var ra = rank[String(a.priority || "normal").toLowerCase()];
+          var rb = rank[String(b.priority || "normal").toLowerCase()];
+          if (ra === undefined) ra = 2;
+          if (rb === undefined) rb = 2;
+          if (ra !== rb) return ra - rb;
+          return String(b.created_at || "") < String(a.created_at || "") ? -1 : 1;
+        });
+        var urgent = (j.urgent_count !== undefined && j.urgent_count !== null)
+          ? Number(j.urgent_count)
+          : list.filter(function (n) {
+              var p = String(n.priority || "").toLowerCase();
+              return p === "urgent" || p === "high";
+            }).length;
+        attention.urgent = urgent;
+        setBadge(["nav-notif-badge", "bottom-notif-badge"], urgent);
+        if (j.unread_support !== undefined && j.unread_support !== null) {
+          setBadge(["nav-support-badge", "bottom-support-badge"], Number(j.unread_support));
         }
-        show(panel);
-        var closeBtn = document.createElement("button");
-        closeBtn.type = "button";
-        closeBtn.className = "row-btn detail-close";
-        closeBtn.textContent = "Close";
-        closeBtn.addEventListener("click", function () { hide(panel); });
-        panel.insertBefore(closeBtn, panel.firstChild);
-        panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        renderAttention();
+        if (!list.length) {
+          feed.innerHTML = '<div class="empty">No notifications yet. Booking problems, cancellations, expiring documents and unpaid payouts will appear here.</div>';
+          return;
+        }
+        feed.innerHTML = list.map(function (n) {
+          var p = String(n.priority || "normal").toLowerCase();
+          var urgentItem = p === "urgent" || p === "high";
+          var title = n.title || n.message || n.type || "Notification";
+          var detail = n.title ? (n.message || "") : "";
+          return '<div class="feed-item">' +
+            '<div class="feed-ico' + (urgentItem ? " urgent" : p === "normal" ? "" : " warn") + '">' +
+              esc(notificationIcon(n.type, p)) + "</div>" +
+            '<div class="grow">' +
+              (urgentItem ? '<div class="urgent-tag">Urgent</div>' : "") +
+              '<div class="t">' + esc(title) + "</div>" +
+              (detail ? '<div class="d">' + esc(detail) + "</div>" : "") +
+              (n.booking_id ? '<div class="d">Booking #' + esc(String(n.booking_id)) + "</div>" : "") +
+            "</div>" +
+            "<time>" + esc(fmtWhen(n.created_at)) + "</time></div>";
+        }).join("");
       })
-      .catch(function () { /* leave the previous detail view */ });
+      .catch(function () {
+        $("notifications-feed").innerHTML = '<div class="empty">Could not load notifications.</div>';
+      });
   }
 
-  function assignBooking(id, driverId) {
-    fetch("/api/owner/bookings/" + encodeURIComponent(id) + "/assign", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify({ driver_id: driverId })
-    })
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
-      .then(function (res) {
-        if (res.ok) { loadBookings(); loadBookingDetail(id); }
-      })
-      .catch(function () { /* leave the detail view as it was */ });
-  }
-
-  /* ---------- Alerts ---------- */
+  /* ---------- Booking alerts (preserved feed) ---------- */
   function loadAlerts() {
-    fetch("/api/owner/alerts", { credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        var list = asList(j, "alerts");
+    api("/api/owner/alerts")
+      .then(function (res) {
+        if (!res.ok) throw new Error("alerts");
+        var list = asList(res.j, "alerts");
         var feed = $("alerts-feed");
         renderDashAlerts(list);
         if (!list.length) { feed.innerHTML = '<div class="empty">No alerts yet.</div>'; return; }
@@ -994,19 +1421,22 @@
           var text = a.message || a.text || a.event || a.type || "";
           var when = a.created_at || a.timestamp || a.time || "";
           var ref = a.booking_id ? " · Booking #" + a.booking_id : "";
-          return '<div class="feed-item"><div>' + esc(text) + '</div><div class="t">' + esc(when) + esc(ref) + "</div></div>";
+          return '<div class="feed-item"><div class="feed-ico">▤</div>' +
+            '<div class="grow"><div class="body">' + esc(text) + "</div>" +
+            '<div class="d">' + esc(ref.replace(/^ · /, "")) + "</div></div>" +
+            "<time>" + esc(fmtWhen(when)) + "</time></div>";
         }).join("");
       })
       .catch(function () { $("alerts-feed").innerHTML = '<div class="empty">Could not load alerts.</div>'; });
   }
 
-  /* ---------- Outbox ---------- */
+  /* ---------- Messages outbox (preserved, Support tab) ---------- */
   function loadOutbox() {
-    fetch("/api/owner/outbox", { credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        var list = asList(j, "messages");
-        if (!list.length) list = asList(j, "outbox");
+    api("/api/owner/outbox")
+      .then(function (res) {
+        if (!res.ok) throw new Error("outbox");
+        var list = asList(res.j, "messages");
+        if (!list.length) list = asList(res.j, "outbox");
         var feed = $("outbox-feed");
         if (!list.length) { feed.innerHTML = '<div class="empty">No messages recorded yet.</div>'; return; }
         feed.innerHTML = list.map(function (m) {
@@ -1014,76 +1444,355 @@
           var to = m.recipient || m.to || m.phone || m.email || "";
           var when = m.created_at || m.timestamp || m.time || "";
           var body = m.body || m.message || m.text || "";
-          var subject = m.subject ? "<div><strong>" + esc(m.subject) + "</strong></div>" : "";
+          var subject = m.subject ? '<div class="t">' + esc(m.subject) + "</div>" : "";
           var state = m.sent_at ? "Sent" : "Queued";
-          return '<div class="feed-item"><div class="ch">' + esc(channel) + (to ? " → " + esc(to) : "") + " · " + state + "</div>" +
-            subject + '<div class="body">' + esc(body) + '</div><div class="t">' + esc(when) + "</div></div>";
+          return '<div class="feed-item"><div class="grow">' +
+            '<div class="ch">' + esc(channel) + (to ? " → " + esc(to) : "") + " · " + state + "</div>" +
+            subject + '<div class="body">' + esc(body) + "</div></div>" +
+            "<time>" + esc(fmtWhen(when)) + "</time></div>";
         }).join("");
       })
       .catch(function () { $("outbox-feed").innerHTML = '<div class="empty">Could not load the outbox.</div>'; });
   }
 
-  /* ---------- Support messages ---------- */
+  /* ---------- Support messages ----------
+     Filters: All / Unread / Flagged / Lost items. Mark-read and a
+     reply box per message; replies are stored with the message —
+     chat messages carry no customer contact details, so nothing is
+     delivered to the customer (the server says so in its note). */
+  var supportMessages = [];
+  var supportFilter = "all";
+
+  function isLostItem(m) {
+    var cat = String(m.category || "").toLowerCase();
+    if (cat.indexOf("lost") !== -1) return true;
+    return /\b(lost|forgot|left behind|left my|left in)\b/i.test(String(m.text || ""));
+  }
+
   function loadSupportMessages() {
-    fetch("/api/owner/support-messages", { credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        var list = asList(j, "messages");
-        var feed = $("support-feed");
-        attention.support = list.filter(function (m) { return !!m.flagged; }).length;
+    api("/api/owner/support-messages")
+      .then(function (res) {
+        if (!res.ok) throw new Error("support");
+        supportMessages = asList(res.j, "messages");
+        attention.support = supportMessages.filter(function (m) { return !!m.flagged; }).length;
+        var unread = supportMessages.filter(function (m) { return !m.read; }).length;
+        setBadge(["nav-support-badge", "bottom-support-badge"], unread);
         renderAttention();
-        if (!list.length) { feed.innerHTML = '<div class="empty">No support messages yet.</div>'; return; }
-        feed.innerHTML = list.map(function (m) {
-          var flag = m.flagged ? '<div class="ch">Needs attention</div>' : "";
-          var when = m.created_at || "";
-          return '<div class="feed-item">' + flag +
-            '<div class="body">' + esc(m.text || "") + '</div><div class="t">' + esc(when) + "</div></div>";
-        }).join("");
+        renderSupportMessages();
       })
-      .catch(function () { $("support-feed").innerHTML = '<div class="empty">Could not load support messages.</div>'; });
+      .catch(function () {
+        $("support-feed").innerHTML = '<div class="empty">Could not load support messages.</div>';
+      });
   }
 
-  /* ---------- Driver referrals ---------- */
-  /* Owner decision 2026-11-18: who referred whom, jobs counted (out
-     of each referred driver's first 15), and dollars earned.
-     Read-only information — no action, no approval step. */
-  function loadDriverReferrals() {
-    fetch("/api/owner/driver-referrals", { credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        var list = asList(j, "referrals");
-        var feed = $("referrals-feed");
-        if (!list.length) { feed.innerHTML = '<div class="empty">No driver referrals yet.</div>'; return; }
-        var total = pick(j, ["total_earned"]);
-        var jobs = pick(j, ["total_jobs_counted"]);
-        var head = "";
-        if (total !== undefined && total !== null) {
-          head = '<div class="feed-item"><div class="body">Total referral earnings: <strong>' +
-            esc(money(total)) + "</strong>" +
-            (jobs !== undefined && jobs !== null ? " · " + esc(String(jobs)) + " rides counted" : "") +
-            "</div></div>";
+  function renderSupportMessages() {
+    var feed = $("support-feed");
+    var list = supportMessages.filter(function (m) {
+      if (supportFilter === "unread") return !m.read;
+      if (supportFilter === "flagged") return !!m.flagged;
+      if (supportFilter === "lost") return isLostItem(m);
+      return true;
+    });
+    if (!list.length) {
+      feed.innerHTML = '<div class="empty">' +
+        (supportMessages.length
+          ? "No messages in this filter."
+          : "No support messages yet.") + "</div>";
+      return;
+    }
+    feed.innerHTML = "";
+    list.forEach(function (m) {
+      var item = document.createElement("div");
+      item.className = "feed-item";
+      var tags = [];
+      if (m.flagged) tags.push('<span class="pill cancelled">Flagged</span>');
+      if (isLostItem(m)) tags.push('<span class="pill offered">Lost item</span>');
+      if (!m.read) tags.push('<span class="pill active">Unread</span>');
+      if (m.category && !isLostItem(m)) {
+        tags.push('<span class="pill">' + esc(String(m.category).replace(/_/g, " ")) + "</span>");
+      }
+      item.innerHTML =
+        '<div class="feed-ico' + (m.flagged ? " urgent" : "") + '">✉</div>' +
+        '<div class="grow">' +
+          (tags.length ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">' +
+            tags.join("") + "</div>" : "") +
+          '<div class="body">' + esc(m.text || "") + "</div>" +
+          (m.reply_text
+            ? '<div class="stored-reply"><span class="small">Your stored reply' +
+              (m.replied_at ? " · " + esc(fmtWhen(m.replied_at)) : "") + "</span><br>" +
+              esc(m.reply_text) + "</div>"
+            : "") +
+          '<div class="feed-actions">' +
+            (!m.read ? '<button type="button" class="btn ghost sm mark-read-btn">Mark read</button>' : "") +
+            '<button type="button" class="btn sm reply-toggle-btn">Reply</button>' +
+          "</div>" +
+          '<div class="reply-box hidden">' +
+            '<textarea aria-label="Reply to this support message" placeholder="Write your reply…"></textarea>' +
+            '<div class="reply-note">Stored with the message only — this chat carries no customer ' +
+            "contact details, so the reply cannot be delivered to the customer.</div>" +
+            '<div class="feed-actions" style="margin:0">' +
+              '<button type="button" class="btn sm send-reply-btn">Save reply</button>' +
+              '<span class="reply-note reply-result"></span>' +
+            "</div>" +
+          "</div>" +
+        "</div>" +
+        "<time>" + esc(fmtWhen(m.created_at)) + "</time>";
+
+      var readBtn = item.querySelector(".mark-read-btn");
+      if (readBtn) {
+        readBtn.addEventListener("click", function () {
+          readBtn.disabled = true;
+          api("/api/owner/support-messages/" + encodeURIComponent(m.id) + "/read",
+              { method: "POST", body: {} })
+            .then(function (res) {
+              if (res.ok) { loadSupportMessages(); loadNotifications(); }
+              else { readBtn.disabled = false; toast("Could not mark that message read."); }
+            })
+            .catch(function () {
+              readBtn.disabled = false;
+              toast("Could not mark that message read.");
+            });
+        });
+      }
+      var replyBox = item.querySelector(".reply-box");
+      item.querySelector(".reply-toggle-btn").addEventListener("click", function () {
+        replyBox.classList.toggle("hidden");
+        if (!replyBox.classList.contains("hidden")) {
+          replyBox.querySelector("textarea").focus();
         }
-        feed.innerHTML = head + list.map(function (r) {
-          var when = r.registered_at || "";
-          return '<div class="feed-item">' +
-            '<div class="body"><strong>' + esc(r.referrer_name || "Driver") + "</strong> → " +
-            esc(r.referred_driver_name || "Driver") + " — " +
-            esc(String(r.jobs_counted)) + " of 15 rides · " + esc(money(r.earned)) + "</div>" +
-            (when ? '<div class="t">Registered ' + esc(when) + "</div>" : "") + "</div>";
-        }).join("");
-      })
-      .catch(function () { $("referrals-feed").innerHTML = '<div class="empty">Could not load driver referrals.</div>'; });
+      });
+      item.querySelector(".send-reply-btn").addEventListener("click", function () {
+        var text = replyBox.querySelector("textarea").value.trim();
+        var result = replyBox.querySelector(".reply-result");
+        if (!text) { result.textContent = "Write a reply first."; return; }
+        var btn = item.querySelector(".send-reply-btn");
+        btn.disabled = true;
+        api("/api/owner/support-messages/" + encodeURIComponent(m.id) + "/reply",
+            { body: { text: text } })
+          .then(function (res) {
+            btn.disabled = false;
+            if (res.ok) {
+              var note = (res.j && res.j.note) ||
+                "Reply stored. No customer contact on file, so it was not delivered.";
+              toast(note);
+              loadSupportMessages();
+              loadNotifications();
+            } else {
+              result.textContent = (res.j && res.j.error) || "Could not save the reply.";
+            }
+          })
+          .catch(function () {
+            btn.disabled = false;
+            result.textContent = "Could not save the reply.";
+          });
+      });
+      feed.appendChild(item);
+    });
   }
 
-  /* ---------- Flagged documents ---------- */
-  /* Owner decision 2026-11-19: registration attempts rejected by
-     the duplicate, photo-sanity or expiry checks. Read-only
-     information — no action, no approval step. */
+  Array.prototype.forEach.call(document.querySelectorAll("[data-support-filter]"), function (btn) {
+    btn.addEventListener("click", function () {
+      supportFilter = btn.getAttribute("data-support-filter");
+      Array.prototype.forEach.call(document.querySelectorAll("[data-support-filter]"), function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+      renderSupportMessages();
+    });
+  });
+
+  /* ---------- PIN re-confirmation ----------
+     Clear-drivers and restore ask for the PIN again at that moment.
+     The PIN is sent to the server with the action and checked there;
+     a signed-in session alone is never enough. A wrong PIN leaves
+     everything exactly as it was. */
+  var pinConfirmAction = null;
+  function openPinConfirm(title, text, action) {
+    pinConfirmAction = action;
+    $("pin-confirm-title").textContent = title;
+    $("pin-confirm-text").textContent = text;
+    $("pin-confirm-error").textContent = "";
+    $("pin-confirm-input").value = "";
+    show($("pin-confirm-modal"));
+    $("pin-confirm-input").focus();
+  }
+  function closePinConfirm() {
+    pinConfirmAction = null;
+    hide($("pin-confirm-modal"));
+  }
+  $("pin-confirm-cancel").addEventListener("click", closePinConfirm);
+  $("pin-confirm-modal").addEventListener("click", function (e) {
+    if (e.target === $("pin-confirm-modal")) closePinConfirm();
+  });
+  $("pin-confirm-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var pin = $("pin-confirm-input").value.trim();
+    if (!pin) { $("pin-confirm-error").textContent = "Please enter your PIN."; return; }
+    var action = pinConfirmAction;
+    if (!action) { closePinConfirm(); return; }
+    action(pin, function (wrongPin, message) {
+      if (wrongPin) {
+        $("pin-confirm-error").textContent = message ||
+          "Wrong PIN. Nothing was changed.";
+        $("pin-confirm-input").value = "";
+        $("pin-confirm-input").focus();
+      } else {
+        closePinConfirm();
+      }
+    });
+  });
+
+  /* POST a PIN-guarded action. done receives { ok, status, j };
+     status 401 here means the re-entered PIN was wrong. */
+  function postWithPin(url, pin, done) {
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ pin: pin })
+    })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }).catch(function () { return { ok: r.ok, status: r.status, j: {} }; }); })
+      .then(function (res) { done(res); })
+      .catch(function () { done({ ok: false, status: 0, j: {} }); });
+  }
+
+  /* ---------- Remove all drivers (Drivers tab danger zone) ---------- */
+  $("clear-drivers-btn").addEventListener("click", function () {
+    openPinConfirm("Enter PIN to remove all drivers",
+      "This removes every driver registration, document and profile photo. Ride history is kept, but bookings will no longer show a driver. Drivers must re-register. This cannot be undone.",
+      function (pin, finish) {
+        var btn = $("clear-drivers-btn");
+        btn.disabled = true;
+        postWithPin("/api/owner/clear-drivers", pin, function (res) {
+          btn.disabled = false;
+          if (res.status === 401) { finish(true); return; }
+          finish(false);
+          if (!res.ok) { toast("Could not remove the drivers."); return; }
+          var d = res.j.deleted || {};
+          toast("Removed " + (d.drivers || 0) + " driver(s), " +
+            (d.documents || 0) + " document(s) and " +
+            (d.booking_exclusions || 0) + " exclusion(s). " +
+            (d.bookings_unlinked || 0) + " booking(s) unlinked. Ride history was kept.");
+          loadSummaryThenEnterSoft();
+          loadAnalytics();
+          loadBookings();
+          loadPayouts();
+          loadAlerts();
+          loadOutbox();
+          loadDrivers();
+          loadDriverStats();
+          loadRemovedDrivers();
+        });
+      });
+  });
+
+  /* ---------- Removed drivers + Restore ----------
+     Every driver removed from the dashboard leaves a snapshot in
+     GET /api/owner/removed-drivers, newest first. Restoring brings
+     the driver back with the same name, phone, email and car — but
+     documents are gone, so the driver must re-upload all documents
+     and set a new password before going available. Restore asks for
+     the PIN again; a 409 means that phone or email is registered
+     to another driver by now, and nothing changes. */
+  function loadRemovedDrivers() {
+    api("/api/owner/removed-drivers")
+      .then(function (res) {
+        if (!res.ok) throw new Error("removed");
+        var list = asList(res.j, "removed_drivers");
+        var feed = $("removed-feed");
+        setCountBadge("removed-count", list.length);
+        if (!list.length) { feed.innerHTML = '<div class="empty">No drivers removed yet.</div>'; return; }
+        feed.innerHTML = "";
+        list.forEach(function (r) {
+          var item = document.createElement("div");
+          item.className = "feed-item";
+          var carBits = [r.car_year, r.car].filter(Boolean).join(" · ");
+          var who = [r.name, r.phone].filter(Boolean).join(" · ") || "Unknown driver";
+          item.innerHTML =
+            '<div class="feed-ico">◎</div><div class="grow">' +
+            '<div class="ch">Removed' + (r.removed_via === "bulk" ? " · Remove all" : "") + "</div>" +
+            '<div class="t">' + esc(who) + "</div>" +
+            '<div class="d">' +
+              (r.email ? esc(r.email) + "<br>" : "") +
+              (carBits ? esc(carBits) : "") +
+              (r.plate ? " · Plate " + esc(r.plate) : "") +
+              (r.state ? "<br>" + esc(r.state) + (r.city ? " · " + esc(r.city) : "") : "") +
+            "</div>" +
+            '<div class="feed-actions"><button type="button" class="btn ghost sm restore-btn">Restore driver</button></div>' +
+            "</div>" +
+            (r.removed_at ? "<time>Removed " + esc(fmtDate(r.removed_at)) + "</time>" : "");
+          item.querySelector(".restore-btn").addEventListener("click", function () {
+            restoreRemovedDriver(r);
+          });
+          feed.appendChild(item);
+        });
+      })
+      .catch(function () { $("removed-feed").innerHTML = '<div class="empty">Could not load removed drivers.</div>'; });
+  }
+
+  function restoreRemovedDriver(r) {
+    openPinConfirm("Enter PIN to restore driver",
+      "Restore " + (r.name || "this driver") + "? The driver comes back with the same name, phone, email and car. Documents are gone — the driver must re-upload all documents and set a new password before going available. Bookings stay unlinked.",
+      function (pin, finish) {
+        postWithPin("/api/owner/removed-drivers/" + encodeURIComponent(r.id) + "/restore", pin, function (res) {
+          if (res.status === 401) { finish(true); return; }
+          finish(false);
+          if (!res.ok) {
+            toast((res.j && res.j.error) ||
+              "That phone or email is already registered to another driver.");
+            return;
+          }
+          toast((r.name || "Driver") + " restored. Documents must be re-uploaded.");
+          loadRemovedDrivers();
+          loadDrivers();
+          loadDriverStats();
+          loadSummaryThenEnterSoft();
+          loadAnalytics();
+        });
+      });
+  }
+
+  /* ---------- Documents expiring soon ----------
+     Owner decision 2026-11-19: every stored document expiring
+     within 10 days, plus expired ones (registration paused).
+     Read-only information — no action, no approval step. */
+  function loadExpiringDocuments() {
+    api("/api/owner/expiring-documents")
+      .then(function (res) {
+        if (!res.ok) throw new Error("expiry");
+        var list = asList(res.j, "documents");
+        var feed = $("expiry-feed");
+        attention.expiry = list.length;
+        setCountBadge("expiry-count", list.length);
+        renderAttention();
+        if (!list.length) { feed.innerHTML = '<div class="empty">No documents expiring in the next 10 days.</div>'; return; }
+        feed.innerHTML = list.map(function (d) {
+          var who = [d.driver_name, d.phone].filter(Boolean).join(" · ") || "Unknown driver";
+          var when = d.days_left < 0
+            ? "Expired " + fmtDate(d.expires_on) + " — registration paused"
+            : d.days_left === 0 ? "Expires today"
+            : d.days_left === 1 ? "Expires tomorrow"
+            : "Expires in " + d.days_left + " days";
+          return '<div class="feed-item">' +
+            '<div class="feed-ico' + (d.status === "expired" ? " urgent" : " warn") + '">◷</div>' +
+            '<div class="grow"><div class="ch">' +
+              (d.status === "expired" ? "Expired" : "Expiring soon") + "</div>" +
+            '<div class="t">' + esc(d.label || d.doc_type || "") + " — " + esc(when) + "</div>" +
+            '<div class="d">' + esc(who) +
+              (d.alert_sent ? " · Driver alerted" : "") + "</div></div>" +
+            "<time>" + esc(fmtDate(d.expires_on)) + "</time></div>";
+        }).join("");
+      })
+      .catch(function () { $("expiry-feed").innerHTML = '<div class="empty">Could not load expiring documents.</div>'; });
+  }
+
+  /* ---------- Flagged documents ----------
+     Owner decision 2026-11-19: registration attempts rejected by
+     the duplicate, photo-sanity or expiry checks. Read-only. */
   function loadDocumentFlags() {
-    fetch("/api/owner/document-flags", { credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        var list = asList(j, "flags");
+    api("/api/owner/document-flags")
+      .then(function (res) {
+        if (!res.ok) throw new Error("flags");
+        var list = asList(res.j, "flags");
         var feed = $("flags-feed");
         attention.flags = list.length;
         setCountBadge("flags-count", list.length);
@@ -1100,28 +1809,68 @@
           invalid_expiry: "Expiry date not readable"
         };
         feed.innerHTML = list.map(function (f) {
-          var when = f.created_at || "";
           var who = [f.name, f.phone].filter(Boolean).join(" · ") || "Unknown driver";
-          return '<div class="feed-item"><div class="ch">Needs attention</div>' +
-            '<div class="body"><strong>' + esc(reasons[f.reason] || f.reason || "Flagged") + "</strong> — " +
-            esc(f.doc_label || f.doc_type || "") + "<br>" + esc(who) +
-            (f.detail ? " · " + esc(f.detail) : "") + '</div>' +
-            (when ? '<div class="t">' + esc(when) + "</div>" : "") + "</div>";
+          return '<div class="feed-item"><div class="feed-ico warn">!</div>' +
+            '<div class="grow"><div class="ch">Needs attention</div>' +
+            '<div class="t">' + esc(reasons[f.reason] || f.reason || "Flagged") +
+              " — " + esc(f.doc_label || f.doc_type || "") + "</div>" +
+            '<div class="d">' + esc(who) +
+              (f.detail ? " · " + esc(f.detail) : "") + "</div></div>" +
+            (f.created_at ? "<time>" + esc(fmtWhen(f.created_at)) + "</time>" : "") +
+            "</div>";
         }).join("");
       })
       .catch(function () { $("flags-feed").innerHTML = '<div class="empty">Could not load flagged documents.</div>'; });
   }
 
-  /* ---------- Drivers + document viewer ---------- */
-  /* The drivers list is kept for the dispatcher-lite assign control
-     in the booking detail panel. */
+  /* ---------- Driver referrals (Payments tab) ----------
+     Owner decision 2026-11-18: who referred whom, jobs counted
+     (out of each referred driver's first 15), dollars earned.
+     Read-only; tracking only — no money moves here. */
+  function loadDriverReferrals() {
+    api("/api/owner/driver-referrals")
+      .then(function (res) {
+        if (!res.ok) throw new Error("referrals");
+        var j = res.j;
+        var list = asList(j, "referrals");
+        var feed = $("referrals-feed");
+        if (!list.length) { feed.innerHTML = '<div class="empty">No driver referrals yet.</div>'; return; }
+        var total = pick(j, ["total_earned"]);
+        var jobs = pick(j, ["total_jobs_counted"]);
+        var head = "";
+        if (total !== undefined && total !== null) {
+          head = '<div class="feed-item"><div class="grow"><div class="body">' +
+            "Total referral earnings: <strong>" + esc(money(total)) + "</strong>" +
+            (jobs !== undefined && jobs !== null
+              ? " · " + esc(String(jobs)) + " rides counted" : "") +
+            "</div></div></div>";
+        }
+        feed.innerHTML = head + list.map(function (r) {
+          return '<div class="feed-item"><div class="feed-ico">◎</div>' +
+            '<div class="grow"><div class="body"><strong>' +
+            esc(r.referrer_name || "Driver") + "</strong> → " +
+            esc(r.referred_driver_name || "Driver") + " — " +
+            esc(String(r.jobs_counted)) + " of 15 rides · " + esc(money(r.earned)) +
+            "</div></div>" +
+            (r.registered_at ? "<time>Registered " + esc(fmtDate(r.registered_at)) + "</time>" : "") +
+            "</div>";
+        }).join("");
+      })
+      .catch(function () { $("referrals-feed").innerHTML = '<div class="empty">Could not load driver referrals.</div>'; });
+  }
+
+  /* ---------- Drivers + document viewer ----------
+     Cards with photo (initials fallback), contact, vehicle, document
+     status + expiry pills + view links, availability, registration
+     status, and earnings/payment history from driver-stats. */
   var allDrivers = [];
+  var driverStats = {};
+
   /* Document types as the API returns them in `docs` (status strings)
-     and `doc_ids` (row ids for the viewer). The profile picture has no
-     document row: it is served from the driver photo endpoint. The
-     New York list comes first; the items only other states require
-     follow. Only the types present in a driver's own `docs` get a
-     chip, so every driver shows exactly his state's list. */
+     and `doc_ids` (row ids for the viewer). The profile picture has
+     no document row: it is served from the driver photo endpoint.
+     Only the types present in a driver's own `docs` get a chip, so
+     every driver shows exactly his state's list. */
   var DOC_TYPES = [
     { key: "profile_picture", label: "Profile Picture", photo: true },
     { key: "dmv_license", label: "DMV driving license" },
@@ -1313,97 +2062,191 @@
     return false;
   }
 
-  function loadDrivers() {
-    fetch("/api/owner/drivers", { credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        var list = asList(j, "drivers");
-        allDrivers = list;
-        var box = $("drivers-list");
-        if (!list.length) { box.innerHTML = '<div class="empty">No drivers registered yet.</div>'; return; }
-        box.innerHTML = "";
-        list.forEach(function (d) {
-          var card = document.createElement("div");
-          card.className = "driver-card";
-          var carBits = d.car || [d.car_year, d.car_model, d.car_colour].filter(Boolean).join(" · ");
-          if (d.car && d.car_year) carBits = d.car_year + " · " + d.car;
-          var bank = d.bank_masked || d.bank_account_number || d.bank_account || d.account_number || d.masked_account || "";
-          var photoUrl = "/api/owner/drivers/" + encodeURIComponent(d.id) + "/photo";
-          var head = '<div style="display:flex;gap:14px;align-items:center;">' +
-            '<img src="' + esc(photoUrl) + '" alt="" onerror="this.style.visibility=\'hidden\'">' +
-            "<div><h3>" + esc(d.name || "Driver") + "</h3>" +
-            '<div class="meta">' + esc(d.phone || "") + (d.email ? " · " + esc(d.email) : "") + "</div>" +
-            '<div class="meta">' + esc(carBits) + (d.plate ? " · Plate " + esc(d.plate) : "") + "</div>" +
-            '<div class="meta">Vehicle class: ' + esc(d.vehicle_class_label || d.vehicle_class || "—") + "</div>" +
-            (d.state ? '<div class="meta">State: ' + esc(d.state) + (d.city ? " · City: " + esc(d.city) : "") + "</div>" : "") +
-            '<div class="meta">Bank account: ' + esc(maskBank(bank)) + "</div></div></div>";
-          card.innerHTML = head;
-          var chips = document.createElement("div");
-          chips.className = "doc-chips";
-          var docs = d.docs || d.documents || {};
-          var docIds = d.doc_ids || {};
-          DOC_TYPES.forEach(function (spec) {
-            if (docs[spec.key] === undefined) return;
-            var done = docIsComplete(docs[spec.key]);
-            var chip = document.createElement("span");
-            chip.className = "doc-chip";
-            var label = esc(spec.label) + ' — <span class="' + (done ? "st-done" : "st-todo") + '">' +
-              (done ? "Completed" : "Items remaining") + "</span>";
-            var expiries = d.doc_expiries || {};
-            if (done && expiries[spec.key]) {
-              var expDate = expiries[spec.key];
-              var todayStr = new Date().toISOString().slice(0, 10);
-              var isPast = expDate < todayStr;
-              var daysLeft = Math.round((new Date(expDate + "T00:00:00Z") - new Date(todayStr + "T00:00:00Z")) / 86400000);
-              label += ' · Expires ' + esc(expDate) +
-                (isPast ? ' — <span class="st-bad">expired</span>'
-                        : (daysLeft <= 10 ? ' — <span class="st-todo">expiring soon (in ' + daysLeft + (daysLeft === 1 ? ' day' : ' days') + ')</span>' : ""));
-            }
-            var viewUrl = null;
-            if (done) {
-              if (spec.photo) {
-                viewUrl = photoUrl;
-              } else if (docIds[spec.key]) {
-                viewUrl = "/api/owner/documents/" + encodeURIComponent(docIds[spec.key]);
-              }
-            }
-            if (viewUrl) {
-              label += ' <button type="button">View</button>';
-              chip.innerHTML = label;
-              chip.querySelector("button").addEventListener("click", function () {
-                openViewer(spec.label + " — " + (d.name || "Driver"), viewUrl);
-              });
-            } else {
-              chip.innerHTML = label;
-            }
-            chips.appendChild(chip);
+  function driverInitials(name) {
+    var parts = String(name || "D").trim().split(/\s+/);
+    var s = (parts[0] || "D").charAt(0);
+    if (parts.length > 1) s += parts[parts.length - 1].charAt(0);
+    return s.toUpperCase();
+  }
+
+  function loadDriverStats() {
+    api("/api/owner/driver-stats")
+      .then(function (res) {
+        driverStats = {};
+        if (res.ok) {
+          asList(res.j, "drivers").forEach(function (s) {
+            driverStats[String(s.driver_id)] = s;
           });
-          /* Documents stay collapsed behind one line ("Documents (5 of
-             7 complete)") — the owner opens one driver at a time
-             instead of scrolling past every document chip. */
-          var docsDone = 0, docsTotal = 0;
-          DOC_TYPES.forEach(function (spec) {
-            if (docs[spec.key] === undefined) return;
-            docsTotal += 1;
-            if (docIsComplete(docs[spec.key])) docsDone += 1;
-          });
-          var docsWrap = document.createElement("details");
-          docsWrap.className = "driver-docs";
-          var docsSummary = document.createElement("summary");
-          docsSummary.textContent = "Documents (" + docsDone + " of " + docsTotal + " complete)";
-          docsWrap.appendChild(docsSummary);
-          docsWrap.appendChild(chips);
-          card.appendChild(docsWrap);
-          var removeBtn = document.createElement("button");
-          removeBtn.type = "button";
-          removeBtn.className = "row-btn danger-row-btn driver-remove-btn";
-          removeBtn.textContent = "Remove driver";
-          removeBtn.addEventListener("click", function () { removeDriver(d); });
-          card.appendChild(removeBtn);
-          box.appendChild(card);
-        });
+        }
+        if (allDrivers.length) renderDrivers();
       })
-      .catch(function () { $("drivers-list").innerHTML = '<div class="empty">Could not load drivers.</div>'; });
+      .catch(function () { /* cards show $0 / 0 until stats load */ });
+  }
+
+  function loadDrivers() {
+    api("/api/owner/drivers")
+      .then(function (res) {
+        if (!res.ok) throw new Error("drivers");
+        allDrivers = asList(res.j, "drivers");
+        renderDrivers();
+      })
+      .catch(function () {
+        $("drivers-list").innerHTML = '<div class="empty">Could not load drivers.</div>';
+      });
+  }
+
+  function renderDrivers() {
+    var box = $("drivers-list");
+    if (!allDrivers.length) {
+      box.innerHTML = '<div class="card empty">No drivers registered yet.</div>';
+      return;
+    }
+    box.innerHTML = "";
+    allDrivers.forEach(function (d) {
+      var stats = driverStats[String(d.id)] || {};
+      var docs = d.docs || d.documents || {};
+      var docIds = d.doc_ids || {};
+      var expiries = d.doc_expiries || {};
+      var docsDone = 0, docsTotal = 0, docsExpired = 0;
+      var todayStr = new Date().toISOString().slice(0, 10);
+      DOC_TYPES.forEach(function (spec) {
+        if (docs[spec.key] === undefined) return;
+        docsTotal += 1;
+        if (docIsComplete(docs[spec.key])) {
+          docsDone += 1;
+          if (expiries[spec.key] && expiries[spec.key] < todayStr) docsExpired += 1;
+        }
+      });
+      var registration = docsExpired
+        ? "Registration paused — expired document"
+        : (docsTotal && docsDone === docsTotal
+            ? "Registration: complete"
+            : "Registration: documents remaining");
+      var carBits = d.car || [d.car_year, d.car_model, d.car_colour].filter(Boolean).join(" · ");
+      if (d.car && d.car_year) carBits = d.car_year + " · " + d.car;
+      var bank = d.bank_masked || "";
+      var photoUrl = "/api/owner/drivers/" + encodeURIComponent(d.id) + "/photo";
+      var place = [d.city, d.state].filter(Boolean).join(", ");
+
+      var card = document.createElement("div");
+      card.className = "card driver-card";
+      card.innerHTML =
+        '<div class="driver-top">' +
+          '<div class="avatar"><span>' + esc(driverInitials(d.name)) + "</span>" +
+            '<img src="' + esc(photoUrl) + '" alt="" onerror="this.remove()"></div>' +
+          "<div><h3>" + esc(d.name || "Driver") + "</h3>" +
+            '<div class="avail ' + (d.available ? "on" : "off") + '">' +
+              (d.available ? "● Available now" : "○ Offline") + "</div>" +
+            '<div class="small">' + esc(registration) + "</div>" +
+          "</div></div>" +
+        '<div class="kv">' +
+          "<div><span>Vehicle</span>" + esc(carBits || "—") + "</div>" +
+          "<div><span>Class</span>" + esc(d.vehicle_class_label || d.vehicle_class || "—") + "</div>" +
+          "<div><span>Phone</span>" + esc(d.phone || "—") + "</div>" +
+          "<div><span>Email</span>" + esc(d.email || "—") + "</div>" +
+          "<div><span>City / State</span>" + esc(place || "—") + "</div>" +
+          "<div><span>Plate</span>" + esc(d.plate || "—") + "</div>" +
+          "<div><span>Bank account</span>" + esc(maskBank(bank)) + "</div>" +
+          "<div><span>Completed rides</span>" + esc(String(numOr(stats.completed_rides))) + "</div>" +
+          "<div><span>Total earnings</span>" + esc(money(stats.total_earnings || 0)) + "</div>" +
+          "<div><span>Paid</span>" + esc(money(stats.paid_amount || 0)) + "</div>" +
+          "<div><span>Unpaid</span>" + esc(money(stats.unpaid_amount || 0)) + "</div>" +
+        "</div>";
+
+      /* Documents stay collapsed behind one line ("Documents (5 of 7
+         complete)") — the owner opens one driver at a time. */
+      var chips = document.createElement("div");
+      chips.className = "doc-chips";
+      DOC_TYPES.forEach(function (spec) {
+        if (docs[spec.key] === undefined) return;
+        var done = docIsComplete(docs[spec.key]);
+        var expDate = expiries[spec.key];
+        var state = "missing", icon = "✕", suffix = " — Items remaining";
+        if (done) {
+          state = "ok"; icon = "✓"; suffix = " — Completed";
+          if (expDate) {
+            var daysLeft = Math.round(
+              (new Date(expDate + "T00:00:00Z") - new Date(todayStr + "T00:00:00Z")) / 86400000);
+            if (expDate < todayStr) {
+              state = "missing"; icon = "✕";
+              suffix = " — Expired " + fmtDate(expDate);
+            } else if (daysLeft <= 10) {
+              state = "warn"; icon = "◷";
+              suffix = " — Expires " + fmtDate(expDate) + " (in " + daysLeft +
+                (daysLeft === 1 ? " day" : " days") + ")";
+            } else {
+              suffix = " — Completed · Expires " + fmtDate(expDate);
+            }
+          }
+        }
+        var chip = document.createElement("span");
+        chip.className = "doc-chip " + state;
+        chip.textContent = icon + " " + spec.label + suffix;
+        var viewUrl = null;
+        if (done) {
+          if (spec.photo) viewUrl = photoUrl;
+          else if (docIds[spec.key]) {
+            viewUrl = "/api/owner/documents/" + encodeURIComponent(docIds[spec.key]);
+          }
+        }
+        if (viewUrl) {
+          var viewBtn = document.createElement("button");
+          viewBtn.type = "button";
+          viewBtn.textContent = "View";
+          viewBtn.addEventListener("click", function () {
+            openViewer(spec.label + " — " + (d.name || "Driver"), viewUrl);
+          });
+          chip.appendChild(viewBtn);
+        }
+        chips.appendChild(chip);
+      });
+      var docsWrap = document.createElement("details");
+      docsWrap.className = "driver-docs";
+      var docsSummary = document.createElement("summary");
+      docsSummary.textContent = "Documents (" + docsDone + " of " + docsTotal + " complete)";
+      docsWrap.appendChild(docsSummary);
+      docsWrap.appendChild(chips);
+      card.appendChild(docsWrap);
+
+      /* Weekly payment history from driver-stats. */
+      var history = Array.isArray(stats.payment_history) ? stats.payment_history : [];
+      var histWrap = document.createElement("details");
+      histWrap.className = "payment-history";
+      var histSummary = document.createElement("summary");
+      histSummary.textContent = "Payment history (" + history.length +
+        (history.length === 1 ? " week" : " weeks") + ")";
+      histWrap.appendChild(histSummary);
+      if (!history.length) {
+        var empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = "No payout weeks yet — " + money(0) + " earned.";
+        histWrap.appendChild(empty);
+      } else {
+        var feed = document.createElement("div");
+        feed.className = "feed";
+        feed.innerHTML = history.map(function (w) {
+          return '<div class="feed-item"><div class="grow">' +
+            '<div class="body">' + esc(fmtDate(w.week_start)) + " – " + esc(fmtDate(w.week_end)) +
+            ' <span class="pill ' + (w.paid ? "paid" : "unpaid") + '">' +
+            (w.paid ? "Paid" : "Unpaid") + "</span></div>" +
+            '<div class="d">' + esc(String(w.rides || 0)) + " rides · due " +
+            esc(fmtDate(w.due_date)) + "</div></div>" +
+            '<div style="font-weight:650;white-space:nowrap">' +
+            esc(money(w.total_earnings)) + "</div></div>";
+        }).join("");
+        histWrap.appendChild(feed);
+      }
+      card.appendChild(histWrap);
+
+      var actions = document.createElement("div");
+      actions.className = "feed-actions";
+      actions.innerHTML = '<button type="button" class="btn ghost sm">Payment weeks</button>';
+      actions.querySelector("button").addEventListener("click", function () {
+        showTab("payments");
+      });
+      card.appendChild(actions);
+      box.appendChild(card);
+    });
   }
 
   function openViewer(title, url) {
@@ -1420,7 +2263,8 @@
       frame.title = title;
       body.appendChild(frame);
       var p = document.createElement("p");
-      p.innerHTML = 'If the document does not display, <a href="' + esc(url) + '" target="_blank" rel="noopener">open it in a new tab</a>.';
+      p.innerHTML = 'If the document does not display, <a href="' + esc(url) +
+        '" target="_blank" rel="noopener">open it in a new tab</a>.';
       body.appendChild(p);
     };
     body.appendChild(img);
@@ -1431,7 +2275,16 @@
     if (e.target === $("viewer-backdrop")) hide($("viewer-backdrop"));
   });
 
-  /* No auto-login on page load (owner decision 2026-11-23): the
-     PIN gate is visible by default and the dashboard stays hidden
-     until the PIN is typed and checked server-side. */
+  /* Escape closes any open modal. */
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    closeBookingDetail();
+    hide($("viewer-backdrop"));
+    closeConfirm();
+    closePinConfirm();
+  });
+
+  /* No auto-login on page load (owner decision 2026-11-23): the PIN
+     gate is visible by default and the dashboard stays hidden until
+     the PIN is typed and checked server-side. */
 })();

@@ -1,22 +1,9 @@
-"""Tests for the owner-only "Clear all rides" function (owner decision
-2026-11-17): Azher asked to clear all test rides from his driver app
-and restart the same test fresh.
-
-TEMPORARY, testing only ("filhal ke vaaste"): delete this file along
-with the endpoint and the dashboard button before real launch. The
-clear is only ever a manual, owner-PIN-confirmed test reset — never
-automatic. Driver ride history is otherwise retained for a minimum of
-one year; no automatic deletion or expiry of ride records exists.
-
-POST /api/owner/clear-rides (PIN auth via the owner session) deletes
-ALL bookings plus chat messages, booking events (alerts), payments,
-decline exclusions and outbox messages. It MUST keep drivers, their
-documents and profile photos untouched, and referral codes stay valid
-(their link to the deleted booking is detached, not deleted).
-
-The owner dashboard shows a "Clear all rides" button only after login,
-guarded by a confirm() dialog; on success it refreshes the summary,
-bookings, payouts, alerts and outbox lists.
+"""Tests that the owner-only "Clear all rides" endpoint is GONE
+(owner decision 2026-12-10, dashboard Phase 2): POST
+/api/owner/clear-rides was removed, so rides and every ride-related
+row survive any call to it. Clear-drivers is kept (see
+test_clear_drivers.py). Driver ride history is retained for a
+minimum of one year; no automatic deletion of ride records exists.
 
 Run:  python -m unittest discover -s tests -v
 """
@@ -182,160 +169,32 @@ class ClearRidesCase(unittest.TestCase):
         self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
         return driver, token, first, second
 
-    # -- auth ---------------------------------------------------------------
-    def test_clear_requires_owner_login(self):
-        resp = self.client.post("/api/owner/clear-rides", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 401)
-        # A logged-out session is rejected too.
-        self.owner_login()
-        self.client.post("/api/owner/logout", json={})
-        resp = self.client.post("/api/owner/clear-rides", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 401)
 
-    # -- PIN re-confirmation (owner decision 2026-11-19) ------------------
-    def test_clear_requires_pin_even_when_logged_in(self):
-        self.seed_rides()
-        self.assertEqual(self.counts()["bookings"], 2)
-        self.owner_login()
-        # No PIN at all: rejected, nothing deleted.
-        resp = self.client.post("/api/owner/clear-rides", json={})
-        self.assertEqual(resp.status_code, 401)
-        self.assertEqual(self.counts()["bookings"], 2)
-        # Wrong PIN: rejected, nothing deleted.
-        resp = self.client.post("/api/owner/clear-rides", json={"pin": "0000"})
-        self.assertEqual(resp.status_code, 401)
-        self.assertIn("Wrong PIN", resp.get_data(as_text=True))
-        self.assertEqual(self.counts()["bookings"], 2)
-        # Correct PIN: proceeds.
-        resp = self.client.post("/api/owner/clear-rides", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(self.counts()["bookings"], 0)
-
-    def test_clear_rejects_get(self):
-        self.owner_login()
-        resp = self.client.get("/api/owner/clear-rides")
-        self.assertEqual(resp.status_code, 405)
-
-    # -- deletion -----------------------------------------------------------
-    def test_clear_deletes_rides_and_related_rows(self):
-        self.seed_rides()
+    # -- endpoint removed (owner decision 2026-12-10) ---------------------
+    def test_clear_rides_endpoint_gone_and_data_survives(self):
+        driver, token, first, second = self.seed_rides()
         before = self.counts()
         self.assertEqual(before["bookings"], 2)
-        self.assertEqual(before["chat_messages"], 2)
-        self.assertEqual(before["payments"], 2)
-        self.assertEqual(before["booking_exclusions"], 1)
-        self.assertGreater(before["booking_events"], 0)
-        self.assertGreater(before["outbox_messages"], 0)
-        self.assertEqual(before["referral_codes"], 2)
-
-        self.owner_login()
+        # Logged out, logged in, with or without the PIN: the route
+        # no longer exists, so nothing can be cleared through it.
         resp = self.client.post("/api/owner/clear-rides", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
-        body = resp.get_json()
-        self.assertTrue(body["cleared"])
-        deleted = body["deleted"]
-        self.assertEqual(deleted["bookings"], 2)
-        self.assertEqual(deleted["chat_messages"], 2)
-        self.assertEqual(deleted["payments"], 2)
-        self.assertEqual(deleted["booking_exclusions"], 1)
-        self.assertEqual(deleted["booking_events"], before["booking_events"])
-        self.assertEqual(deleted["outbox_messages"], before["outbox_messages"])
-        self.assertEqual(deleted["referral_codes_detached"], 2)
-
-        after = self.counts()
-        self.assertEqual(after["bookings"], 0)
-        self.assertEqual(after["chat_messages"], 0)
-        self.assertEqual(after["booking_events"], 0)
-        self.assertEqual(after["payments"], 0)
-        self.assertEqual(after["booking_exclusions"], 0)
-        self.assertEqual(after["outbox_messages"], 0)
-
-    def test_clear_keeps_driver_documents_and_photo(self):
-        driver, token, _, _ = self.seed_rides()
+        self.assertIn(resp.status_code, (404, 405))
         self.owner_login()
-        resp = self.client.post("/api/owner/clear-rides", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 200)
-        after = self.counts()
-        self.assertEqual(after["drivers"], 1)
-        self.assertEqual(after["driver_documents"], 6)
+        for payload in ({}, {"pin": "0000"}, {"pin": "9999"}):
+            resp = self.client.post("/api/owner/clear-rides", json=payload)
+            self.assertIn(resp.status_code, (404, 405))
+        resp = self.client.get("/api/owner/clear-rides")
+        self.assertIn(resp.status_code, (404, 405))
+        # Every ride and related row survives, untouched.
+        self.assertEqual(self.counts(), before)
         with app_module.app.app_context():
             kept = app_module.db.session.get(app_module.Driver, driver["id"])
             self.assertIsNotNone(kept)
-            self.assertEqual(kept.phone, driver["phone"])
-            self.assertEqual(kept.token, token)
-            self.assertEqual(kept.profile_photo, PHOTO_BYTES)
             self.assertEqual(len(kept.documents), 6)
-            self.assertEqual(kept.documents[0].doc_type, "dmv_license")
-            self.assertEqual(kept.documents[0].file, self._dmv_bytes)
-        # The driver still signs in and sees an empty offers list.
-        resp = self.client.get("/api/drivers/me/offers",
-                               headers={"X-Driver-Token": token})
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.get_json(), [])
-        # Owner lists are empty but the driver list still shows the driver.
-        self.assertEqual(self.client.get("/api/owner/bookings").get_json(), [])
-        self.assertEqual(self.client.get("/api/owner/alerts").get_json(), [])
-        self.assertEqual(self.client.get("/api/owner/outbox").get_json(), [])
-        drivers = self.client.get("/api/owner/drivers").get_json()
-        self.assertEqual(len(drivers), 1)
-        self.assertEqual(drivers[0]["phone"], driver["phone"])
-
-    def test_clear_is_idempotent_on_empty_db(self):
-        self.owner_login()
-        resp = self.client.post("/api/owner/clear-rides", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 200)
-        deleted = resp.get_json()["deleted"]
-        self.assertEqual(deleted["bookings"], 0)
-        self.assertEqual(deleted["chat_messages"], 0)
-        self.assertEqual(deleted["booking_events"], 0)
-        self.assertEqual(deleted["payments"], 0)
-        self.assertEqual(deleted["booking_exclusions"], 0)
-        self.assertEqual(deleted["outbox_messages"], 0)
-        resp = self.client.post("/api/owner/clear-rides", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 200)
-        self.assertTrue(resp.get_json()["cleared"])
-
-    def test_referral_codes_stay_valid_after_clear(self):
-        booking = self.book()
-        code = booking["referral_code"]
-        self.assertTrue(code)
-        self.owner_login()
-        self.assertEqual(self.client.post("/api/owner/clear-rides", json={"pin": "9999"}).status_code, 200)
-        with app_module.app.app_context():
-            row = app_module.ReferralCode.query.filter_by(code=code).first()
-            self.assertIsNotNone(row)
-            self.assertIsNone(row.issued_booking_id)
-        # The kept code is still accepted on a fresh booking.
-        fresh = self.book(referral_code=code)
-        with app_module.app.app_context():
-            row = app_module.db.session.get(app_module.Booking, fresh["id"])
-            self.assertEqual(row.referral_code_used, code)
-
-    # -- dashboard button -----------------------------------------------------
-    def test_dashboard_button_present_only_after_login(self):
-        html = read("static/owner.html")
-        gate = html.index('id="pin-gate"')
-        dash = html.index('id="dashboard"')
-        button = html.index('id="clear-rides-btn"')
-        self.assertIn("Clear all rides", html)
-        # The button lives inside the post-login dashboard, not the PIN gate.
-        self.assertGreater(button, dash)
-        self.assertGreater(dash, gate)
-        js = read("static/js/owner.js")
-        self.assertIn("/api/owner/clear-rides", js)
-        self.assertIn("clear-rides-btn", js)
-        # PIN re-confirmation (owner decision 2026-11-19): the clear
-        # button no longer uses a bare confirm() — tapping it opens a
-        # PIN prompt first and the PIN is sent with the request for a
-        # server-side check.
-        self.assertNotIn("Delete ALL rides?", js)
-        self.assertIn("pin-confirm-modal", js)
-        self.assertIn("pin-confirm-input", js)
-        self.assertIn("pin: pin", js)
-        # On success the dashboard refreshes its lists.
-        for loader in ("loadBookings()", "loadPayouts()", "loadAlerts()",
-                       "loadOutbox()", "loadSummaryThenEnterSoft()"):
-            self.assertIn(loader, js)
+            self.assertIsNotNone(
+                app_module.db.session.get(app_module.Booking, first["id"]))
+            self.assertIsNotNone(
+                app_module.db.session.get(app_module.Booking, second["id"]))
 
 
 if __name__ == "__main__":

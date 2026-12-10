@@ -374,7 +374,9 @@ class DriverReferralCase(unittest.TestCase):
         self.assertEqual(body["total_earned"], 0)
 
     # -- test-only resets ---------------------------------------------------
-    def test_clear_rides_deletes_credits_keeps_drivers(self):
+    def test_removed_clear_rides_keeps_credits_and_drivers(self):
+        # clear-rides endpoint removed 2026-12-10: the call 404s and
+        # referral credits, drivers and the referrer link survive.
         driver_a, token_a = self.register_driver()
         code_a = self.referral_view(token_a)["referral_code"]
         driver_b, token_b = self.register_driver(referral_code=code_a)
@@ -382,10 +384,8 @@ class DriverReferralCase(unittest.TestCase):
         self.assertEqual(len(self.credit_rows()), 1)
         self.owner_login()
         resp = self.client.post("/api/owner/clear-rides", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.get_json()["deleted"]["driver_referral_credits"], 1)
-        self.assertEqual(self.credit_rows(), [])
-        # Drivers (and the referrer link) survive a ride clear.
+        self.assertIn(resp.status_code, (404, 405))
+        self.assertEqual(len(self.credit_rows()), 1)
         self.assertEqual(self.driver_row(driver_b["id"])["referred_by_driver_id"],
                          driver_a["id"])
 

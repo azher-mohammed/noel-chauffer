@@ -1,19 +1,7 @@
-"""Tests for the owner-only removal of ONE ride (owner decision
-2026-11-19, voice call): the owner can remove an individual booking
-from the dashboard or the owner app.
-
-POST /api/owner/bookings/<id>/remove (owner session + PIN
-re-confirmation in the JSON body) removes that one booking plus its
-chat messages, booking events, emergency cancel records, driver
-referral credits, payments, decline exclusions and outbox messages.
-Referral codes stay valid (their link to the deleted booking is
-detached, not deleted) and drivers with their documents are
-untouched — the other rides stay exactly as they were.
-
-The dashboard shows a "Remove" button on each ride row and the owner
-app shows one on each ride card; both open a PIN prompt first and
-the PIN is checked server-side. A missing or wrong PIN deletes
-nothing.
+"""Tests that single-ride removal is GONE (owner decision
+2026-12-10, dashboard Phase 2): POST /api/owner/bookings/<id>/remove
+was removed, so the booking and every related row survive any call
+to it.
 
 Run:  python -m unittest discover -s tests -v
 """
@@ -188,97 +176,32 @@ class ClearRidesCase(unittest.TestCase):
         self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
         return driver, token, first, second
 
-    # -- auth ---------------------------------------------------------------
-    def test_remove_requires_owner_login(self):
-        resp = self.client.post("/api/owner/bookings/1/remove", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 401)
-        # A logged-out session is rejected too.
-        self.owner_login()
-        self.client.post("/api/owner/logout", json={})
-        resp = self.client.post("/api/owner/bookings/1/remove", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 401)
 
-    # -- PIN re-confirmation (owner decision 2026-11-19) ------------------
-    def test_remove_requires_pin_even_when_logged_in(self):
-        driver, token, first, second = self.seed_rides()
-        self.assertEqual(self.counts()["bookings"], 2)
-        self.owner_login()
-        # No PIN at all: rejected, nothing deleted.
-        resp = self.client.post(
-            f"/api/owner/bookings/{first['id']}/remove", json={})
-        self.assertEqual(resp.status_code, 401)
-        self.assertEqual(self.counts()["bookings"], 2)
-        # Wrong PIN: rejected, nothing deleted.
-        resp = self.client.post(
-            f"/api/owner/bookings/{first['id']}/remove", json={"pin": "0000"})
-        self.assertEqual(resp.status_code, 401)
-        self.assertIn("Wrong PIN", resp.get_data(as_text=True))
-        self.assertEqual(self.counts()["bookings"], 2)
-        # Correct PIN: proceeds.
-        resp = self.client.post(
-            f"/api/owner/bookings/{first['id']}/remove", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 200)
-        self.assertTrue(resp.get_json()["removed"])
-        self.assertEqual(self.counts()["bookings"], 1)
-
-    def test_remove_rejects_get(self):
-        self.owner_login()
-        resp = self.client.get("/api/owner/bookings/1/remove")
-        self.assertEqual(resp.status_code, 405)
-
-    def test_remove_unknown_booking_404(self):
-        self.owner_login()
-        resp = self.client.post("/api/owner/bookings/999999/remove",
-                                json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 404)
-
-    # -- deletion -----------------------------------------------------------
-    def test_remove_one_ride_keeps_the_other_and_the_driver(self):
+    # -- endpoint removed (owner decision 2026-12-10) ---------------------
+    def test_remove_ride_endpoint_gone_and_data_survives(self):
         driver, token, first, second = self.seed_rides()
         before = self.counts()
         self.assertEqual(before["bookings"], 2)
-        self.assertEqual(before["chat_messages"], 2)
-        self.assertEqual(before["payments"], 2)
-        self.assertEqual(before["booking_exclusions"], 1)
+        url = f"/api/owner/bookings/{first['id']}/remove"
+        resp = self.client.post(url, json={"pin": "9999"})
+        self.assertIn(resp.status_code, (404, 405))
         self.owner_login()
-        resp = self.client.post(
-            f"/api/owner/bookings/{first['id']}/remove", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
-        deleted = resp.get_json()["deleted"]
-        self.assertEqual(deleted["bookings"], 1)
-        self.assertEqual(deleted["chat_messages"], 2)
-        self.assertEqual(deleted["payments"], 1)
-        after = self.counts()
-        self.assertEqual(after["bookings"], 1)
-        self.assertEqual(after["chat_messages"], 0)
-        self.assertEqual(after["payments"], 1)
-        self.assertEqual(after["booking_exclusions"], 1)
-        # The other ride and the driver are untouched.
+        for payload in ({}, {"pin": "0000"}, {"pin": "9999"}):
+            resp = self.client.post(url, json=payload)
+            self.assertIn(resp.status_code, (404, 405))
+        resp = self.client.get(url)
+        self.assertIn(resp.status_code, (404, 405))
+        # Both rides and every related row survive, untouched.
+        self.assertEqual(self.counts(), before)
         with app_module.app.app_context():
-            kept = app_module.db.session.get(app_module.Booking, second["id"])
-            self.assertIsNotNone(kept)
+            self.assertIsNotNone(
+                app_module.db.session.get(app_module.Booking, first["id"]))
+            self.assertIsNotNone(
+                app_module.db.session.get(app_module.Booking, second["id"]))
             kept_driver = app_module.db.session.get(
                 app_module.Driver, driver["id"])
             self.assertIsNotNone(kept_driver)
             self.assertEqual(len(kept_driver.documents), 6)
-        # The referral code of the removed ride stays valid, detached.
-        self.assertEqual(after["referral_codes"], 2)
-        with app_module.app.app_context():
-            codes = app_module.ReferralCode.query.all()
-            self.assertTrue(all(c.issued_booking_id != first["id"] for c in codes))
-
-    # -- dashboard + owner app ----------------------------------------------
-    def test_remove_button_present_in_dashboard_and_app(self):
-        js = read("static/js/owner.js")
-        self.assertIn("/api/owner/bookings/", js)
-        self.assertIn("/remove", js)
-        self.assertIn("pin-confirm-modal", js)
-        self.assertIn("pin: pin", js)
-        app_js = read_app("src/api/client.ts")
-        self.assertIn("removeBooking", app_js)
-        self.assertIn("bookings/", app_js)
-        rides_tsx = read_app("src/app/(tabs)/rides.tsx")
-        self.assertIn("Remove", rides_tsx)
 
 
 if __name__ == "__main__":

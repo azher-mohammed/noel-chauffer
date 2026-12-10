@@ -341,19 +341,21 @@ class SupportChatWidgetCase(unittest.TestCase):
 
     def test_owner_dashboard_shows_support_feed(self):
         owner_html = read("static/owner.html")
-        self.assertIn("Support messages", owner_html)
+        self.assertIn('id="tab-support"', owner_html)
         self.assertIn('id="support-feed"', owner_html)
         owner_js = read("static/js/owner.js")
         self.assertIn("loadSupportMessages", owner_js)
-        self.assertIn('fetch("/api/owner/support-messages"', owner_js)
+        self.assertIn('api("/api/owner/support-messages")', owner_js)
         self.assertIn("Needs attention", owner_js)
-        self.assertIn('esc(m.text', owner_js)
+        self.assertIn("esc(m.text", owner_js)
 
-    def test_clear_rides_keeps_support_messages(self):
+    def test_removed_clear_rides_keeps_support_messages(self):
+        # clear-rides endpoint removed 2026-12-10: the call 404s and
+        # support messages survive regardless.
         self.client.post("/api/support-messages", json={"text": "kept question"})
         self.owner_login()
         resp = self.client.post("/api/owner/clear-rides", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 200)
+        self.assertIn(resp.status_code, (404, 405))
         resp = self.client.get("/api/owner/support-messages")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual([m["text"] for m in resp.get_json()], ["kept question"])

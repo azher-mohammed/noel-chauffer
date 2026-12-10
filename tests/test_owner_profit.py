@@ -292,8 +292,8 @@ class OwnerProfitCase(unittest.TestCase):
         for element_id in ("profit-total", "profit-paid", "profit-driver",
                            "profit-rides", "profit-body", "profit-pager"):
             self.assertIn('id="%s"' % element_id, html)
-        # "Today at a glance" on the Dashboard tab is untouched.
-        self.assertIn("Today at a glance", html)
+        # Overview cards on the Overview tab (2026-12-10 redesign).
+        self.assertIn("Today's Revenue", html)
         self.assertIn('id="sum-gross"', html)
         self.assertIn('id="sum-profit"', html)
 

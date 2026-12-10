@@ -115,8 +115,11 @@ class RemovedDriversCase(unittest.TestCase):
         self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
 
     def remove_driver(self, driver_id, pin="9999"):
-        return self.client.post(
-            f"/api/owner/drivers/{driver_id}/remove", json={"pin": pin})
+        # Single-driver remove was removed 2026-12-10; snapshots now
+        # come from the kept bulk clear-drivers reset. Tests using
+        # this helper seed the driver(s) they expect to be removed.
+        return self.client.post("/api/owner/clear-drivers",
+                                json={"pin": pin})
 
     def removed_list(self):
         return self.client.get("/api/owner/removed-drivers")
@@ -155,8 +158,8 @@ class RemovedDriversCase(unittest.TestCase):
         resp = self.restore(9999)
         self.assertEqual(resp.status_code, 404)
 
-    # -- snapshot on single remove ------------------------------------------
-    def test_remove_single_creates_snapshot(self):
+    # -- snapshot on bulk clear (single remove removed 2026-12-10) ---------
+    def test_clear_creates_snapshot(self):
         did = self.make_driver(name="Single Removed", with_doc=True)
         self.owner_login()
         resp = self.remove_driver(did)
@@ -171,7 +174,7 @@ class RemovedDriversCase(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         row = rows[0]
         self.assertEqual(row["original_driver_id"], did)
-        self.assertEqual(row["removed_via"], "single")
+        self.assertEqual(row["removed_via"], "bulk")
         self.assertEqual(row["name"], "Single Removed")
         self.assertEqual(row["phone"], "+15550400001")
         self.assertEqual(row["email"], "rd1@test.com")

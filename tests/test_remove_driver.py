@@ -1,19 +1,8 @@
-"""Tests for the owner-only removal of ONE driver (owner decision
-2026-11-19, voice call): the owner can remove an individual driver
-from the dashboard or the owner app.
-
-POST /api/owner/drivers/<id>/remove (owner session + PIN
-re-confirmation in the JSON body) removes that one Driver row plus
-every DriverDocument row (ORM cascade) and that driver's
-BookingExclusion rows, and NULLs Booking.accepted_driver_id /
-assigned_driver_id on that driver's rides. Ride history is KEPT and
-the other drivers are untouched — driver ride records are retained
-for a minimum of one year.
-
-The dashboard shows a "Remove" button on each driver card and the
-owner app shows one on each driver card; both open a PIN prompt
-first and the PIN is checked server-side. A missing or wrong PIN
-removes nothing.
+"""Tests that single-driver removal is GONE (owner decision
+2026-12-10, dashboard Phase 2): POST /api/owner/drivers/<id>/remove
+was removed, so the driver, his documents and his rides survive any
+call to it. Clear-drivers (bulk, PIN-guarded) is kept — see
+test_clear_drivers.py and test_removed_drivers.py.
 
 Run:  python -m unittest discover -s tests -v
 """
@@ -193,95 +182,31 @@ class ClearDriversCase(unittest.TestCase):
         self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
         return driver1, token1, driver2, token2, first, second, third
 
-    # -- auth ---------------------------------------------------------------
-    def test_remove_requires_owner_login(self):
-        resp = self.client.post("/api/owner/drivers/1/remove", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 401)
-        # A logged-out session is rejected too.
-        self.owner_login()
-        self.client.post("/api/owner/logout", json={})
-        resp = self.client.post("/api/owner/drivers/1/remove", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 401)
 
-    # -- PIN re-confirmation (owner decision 2026-11-19) ------------------
-    def test_remove_requires_pin_even_when_logged_in(self):
+    # -- endpoint removed (owner decision 2026-12-10) ---------------------
+    def test_remove_driver_endpoint_gone_and_data_survives(self):
         driver1, token1, driver2, token2, first, second, third = \
             self.seed_drivers_and_rides()
-        self.assertEqual(self.counts()["drivers"], 2)
+        before = self.counts()
+        self.assertEqual(before["drivers"], 2)
+        url = f"/api/owner/drivers/{driver1['id']}/remove"
+        resp = self.client.post(url, json={"pin": "9999"})
+        self.assertIn(resp.status_code, (404, 405))
         self.owner_login()
-        # No PIN at all: rejected, nobody removed.
-        resp = self.client.post(
-            f"/api/owner/drivers/{driver1['id']}/remove", json={})
-        self.assertEqual(resp.status_code, 401)
-        self.assertEqual(self.counts()["drivers"], 2)
-        # Wrong PIN: rejected, nobody removed.
-        resp = self.client.post(
-            f"/api/owner/drivers/{driver1['id']}/remove", json={"pin": "0000"})
-        self.assertEqual(resp.status_code, 401)
-        self.assertIn("Wrong PIN", resp.get_data(as_text=True))
-        self.assertEqual(self.counts()["drivers"], 2)
-        # Correct PIN: proceeds.
-        resp = self.client.post(
-            f"/api/owner/drivers/{driver1['id']}/remove", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 200)
-        self.assertTrue(resp.get_json()["removed"])
-        self.assertEqual(self.counts()["drivers"], 1)
-
-    def test_remove_rejects_get(self):
-        self.owner_login()
-        resp = self.client.get("/api/owner/drivers/1/remove")
-        self.assertEqual(resp.status_code, 405)
-
-    def test_remove_unknown_driver_404(self):
-        self.owner_login()
-        resp = self.client.post("/api/owner/drivers/999999/remove",
-                                json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 404)
-
-    # -- deletion -----------------------------------------------------------
-    def test_remove_one_driver_keeps_the_other_and_rides(self):
-        driver1, token1, driver2, token2, first, second, third = \
-            self.seed_drivers_and_rides()
-        self.owner_login()
-        resp = self.client.post(
-            f"/api/owner/drivers/{driver1['id']}/remove", json={"pin": "9999"})
-        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
-        deleted = resp.get_json()["deleted"]
-        self.assertEqual(deleted["drivers"], 1)
-        self.assertEqual(deleted["documents"], 6)
-        after = self.counts()
-        self.assertEqual(after["drivers"], 1)
-        self.assertEqual(after["driver_documents"], 6)
-        # Ride history is kept: all three bookings survive.
-        self.assertEqual(after["bookings"], 3)
+        for payload in ({}, {"pin": "0000"}, {"pin": "9999"}):
+            resp = self.client.post(url, json=payload)
+            self.assertIn(resp.status_code, (404, 405))
+        resp = self.client.get(url)
+        self.assertIn(resp.status_code, (404, 405))
+        # Both drivers, their documents and all rides survive.
+        self.assertEqual(self.counts(), before)
         with app_module.app.app_context():
-            kept = app_module.db.session.get(app_module.Booking, first["id"])
+            kept = app_module.db.session.get(app_module.Driver, driver1["id"])
             self.assertIsNotNone(kept)
-            self.assertIsNone(kept.accepted_driver_id)
-            # The other driver still signs in and sees offers.
-            other = app_module.db.session.get(app_module.Driver, driver2["id"])
-            self.assertIsNotNone(other)
-            self.assertEqual(other.phone, driver2["phone"])
-        resp = self.client.get("/api/drivers/me/offers",
-                               headers={"X-Driver-Token": token2})
-        self.assertEqual(resp.status_code, 200)
-        # The removed driver's phone is free to register again.
-        drivers = self.client.get("/api/owner/drivers").get_json()
-        self.assertEqual(len(drivers), 1)
-        self.assertEqual(drivers[0]["phone"], driver2["phone"])
-
-    # -- dashboard + owner app ----------------------------------------------
-    def test_remove_button_present_in_dashboard_and_app(self):
-        js = read("static/js/owner.js")
-        self.assertIn("/api/owner/drivers/", js)
-        self.assertIn("/remove", js)
-        self.assertIn("pin-confirm-modal", js)
-        self.assertIn("pin: pin", js)
-        app_js = read_app("src/api/client.ts")
-        self.assertIn("removeDriver", app_js)
-        self.assertIn("drivers/", app_js)
-        drivers_tsx = read_app("src/app/(tabs)/drivers.tsx")
-        self.assertIn("Remove", drivers_tsx)
+            self.assertEqual(len(kept.documents), 6)
+            booking = app_module.db.session.get(app_module.Booking, first["id"])
+            self.assertEqual(booking.accepted_driver_id, driver1["id"])
+            self.assertEqual(app_module.RemovedDriver.query.count(), 0)
 
 
 if __name__ == "__main__":

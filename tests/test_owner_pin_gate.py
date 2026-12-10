@@ -69,6 +69,11 @@ OWNER_GET_ENDPOINTS = [
     "/api/owner/document-flags",
     "/api/owner/expiring-documents",
     "/api/owner/drivers",
+    # Dashboard Phase 2 (2026-12-10).
+    "/api/owner/analytics",
+    "/api/owner/driver-stats",
+    "/api/owner/payouts/statement?driver_id=1&week_index=0",
+    "/api/owner/notifications",
 ]
 
 OWNER_POST_ENDPOINTS = [
@@ -77,10 +82,11 @@ OWNER_POST_ENDPOINTS = [
     ("/api/owner/payouts/mark-paid", {"driver_id": 1, "start": "2026-11-16", "end": "2026-11-22"}),
     ("/api/owner/run-pickup-reminders", {}),
     ("/api/owner/run-expiry-alerts", {}),
-    ("/api/owner/clear-rides", {"pin": "9999"}),
+    # clear-drivers is KEPT; clear-rides + single removes were
+    # removed 2026-12-10 (pinned in test_removed_endpoints_gone).
     ("/api/owner/clear-drivers", {"pin": "9999"}),
-    ("/api/owner/drivers/1/remove", {"pin": "9999"}),
-    ("/api/owner/bookings/1/remove", {"pin": "9999"}),
+    ("/api/owner/support-messages/1/read", {}),
+    ("/api/owner/support-messages/1/reply", {"text": "hi"}),
 ]
 
 
@@ -107,6 +113,20 @@ class OwnerPinGateCase(unittest.TestCase):
         for url, body in OWNER_POST_ENDPOINTS:
             resp = self.client.post(url, json=body)
             self.assertEqual(resp.status_code, 401, url)
+
+    def test_removed_endpoints_gone(self):
+        # Removed 2026-12-10: no route at all, logged in or not.
+        for url in ("/api/owner/clear-rides",
+                    "/api/owner/drivers/1/remove",
+                    "/api/owner/bookings/1/remove"):
+            resp = self.client.post(url, json={"pin": "9999"})
+            self.assertIn(resp.status_code, (404, 405), url)
+        self._login()
+        for url in ("/api/owner/clear-rides",
+                    "/api/owner/drivers/1/remove",
+                    "/api/owner/bookings/1/remove"):
+            resp = self.client.post(url, json={"pin": "9999"})
+            self.assertIn(resp.status_code, (404, 405), url)
 
     def test_wrong_pin_401(self):
         resp = self.client.post("/api/owner/login", json={"pin": "0000"})

@@ -3,7 +3,7 @@
 and restart the same test fresh.
 
 TEMPORARY, testing only ("filhal ke vaaste"): delete this file along
-with the endpoint and the dashboard button before real launch. The
+with the endpoint before real launch. The
 clear is only ever a manual, owner-PIN-confirmed test reset — never
 automatic. Driver ride history is otherwise retained for a minimum of
 one year; no automatic deletion or expiry of ride records exists.
@@ -14,9 +14,9 @@ decline exclusions and outbox messages. It MUST keep drivers, their
 documents and profile photos untouched, and referral codes stay valid
 (their link to the deleted booking is detached, not deleted).
 
-The owner dashboard shows a "Clear all rides" button only after login,
-guarded by a confirm() dialog; on success it refreshes the summary,
-bookings, payouts, alerts and outbox lists.
+The "Clear all rides" dashboard button was REMOVED (owner decision
+2026-12-10/11, "Drivers rehne doh, baqi sab hata do") — the endpoint
+stays for now, PIN-guarded, but no dashboard button calls it.
 
 Run:  python -m unittest discover -s tests -v
 """
@@ -297,30 +297,23 @@ class ClearRidesCase(unittest.TestCase):
             self.assertEqual(row.referral_code_used, code)
 
     # -- dashboard button -----------------------------------------------------
-    def test_dashboard_button_present_only_after_login(self):
+    def test_dashboard_bulk_clear_button_removed(self):
+        # Owner decision 2026-12-10/11 ("Drivers rehne doh, baqi sab
+        # hata do"): the bulk "Clear all rides" button was removed from
+        # the owner dashboard before launch. The server endpoint stays
+        # (PIN-guarded, covered by the endpoint tests above); only the
+        # dashboard button is gone.
         html = read("static/owner.html")
-        gate = html.index('id="pin-gate"')
-        dash = html.index('id="dashboard"')
-        button = html.index('id="clear-rides-btn"')
-        self.assertIn("Clear all rides", html)
-        # The button lives inside the post-login dashboard, not the PIN gate.
-        self.assertGreater(button, dash)
-        self.assertGreater(dash, gate)
+        self.assertNotIn('id="clear-rides-btn"', html)
+        self.assertNotIn("Clear all rides", html)
         js = read("static/js/owner.js")
-        self.assertIn("/api/owner/clear-rides", js)
-        self.assertIn("clear-rides-btn", js)
-        # PIN re-confirmation (owner decision 2026-11-19): the clear
-        # button no longer uses a bare confirm() — tapping it opens a
-        # PIN prompt first and the PIN is sent with the request for a
-        # server-side check.
-        self.assertNotIn("Delete ALL rides?", js)
+        self.assertNotIn("/api/owner/clear-rides", js)
+        self.assertNotIn("clear-rides-btn", js)
+        # PIN re-confirmation (owner decision 2026-11-19) still guards
+        # the per-ride / per-driver remove actions.
         self.assertIn("pin-confirm-modal", js)
         self.assertIn("pin-confirm-input", js)
         self.assertIn("pin: pin", js)
-        # On success the dashboard refreshes its lists.
-        for loader in ("loadBookings()", "loadPayouts()", "loadAlerts()",
-                       "loadOutbox()", "loadSummaryThenEnterSoft()"):
-            self.assertIn(loader, js)
 
 
 if __name__ == "__main__":

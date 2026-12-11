@@ -28,23 +28,36 @@
   <header class="dash-head">
     <div class="dash-head-inner">
       <div>
-        <div class="brand">Noel <span>Chauffer</span> — Owner</div>
+        <div class="brand"><img class="wordmark-logo" src="/static/img/logo-noel-photo.jpg" alt="Noel Chauffer" height="34"> — Owner</div>
         <div class="sub">Private dashboard. Breakdowns shown here come from the booking records.</div>
       </div>
-      <!-- TEMPORARY TEST-ONLY buttons (owner decisions 2026-11-17): remove before real launch. -->
-      <button type="button" id="clear-rides-btn" class="danger-btn">Clear all rides</button>
-      <button type="button" id="clear-drivers-btn" class="danger-btn">Remove all drivers</button>
       <button type="button" id="logout-btn">Log out</button>
     </div>
   </header>
 
   <main class="wrap">
     <h2>Summary</h2>
+    <div class="formula-box">
+      <div class="formula-title">How the maths works — every figure below comes from the real booking records</div>
+      <div class="formula-line"><strong>Profit per ride</strong> = fare total + waiting charge − driver pay − tax</div>
+      <div class="formula-line"><strong>Driver pay</strong> = slab pay for the ride's miles and vehicle class + toll (toll is entered per ride)</div>
+      <div class="formula-line"><strong>Weekly driver pay</strong> — weeks run 7 days from Monday 16 Nov 2026 (week 1 = 16–22 Nov, week 2 = 23–29 Nov, …). Each week's pay is due <strong>14 days after that week starts</strong>: week 1 due 30 Nov, week 2 due 7 Dec, week 3 due 14 Dec, and so on.</div>
+      <div class="formula-line"><strong>Total revenue</strong> = customer payments received (fare + waiting, not refunded). <strong>Pending payments</strong> = driver earnings still owed on completed, unpaid rides.</div>
+    </div>
     <div class="cards">
       <div class="card"><div class="label">Gross</div><div class="value" id="sum-gross">—</div><div class="hint" id="sum-gross-hint">Customer payments</div></div>
-      <div class="card"><div class="label">Profit</div><div class="value" id="sum-profit">—</div><div class="hint">After driver share and tolls</div></div>
+      <div class="card"><div class="label">Profit</div><div class="value" id="sum-profit">—</div><div class="hint">Fare + waiting − driver pay − tax</div></div>
       <div class="card"><div class="label">Driver owed</div><div class="value" id="sum-owed">—</div><div class="hint">Unpaid driver earnings</div></div>
       <div class="card"><div class="label">Rides</div><div class="value" id="sum-rides">—</div><div class="hint" id="sum-rides-hint"></div></div>
+    </div>
+    <div class="cards totals-cards">
+      <div class="card"><div class="label">Total bookings</div><div class="value" id="sum-total-bookings">—</div><div class="hint">All rides on record</div></div>
+      <div class="card"><div class="label">Today's bookings</div><div class="value" id="sum-today-bookings">—</div><div class="hint">Pickup date is today</div></div>
+      <div class="card"><div class="label">Upcoming</div><div class="value" id="sum-upcoming">—</div><div class="hint">Active rides, today or later</div></div>
+      <div class="card"><div class="label">Completed</div><div class="value" id="sum-completed">—</div><div class="hint">Finished rides</div></div>
+      <div class="card"><div class="label">Cancelled</div><div class="value" id="sum-cancelled">—</div><div class="hint">Cancelled rides</div></div>
+      <div class="card"><div class="label">Total revenue</div><div class="value" id="sum-revenue">—</div><div class="hint">Customer payments received</div></div>
+      <div class="card"><div class="label">Pending payments</div><div class="value" id="sum-pending">—</div><div class="hint">Driver earnings still owed</div></div>
     </div>
 
     <h2>Bookings</h2>
@@ -64,6 +77,7 @@
             <th class="num">Toll</th>
             <th class="num">Waiting</th>
             <th class="num">Extra dist.</th>
+            <th class="num">Tax</th>
             <th class="num">Profit</th>
             <th>Toll entry</th>
             <th></th>
@@ -81,7 +95,7 @@
     <div class="detail-panel hidden" id="booking-detail"></div>
 
     <h2>Driver payouts</h2>
-    <p class="section-note">Completed rides grouped by week (7 days each). Each week's payout comes due 7 days after the week starts — the Nov 16–22 week is due Nov 23, the Nov 23–29 week is due Nov 30, the Nov 30–Dec 6 week is due Dec 7. Mark a week paid once the driver has been paid.</p>
+    <p class="section-note">Completed rides grouped by week (7 days each, anchored Mon 16 Nov 2026). Each week's payout comes due 14 days after the week starts — the Nov 16–22 week is due Nov 30, the Nov 23–29 week is due Dec 7, the Nov 30–Dec 6 week is due Dec 14. Each week's owner profit is shown with its maths: fares + waiting − driver pay − tax. Mark a week paid once the driver has been paid.</p>
     <div class="panel">
       <table>
         <thead>
@@ -90,7 +104,11 @@
             <th>Pay period</th>
             <th>Due</th>
             <th class="num">Rides</th>
-            <th class="num">Total earnings</th>
+            <th class="num">Fares</th>
+            <th class="num">Waiting</th>
+            <th class="num">Driver pay</th>
+            <th class="num">Tax</th>
+            <th class="num">Owner profit</th>
             <th>Status</th>
             <th></th>
           </tr>

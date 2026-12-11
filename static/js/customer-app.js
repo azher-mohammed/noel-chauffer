@@ -15,6 +15,7 @@
 
   var state = {
     rideType: "one_way",
+    isReturnTrip: false,
     bookingId: null,
     bookingPhone: "",
     booking: null,
@@ -95,6 +96,7 @@
     var text = rideLabel(b);
     var cls = classLabelFor(b);
     if (cls) text += " · " + cls;
+    if (b.ride_type !== "hourly") text += " · " + rideTypeLabel(b);
     if (whenLabel(b)) text += " · " + whenLabel(b);
     return text;
   }
@@ -122,6 +124,15 @@
         " · Pickup: " + (b.pickup || "");
     }
     return (b.pickup || "") + "  →  " + (b.dropoff || "");
+  }
+  /* "Return trip" is a second one-way booking made through
+     the return-trip button (owner decision 2026-11-20): it
+     must display as "Return trip", never "One way". */
+  function rideTypeLabel(b) {
+    if (!b) return "";
+    if (b.ride_type === "hourly") return "By the hour";
+    if (b.is_return) return "Return trip";
+    return "One way";
   }
   function whenLabel(b) {
     if (!b) return "";
@@ -184,6 +195,7 @@
       tab.classList.add("active");
       tab.setAttribute("aria-selected", "true");
       state.rideType = tab.getAttribute("data-ride-type");
+      state.isReturnTrip = false;
       if (state.rideType === "hourly") {
         hide($("ca-field-dropoff"));
         show($("ca-field-hours"));
@@ -274,6 +286,7 @@
       t.setAttribute("aria-selected", active ? "true" : "false");
     });
     state.rideType = "one_way";
+    state.isReturnTrip = false;
     show($("ca-field-dropoff"));
     hide($("ca-field-hours"));
     hide($("ca-field-hourly-class"));
@@ -458,6 +471,7 @@
     }
     if (state.rideType === "one_way") {
       payload.dropoff = $("ca-dropoff").value.trim();
+      if (state.isReturnTrip) payload.is_return = true;
       var ref = $("ca-referral").value.trim();
       if (ref) payload.referral_code = ref;
     } else {
@@ -1516,6 +1530,7 @@
       t.setAttribute("aria-selected", active ? "true" : "false");
     });
     state.rideType = "one_way";
+    state.isReturnTrip = true;
     show($("ca-field-dropoff"));
     hide($("ca-field-hours"));
     hide($("ca-field-contact"));
@@ -1625,7 +1640,7 @@
           item.innerHTML = '<div class="h-top"><div>' +
             '<div class="h-route">' + esc(rideLabel(b)) + "</div>" +
             '<div class="h-meta">' + esc(whenLabel(b)) +
-            (b.ride_type === "hourly" ? " · By the hour" : " · One way") + "</div>" +
+            " · " + rideTypeLabel(b) + "</div>" +
             '<div><span class="pill">' + esc(statusLabel(b.status)) + "</span></div>" +
             "</div></div>";
           var viewBtn = document.createElement("button");

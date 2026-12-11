@@ -3,8 +3,8 @@ decision 2026-11-17, voice call): Azher asked to remove every
 currently registered driver ("jitne bhi") so everyone re-registers
 fresh with the new state selector.
 
-TEMPORARY, testing only: delete this file along with the endpoint and
-the dashboard button before real launch. The removal is only ever a
+TEMPORARY, testing only: delete this file along with the endpoint
+before real launch. The removal is only ever a
 manual, owner-PIN-confirmed test reset — never automatic. Ride
 history is KEPT: bookings stay (only their driver links are
 detached), and payments, chat messages, booking events, outbox
@@ -17,9 +17,9 @@ BookingExclusion row, and NULLs Booking.accepted_driver_id /
 assigned_driver_id. A removed driver's phone number becomes free to
 register again.
 
-The owner dashboard shows a "Remove all drivers" button only after
-login, guarded by a confirm() dialog; on success it shows the
-returned counts and refreshes the lists (including drivers).
+The "Remove all drivers" dashboard button was REMOVED (owner decision
+2026-12-10/11, "Drivers rehne doh, baqi sab hata do") — the endpoint
+stays for now, PIN-guarded, but no dashboard button calls it.
 
 Run:  python -m unittest discover -s tests -v
 """
@@ -309,31 +309,26 @@ class ClearDriversCase(unittest.TestCase):
         self.assertEqual(drivers[0]["phone"], "+15550110000")
 
     # -- dashboard button -----------------------------------------------------
-    def test_dashboard_button_present_only_after_login(self):
+    def test_dashboard_bulk_clear_button_removed(self):
+        # Owner decision 2026-12-10/11 ("Drivers rehne doh, baqi sab
+        # hata do"): the bulk "Remove all drivers" button was removed
+        # from the owner dashboard before launch, along with the
+        # "Clear all rides" button. The server endpoint stays
+        # (PIN-guarded, covered by the endpoint tests above); only the
+        # dashboard button is gone.
         html = read("static/owner.html")
-        gate = html.index('id="pin-gate"')
-        dash = html.index('id="dashboard"')
-        button = html.index('id="clear-drivers-btn"')
-        self.assertIn("Remove all drivers", html)
-        # The button lives inside the post-login dashboard, not the PIN gate,
-        # next to the Clear all rides button.
-        self.assertGreater(button, dash)
-        self.assertGreater(dash, gate)
-        self.assertGreater(button, html.index('id="clear-rides-btn"'))
+        self.assertNotIn('id="clear-drivers-btn"', html)
+        self.assertNotIn("Remove all drivers", html)
+        self.assertNotIn('id="clear-rides-btn"', html)
         js = read("static/js/owner.js")
-        self.assertIn("/api/owner/clear-drivers", js)
-        self.assertIn("clear-drivers-btn", js)
-        # PIN re-confirmation (owner decision 2026-11-19): the clear
-        # button no longer uses a bare confirm() — tapping it opens a
-        # PIN prompt first and the PIN is sent with the request for a
-        # server-side check.
-        self.assertNotIn("Remove ALL drivers?", js)
+        self.assertNotIn("/api/owner/clear-drivers", js)
+        self.assertNotIn("clear-drivers-btn", js)
+        # PIN re-confirmation (owner decision 2026-11-19) still guards
+        # the per-driver remove action.
         self.assertIn("pin-confirm-modal", js)
         self.assertIn("pin-confirm-input", js)
         self.assertIn("pin: pin", js)
-        # On success the handler shows the returned counts and refreshes
-        # the lists, including the driver list.
-        self.assertIn("window.alert(", js)
+        # The per-driver remove still refreshes the driver list.
         self.assertIn("loadDrivers()", js)
 
 

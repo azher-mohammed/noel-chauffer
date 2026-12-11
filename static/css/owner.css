@@ -41,9 +41,6 @@ input, select { font: inherit; }
 .dash-head .sub { font-size: 13px; color: #cfcfcf; }
 .dash-head button { background: transparent; color: var(--white); border: 1px solid #555; border-radius: 4px; padding: 9px 16px; }
 .dash-head button:hover { border-color: var(--gold); }
-/* TEMPORARY TEST-ONLY (remove with the Clear all rides button, before real launch). */
-.dash-head button.danger-btn { border-color: #c0392b; color: #f5c6c0; margin-right: 8px; }
-.dash-head button.danger-btn:hover { border-color: #e74c3c; }
 .dash-head button:disabled { opacity: 0.5; cursor: default; }
 .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 60px; }
 .wrap h2 { font-family: Georgia, serif; font-weight: 400; font-size: 26px; margin: 34px 0 12px; }
@@ -52,10 +49,18 @@ input, select { font: inherit; }
 
 /* Summary cards */
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
+.totals-cards { margin-top: 14px; }
 .card { background: var(--white); border: 1px solid var(--line); border-radius: 8px; padding: 18px; }
 .card .label { font-size: 12.5px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--grey); }
 .card .value { font-family: Georgia, serif; font-size: 30px; margin-top: 4px; }
 .card .hint { font-size: 13px; color: var(--grey); }
+
+/* Maths formula box (owner order 2026-12-11) */
+.formula-box { background: var(--black); color: var(--white); border-radius: 8px; padding: 18px 20px; margin-bottom: 16px; border-left: 4px solid var(--gold); }
+.formula-title { font-family: Georgia, serif; font-size: 18px; color: var(--gold-soft); margin-bottom: 8px; }
+.formula-line { font-size: 14.5px; color: #e8e8e8; margin-top: 4px; }
+.formula-line strong { color: var(--gold-soft); font-weight: 600; }
+.math-line { background: var(--black); color: var(--white); border-left: 4px solid var(--gold); border-radius: 4px; padding: 12px 16px; margin-top: 16px; font-size: 15px; }
 
 /* Tables */
 .panel { background: var(--white); border: 1px solid var(--line); border-radius: 8px; padding: 6px 0; overflow-x: auto; }
@@ -141,3 +146,28 @@ td .sub { color: var(--grey); font-size: 13px; }
 .emergency-cancels { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .emergency-cancels h4 { margin: 0 0 10px; font-size: 16px; }
 .emergency-cancel { font-size: 14.5px; line-height: 1.5; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--line); border-left: 4px solid var(--gold); border-radius: 8px; background: var(--white); }
+
+/* Master redesign 2026-12-11: gold N logo mark in the header. */
+.wordmark-logo, .brand img { display: inline-block; height: 34px; width: auto; vertical-align: middle; }
+
+/* Mobile (owner fix 2026-12-11): at phone width the bookings and
+   payouts tables become stacked cards — every column is visible with
+   its label and the per-ride maths line wraps, instead of the table
+   running off the right edge of a 390px screen. Desktop keeps the
+   scrolling table (min-width 760px inside .panel). */
+.math-line { overflow-wrap: break-word; }
+@media (max-width: 700px) {
+  .panel { overflow-x: visible; padding: 0; background: transparent; border: 0; }
+  .panel table { min-width: 0; font-size: 14px; }
+  .panel thead { display: none; }
+  .panel table, .panel tbody, .panel tr, .panel td { display: block; width: 100%; }
+  .panel tr { background: var(--white); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 12px; padding: 4px 0; }
+  .panel td { padding: 8px 14px; border-bottom: 1px solid var(--line); text-align: left; }
+  .panel td:last-child { border-bottom: 0; }
+  .panel td::before { content: attr(data-label); display: block; font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--grey); margin-bottom: 1px; }
+  .panel td.num { text-align: left; white-space: normal; }
+  .panel td.row-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .panel td.row-actions::before { content: none; }
+  .detail-grid { grid-template-columns: 1fr; }
+  .wrap { padding: 20px 14px 48px; }
+}

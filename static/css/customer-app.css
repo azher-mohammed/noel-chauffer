@@ -371,3 +371,6 @@ input, select { font: inherit; }
 /* Paused notice: dark, not the pale yellow box (owner decision 2026-11-20).
    The message text stays exactly as it was. */
 .paused-notice { background: #1c1c1e; border: 1px solid #c9a227; color: #fff; border-radius: 8px; padding: 12px 14px; font-weight: 600; }
+
+/* Master redesign 2026-12-11: exact photo logo in the header. */
+.wordmark-logo, .brand img { display: block; height: 34px; width: auto; }

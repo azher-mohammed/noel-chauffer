@@ -231,53 +231,6 @@
       .catch(function () { done({ ok: false, status: 0, j: {} }); });
   }
 
-  /* ---------- Clear all rides (TEMPORARY TEST-ONLY: remove before real launch) ---------- */
-  $("clear-rides-btn").addEventListener("click", function () {
-    openPinConfirm("Enter PIN to clear all rides",
-      "This deletes every ride on the account — every booking, chat message, alert and outbox message. Drivers and their documents are kept. This cannot be undone.",
-      function (pin, finish) {
-        var btn = $("clear-rides-btn");
-        btn.disabled = true;
-        postWithPin("/api/owner/clear-rides", pin, function (res) {
-          btn.disabled = false;
-          if (res.status === 401) { finish(true); return; }
-          finish(false);
-          if (!res.ok) return;
-          hide($("booking-detail"));
-          $("booking-detail").innerHTML = "";
-          loadSummaryThenEnterSoft();
-          loadBookings();
-          loadPayouts();
-          loadAlerts();
-          loadOutbox();
-        });
-      });
-  });
-
-  /* ---------- Remove all drivers (TEMPORARY TEST-ONLY: remove before real launch) ---------- */
-  $("clear-drivers-btn").addEventListener("click", function () {
-    openPinConfirm("Enter PIN to remove all drivers",
-      "This removes every driver registration, document and profile photo. Ride history is kept, but bookings will no longer show a driver. Drivers must re-register. This cannot be undone.",
-      function (pin, finish) {
-        var btn = $("clear-drivers-btn");
-        btn.disabled = true;
-        postWithPin("/api/owner/clear-drivers", pin, function (res) {
-          btn.disabled = false;
-          if (res.status === 401) { finish(true); return; }
-          finish(false);
-          if (!res.ok) return;
-          var d = res.j.deleted || {};
-          window.alert("Removed " + (d.drivers || 0) + " driver(s), " + (d.documents || 0) + " document(s) and " + (d.booking_exclusions || 0) + " exclusion(s). " + (d.bookings_unlinked || 0) + " booking(s) unlinked. Ride history was kept.");
-          loadSummaryThenEnterSoft();
-          loadBookings();
-          loadPayouts();
-          loadAlerts();
-          loadOutbox();
-          loadDrivers();
-        });
-      });
-  });
-
   /* ---------- Remove ONE driver (owner decision 2026-11-19) ---------- */
   function removeDriver(d) {
     openPinConfirm("Enter PIN to remove driver",
@@ -344,6 +297,22 @@
     if (active !== null) bits.push(active + " active");
     if (cancelled !== null) bits.push(cancelled + " cancelled");
     $("sum-rides-hint").textContent = bits.join(" · ");
+    /* Totals cards (owner order 2026-12-11): all from the real records. */
+    var setVal = function (id, v) {
+      var el = $(id);
+      if (el) el.textContent = (v === null || v === undefined) ? "—" : String(v);
+    };
+    var setMoney = function (id, v) {
+      var el = $(id);
+      if (el) el.textContent = money(v);
+    };
+    setVal("sum-total-bookings", pick(inner, ["total_bookings", "total_rides", "booking_count", "bookings"]));
+    setVal("sum-today-bookings", pick(inner, ["today_bookings", "today", "todays_bookings"]));
+    setVal("sum-upcoming", pick(inner, ["upcoming", "upcoming_rides"]));
+    setVal("sum-completed", completed);
+    setVal("sum-cancelled", cancelled);
+    setMoney("sum-revenue", pick(inner, ["total_revenue", "gross", "gross_revenue", "revenue"]));
+    setMoney("sum-pending", pick(inner, ["pending_payments", "driver_owed", "driver_payable", "owed_to_drivers"]));
   }
 
   /* ---------- Bookings table ---------- */
@@ -357,6 +326,7 @@
       waiting: pick(b, ["waiting_charge", "waiting"]) !== null ? pick(b, ["waiting_charge", "waiting"]) : pick(inv, ["waiting_charge"]),
       extra: pick(b, ["extra_distance_charge", "extra_distance"]) !== null ? pick(b, ["extra_distance_charge", "extra_distance"]) : pick(inv, ["extra_distance_charge"]),
       profit: pick(b, ["profit", "owner_profit", "net"]),
+      tax: pick(b, ["tax"]),
       referral_discount: pick(b, ["referral_discount"])
     };
   }
@@ -424,22 +394,23 @@
           var tr = document.createElement("tr");
           var classBit = b.vehicle_class_label ? " · " + esc(b.vehicle_class_label) : "";
           tr.innerHTML =
-            "<td>" + route + '<div class="sub">' + esc(whenLabel(b)) +
-            (b.ride_type === "hourly" ? " · By the hour" + (b.hours ? " · " + b.hours + " h" : "") : classBit) + "</div></td>" +
-            "<td>" + esc(b.customer_name || b.name || "—") + '<div class="sub">' + esc(b.phone || "") + "</div></td>" +
-            "<td>" + esc(driverName) + "</td>" +
-            '<td><span class="pill">' + esc(b.status || "") + "</span></td>" +
-            '<td class="num">' + esc(money(f.paid)) + "</td>" +
-            '<td class="num">' + esc(money(f.fare)) + "</td>" +
-            '<td class="num">' + esc(money(f.driver)) + "</td>" +
-            '<td class="num">' + esc(money(f.toll)) + "</td>" +
-            '<td class="num">' + esc(money(f.waiting)) + "</td>" +
-            '<td class="num">' + esc(money(f.extra)) + "</td>" +
-            '<td class="num">' + esc(money(f.profit)) + "</td>" +
-            "<td><input class=\"toll-input\" type=\"number\" min=\"0\" step=\"0.01\" value=\"" +
+            '<td data-label="Ride">' + route + '<div class="sub">' + esc(whenLabel(b)) +
+            (b.ride_type === "hourly" ? " · By the hour" + (b.hours ? " · " + b.hours + " h" : "") : classBit + (b.is_return ? " · Return trip" : "")) + "</div></td>" +
+            '<td data-label="Customer">' + esc(b.customer_name || b.name || "—") + '<div class="sub">' + esc(b.phone || "") + "</div></td>" +
+            '<td data-label="Driver">' + esc(driverName) + "</td>" +
+            '<td data-label="Status"><span class="pill">' + esc(b.status || "") + "</span></td>" +
+            '<td class="num" data-label="Customer paid">' + esc(money(f.paid)) + "</td>" +
+            '<td class="num" data-label="Fare">' + esc(money(f.fare)) + "</td>" +
+            '<td class="num" data-label="Driver share">' + esc(money(f.driver)) + "</td>" +
+            '<td class="num" data-label="Toll">' + esc(money(f.toll)) + "</td>" +
+            '<td class="num" data-label="Waiting">' + esc(money(f.waiting)) + "</td>" +
+            '<td class="num" data-label="Extra dist.">' + esc(money(f.extra)) + "</td>" +
+            '<td class="num" data-label="Tax">' + esc(money(f.tax)) + "</td>" +
+            '<td class="num" data-label="Profit">' + esc(money(f.profit)) + "</td>" +
+            "<td data-label=\"Toll entry\"><input class=\"toll-input\" type=\"number\" min=\"0\" step=\"0.01\" value=\"" +
             esc(f.toll !== null && f.toll !== undefined ? f.toll : "") +
             "\" aria-label=\"Toll for this ride\"><button class=\"toll-save\" type=\"button\">Save</button></td>" +
-            "<td><button class=\"row-btn\" type=\"button\">View</button>" +
+            "<td class=\"row-actions\"><button class=\"row-btn\" type=\"button\">View</button>" +
             "<button class=\"row-btn danger-row-btn ride-remove-btn\" type=\"button\">Remove</button></td>";
           tr.querySelector(".toll-save").addEventListener("click", function () {
             var val = tr.querySelector(".toll-input").value;
@@ -502,7 +473,7 @@
       .catch(function () { /* ignore */ });
   }
 
-  /* ---------- Driver payouts (weekly tallies, each due 7 days after its week starts) ---------- */
+  /* ---------- Driver payouts (weekly tallies, each due 14 days after its week starts) ---------- */
   function loadPayouts() {
     fetch("/api/owner/payouts", { credentials: "same-origin" })
       .then(function (r) { return r.json(); })
@@ -517,13 +488,17 @@
           var driverName = p.driver_name || "Driver";
           var tr = document.createElement("tr");
           tr.innerHTML =
-            "<td>" + esc(driverName) + '<div class="sub">' + esc(p.driver_phone || "") + "</div></td>" +
-            "<td>" + esc((p.start || "") + " – " + (p.end || "")) + "</td>" +
-            "<td>" + esc(p.due_date || "") + "</td>" +
-            '<td class="num">' + esc(String(pick(p, ["ride_count", "rides"]) || 0)) + "</td>" +
-            '<td class="num">' + esc(money(pick(p, ["total_earnings", "total", "amount"]))) + "</td>" +
-            '<td><span class="pill">' + (paid ? "Paid" : "Unpaid") + "</span></td>" +
-            "<td>" + (paid ? "" : '<button class="row-btn" type="button">Mark paid</button>') + "</td>";
+            '<td data-label="Driver">' + esc(driverName) + '<div class="sub">' + esc(p.driver_phone || "") + "</div></td>" +
+            '<td data-label="Pay period">' + esc((p.start || "") + " – " + (p.end || "")) + "</td>" +
+            '<td data-label="Due">' + esc(p.due_date || "") + "</td>" +
+            '<td class="num" data-label="Rides">' + esc(String(pick(p, ["ride_count", "rides"]) || 0)) + "</td>" +
+            '<td class="num" data-label="Fares">' + esc(money(pick(p, ["total_fares", "fares"]))) + "</td>" +
+            '<td class="num" data-label="Waiting">' + esc(money(pick(p, ["total_waiting", "waiting"]))) + "</td>" +
+            '<td class="num" data-label="Driver pay">' + esc(money(pick(p, ["total_earnings", "total", "amount"]))) + "</td>" +
+            '<td class="num" data-label="Tax">' + esc(money(pick(p, ["total_tax", "tax"]))) + "</td>" +
+            '<td class="num" data-label="Owner profit">' + esc(money(pick(p, ["total_profit", "profit"]))) + "</td>" +
+            '<td data-label="Status"><span class="pill">' + (paid ? "Paid" : "Unpaid") + "</span></td>" +
+            '<td class="row-actions">' + (paid ? "" : '<button class="row-btn" type="button">Mark paid</button>') + "</td>";
           if (!paid) {
             tr.querySelector(".row-btn").addEventListener("click", function () {
               markPayoutPaid(p, driverName, tr);
@@ -573,7 +548,7 @@
           ["Pickup", b.pickup || "—"],
           ["Drop-off", b.dropoff || (b.ride_type === "hourly" ? "By the hour" : "—")],
           ["Date / time", whenLabel(b) || "—"],
-          ["Ride type", b.ride_type === "hourly" ? "By the hour" + (b.hours ? " · " + b.hours + " hour(s)" : "") : "One way"],
+          ["Ride type", b.ride_type === "hourly" ? "By the hour" + (b.hours ? " · " + b.hours + " hour(s)" : "") : (b.is_return ? "Return trip" : "One way")],
           ["Vehicle class", b.vehicle_class_label || "—"],
           ["Flight", b.flight_number ? (b.flight_number + (b.airline_name ? " · " + b.airline_name : "") + (b.terminal ? " · " + b.terminal : "")) : "—"],
           ["Customer", b.customer_name || b.name || "—"],
@@ -592,13 +567,22 @@
           ["Waiting charge", money(f.waiting)],
           ["Extra miles", (b.extra_miles !== null && b.extra_miles !== undefined) ? String(b.extra_miles) : "—"],
           ["Extra distance charge", money(f.extra)],
+          ["Tax", money(f.tax)],
           ["Assigned driver", b.assigned_driver_name || "— (broadcast to all matching drivers)"],
           ["Profit", money(f.profit)]
         ];
         panel.innerHTML = "<h3>Booking detail</h3><div class=\"detail-grid\">" +
           rows.map(function (r) {
             return "<div><div class=\"k\">" + esc(r[0]) + "</div><div>" + esc(r[1]) + "</div></div>";
-          }).join("") + "</div>";
+          }).join("") + "</div>" +
+          /* Per-ride maths (owner order 2026-12-11): the formula with
+             this ride's own numbers, so the profit is never a mystery
+             total. Customer paid = fare total; profit = fare total +
+             waiting − driver pay − tax. */
+          "<div class=\"math-line\">Maths: " + esc(money(f.paid)) + " fare total + " +
+          esc(money(f.waiting)) + " waiting − " + esc(money(f.driver)) +
+          " driver pay (slab + toll) − " + esc(money(f.tax)) + " tax = " +
+          esc(money(f.profit)) + " profit</div>";
         /* Emergency cancels inside the 2-hour window (owner decision
            2026-11-18): read-only information — reason, automatic
            judgment, suspension or not. No action required, no

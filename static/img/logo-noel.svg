@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Noel Chauffer — Luxury Transportation">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2d98a"/>
+      <stop offset="0.45" stop-color="#d4af37"/>
+      <stop offset="1" stop-color="#a8861d"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="#0b0b0c"/>
+  <!-- Luxury sedan side profile in gold, passing behind the N:
+       pointed front tip (left) -> long low hood -> cabin/roof arch ->
+       sweeping tail (right). Roofline + lower body line enclose the car. -->
+  <path d="M12 152 C 85 100, 165 76, 230 82 C 295 88, 350 108, 388 132"
+        fill="none" stroke="url(#gold)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M28 170 C 105 140, 185 124, 248 124 C 305 124, 352 134, 380 148"
+        fill="none" stroke="url(#gold)" stroke-width="1.8" opacity="0.75" stroke-linecap="round"/>
+  <!-- Cabin / rear-quarter curl on the right of the N (open swoosh, not closed) -->
+  <path d="M238 112 C 272 98, 310 100, 330 114 C 316 128, 284 132, 260 126"
+        fill="none" stroke="url(#gold)" stroke-width="2" opacity="0.9" stroke-linecap="round"/>
+  <text x="200" y="158" text-anchor="middle"
+        font-family="Didot, 'Playfair Display', 'Times New Roman', Georgia, serif"
+        font-size="132" font-weight="400" fill="url(#gold)">N</text>
+  <text x="200" y="212" text-anchor="middle"
+        font-family="Didot, 'Playfair Display', 'Times New Roman', Georgia, serif"
+        font-size="33" letter-spacing="7" fill="url(#gold)">NOEL CHAUFFER</text>
+  <text x="200" y="250" text-anchor="middle"
+        font-family="Helvetica, Arial, sans-serif"
+        font-size="13.5" letter-spacing="7" fill="#e8d9a0">LUXURY TRANSPORTATION</text>
+</svg>

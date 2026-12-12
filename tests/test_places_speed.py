@@ -360,8 +360,9 @@ class TestSmartSnapshotMatch(SpeedTestCase):
                                side_effect=fake_get):
             self.assertEqual(
                 geo_module.search_places("Some Random Street, New York"), [])
-        # One Nominatim call + one Photon call, both on the short budget.
-        self.assertEqual(timeouts, [geo_module._SEARCH_TIMEOUT] * 2)
+        # Nominatim + Photon + ArcGIS suggest + Census, all on the
+        # short budget (2026-12-12 map fix).
+        self.assertEqual(timeouts, [geo_module._SEARCH_TIMEOUT] * 4)
 
 
 class TestSnapshotFallbackOnEmpty(SpeedTestCase):

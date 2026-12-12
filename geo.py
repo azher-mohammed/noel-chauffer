@@ -347,6 +347,190 @@ def _photon_items(query: str, limit: int = 5, lat=None, lon=None, timeout=TIMEOU
     return deduped
 
 
+# --------------------------------------------------------------------------
+# Third fallback (owner report 2026-12-12: "Its a map issue" — typing
+# "1854 Stone Ave, East Meadow" or "Huntington" suggested NOTHING live,
+# and a typed East Meadow -> Huntington fare was rejected). Verified
+# live 2026-12-12: /api/places/search answered [] in ~0.6s for East
+# Meadow / Huntington / Stamford while snapshot places (JFK, Times
+# Square) worked, and both Nominatim and Photon answer fine (~1s)
+# from elsewhere — so BOTH OSM upstreams are now failing fast from
+# Render's shared egress IP, not just Nominatim. Two independent
+# no-key US sources are therefore consulted after Photon:
+#   * ArcGIS World Geocoder suggest + findAddressCandidates (partial
+#     typing works: "1854 Stone" -> the East Meadow house; location
+#     bias ranks NY first), USA-restricted via countryCode=USA.
+#   * US Census Bureau geocoder (federal, unrestricted) for full
+#     house addresses — exact matched address + coordinates.
+# Results are normalized to the same Nominatim-shaped items; nothing
+# is invented, non-US results are dropped, failures return [].
+# --------------------------------------------------------------------------
+
+_ARCGIS_URL = "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/"
+_CENSUS_URL = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
+
+
+def _arcgis_item(candidate):
+    """One ArcGIS candidate as a Nominatim-shaped item, or None."""
+    if not isinstance(candidate, dict):
+        return None
+    loc = candidate.get("location") or {}
+    attrs = candidate.get("attributes") or {}
+    try:
+        lat = float(loc["y"])
+        lon = float(loc["x"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if str(attrs.get("Country") or "").upper() not in ("USA", "US", ""):
+        return None
+    display = (candidate.get("address") or "").strip()
+    if not display:
+        return None
+    if not display.lower().endswith("united states"):
+        display += ", United States"
+    address = {"country": "United States", "country_code": "us"}
+    if attrs.get("City"):
+        address["city"] = attrs["City"]
+    if attrs.get("Region"):
+        address["state"] = attrs["Region"]
+    if attrs.get("Postal"):
+        address["postcode"] = str(attrs["Postal"])
+    if attrs.get("StAddr"):
+        address["road"] = attrs["StAddr"]
+        m = re.match(r"^\s*(\d+)\s+", str(attrs["StAddr"]))
+        if m:
+            address["house_number"] = m.group(1)
+    return {
+        "display_name": display,
+        "lat": str(lat),
+        "lon": str(lon),
+        "class": None,
+        "type": attrs.get("Addr_type"),
+        "address": address,
+    }
+
+
+def _arcgis_items(query: str, limit: int = 5, lat=None, lon=None,
+                  timeout=TIMEOUT):
+    """ArcGIS suggestions (with coordinates) as Nominatim-shaped items.
+
+    suggest() handles partial typing; each suggestion is resolved to
+    coordinates with its magicKey, in parallel so the extra calls do
+    not stack. Raises on suggest failure; individual resolve failures
+    are skipped.
+    """
+    bias_lat, bias_lon = _bias_coords(lat, lon)
+    url = (
+        _ARCGIS_URL + "suggest?f=json&countryCode=USA"
+        + "&maxSuggestions=" + str(max(1, min(10, int(limit))))
+        + "&location=%f,%f" % (bias_lon, bias_lat)
+        + "&text=" + urllib.parse.quote(query)
+    )
+    data = _http_get_json(url, timeout)
+    suggestions = data.get("suggestions") if isinstance(data, dict) else None
+    if not suggestions:
+        return []
+
+    def resolve(suggestion):
+        text = (suggestion or {}).get("text") or ""
+        magic = (suggestion or {}).get("magicKey") or ""
+        if not text:
+            return None
+        find_url = (
+            _ARCGIS_URL + "findAddressCandidates?f=json&countryCode=USA"
+            "&maxLocations=1"
+            "&outFields=Addr_type,City,Region,Postal,Country,StAddr"
+            "&singleLine=" + urllib.parse.quote(text)
+        )
+        if magic:
+            find_url += "&magicKey=" + urllib.parse.quote(magic)
+        try:
+            found = _http_get_json(find_url, timeout)
+        except Exception:
+            return None
+        candidates = found.get("candidates") if isinstance(found, dict) else None
+        if not candidates:
+            return None
+        return _arcgis_item(candidates[0])
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=min(5, len(suggestions))) as pool:
+        items = list(pool.map(resolve, suggestions))
+    return [item for item in items if item is not None]
+
+
+def _census_items(query: str, limit: int = 5, timeout=TIMEOUT):
+    """US Census geocoder matches as Nominatim-shaped items, or [].
+
+    Full house addresses only (the Census geocoder needs street +
+    city + state/zip); partial typing simply matches nothing.
+    """
+    url = (
+        _CENSUS_URL + "?benchmark=Public_AR_Current&format=json&address="
+        + urllib.parse.quote(query)
+    )
+    data = _http_get_json(url, timeout)
+    matches = []
+    if isinstance(data, dict):
+        matches = ((data.get("result") or {}).get("addressMatches")) or []
+    items = []
+    for match in matches[: max(1, min(10, int(limit)))]:
+        coords = match.get("coordinates") or {}
+        comps = match.get("addressComponents") or {}
+        try:
+            lat = float(coords["y"])
+            lon = float(coords["x"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        matched = (match.get("matchedAddress") or "").strip()
+        if not matched:
+            continue
+        address = {"country": "United States", "country_code": "us"}
+        if comps.get("city"):
+            address["city"] = str(comps["city"]).title()
+        if comps.get("state"):
+            address["state"] = comps["state"]
+        if comps.get("zip"):
+            address["postcode"] = str(comps["zip"])
+        street = " ".join(
+            str(comps.get(k) or "").strip()
+            for k in ("preDirection", "streetName", "suffixType")
+        ).strip()
+        house = re.match(r"^\s*(\d+)\s+", matched)
+        if house:
+            address["house_number"] = house.group(1)
+            street = house.group(1) + " " + street.title()
+        if street:
+            address["road"] = street
+        items.append({
+            "display_name": matched.title() + ", United States",
+            "lat": str(lat),
+            "lon": str(lon),
+            "class": "building",
+            "type": "house",
+            "address": address,
+        })
+    return items
+
+
+def _fallback_items(query: str, limit: int = 5, lat=None, lon=None,
+                    timeout=TIMEOUT):
+    """ArcGIS then Census items, [] when both fail/empty. Never raises."""
+    try:
+        items = _arcgis_items(query, limit, lat, lon, timeout)
+        if items:
+            return items
+    except Exception as exc:
+        log.warning("place search ArcGIS failed for %r, trying Census: %s",
+                    query, exc)
+    try:
+        return _census_items(query, limit, timeout)
+    except Exception as exc:
+        log.warning("place search Census failed for %r: %s", query, exc)
+        return []
+
+
 def _geocode_query(address: str):
     """One USA-only Nominatim lookup.
 
@@ -378,9 +562,14 @@ def _geocode_query(address: str):
                     address, exc)
     try:
         items = _photon_items(address, 1)
-    except Exception as exc2:  # never raise: caller handles the miss
-        log.warning("geocode Photon failed for %r: %s", address, exc2)
-        return None, None, True
+    except Exception as exc2:
+        log.warning("geocode Photon failed for %r, trying ArcGIS/Census: %s",
+                    address, exc2)
+        items = []
+    if not items:
+        # Both OSM upstreams fail fast from Render (2026-12-12):
+        # ArcGIS/Census are independent sources (see _fallback_items).
+        items = _fallback_items(address, 1)
     if not items:
         return None, None, False
     item = items[0]
@@ -896,11 +1085,16 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
         try:
             data = _photon_items(q, limit, bias_lat, bias_lon, _SEARCH_TIMEOUT)
         except Exception as exc2:
-            # never raise: autocomplete degrades to plain text, or
-            # to the snapshot fallback below when the query names a
-            # snapshot place.
             log.warning("place search Photon failed for %r: %s", q, exc2)
             data = []
+        if not data:
+            # Both OSM upstreams fail fast from Render (owner report
+            # 2026-12-12, East Meadow/Huntington suggested nothing):
+            # ArcGIS suggest (partial typing) then Census (full house
+            # addresses), independent of OSM egress. See
+            # _fallback_items.
+            data = _fallback_items(
+                q, limit, bias_lat, bias_lon, _SEARCH_TIMEOUT)
     for raw in data:
         parsed = _parse_place(raw)
         if not parsed:
@@ -966,7 +1160,9 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
                     seen.add(result["display_name"])
                     merged.append(result)
             results = merged[:_MERGED_CAP]
-    if len(_search_cache) < _CACHE_LIMIT:
+    # Never cache an empty result: a transient upstream outage must
+    # not poison this query until restart (same rule as geocode()).
+    if results and len(_search_cache) < _CACHE_LIMIT:
         _search_cache[key] = results
     return results
 

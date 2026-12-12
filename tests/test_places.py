@@ -166,8 +166,9 @@ class TestPlaceSearchEndpoint(PlacesTestCase):
                 url = "/api/places/search?q=x" + ("&" + qs if qs else "")
                 resp = self.client.get(url)
                 self.assertEqual(resp.status_code, 200)
+                nom = [u for u in self.urls if "nominatim" in u]
                 params = urllib.parse.parse_qs(
-                    urllib.parse.urlparse(self.urls[-1]).query)
+                    urllib.parse.urlparse(nom[-1]).query)
                 self.assertEqual(params["limit"], [expected], qs)
 
     def test_upstream_error_returns_empty_list_never_500(self):
@@ -211,12 +212,13 @@ class TestPlaceSearchEndpoint(PlacesTestCase):
     def test_short_query_still_queries_server_side(self):
         # The 3-character minimum lives in the browser; the server answers
         # any non-empty query. Nominatim answers empty here, so the
-        # Photon fallback is consulted too (2 upstream calls).
+        # Photon, ArcGIS and Census fallbacks are consulted too
+        # (4 upstream calls, 2026-12-12 map fix).
         with mock.patch.object(geo_module, "_http_get_json",
                                side_effect=self._capture([])):
             resp = self.client.get("/api/places/search?q=ab")
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(len(self.urls), 2)
+        self.assertEqual(len(self.urls), 4)
 
 
 class TestSearchPlacesUnit(PlacesTestCase):

@@ -428,8 +428,7 @@ def _arcgis_items(query: str, limit: int = 5, lat=None, lon=None,
     )
     data = _http_get_json(url, timeout)
     suggestions = data.get("suggestions") if isinstance(data, dict) else None
-    if not suggestions:
-        return []
+    suggestions = suggestions or []
 
     def resolve(suggestion):
         text = (suggestion or {}).get("text") or ""
@@ -455,9 +454,35 @@ def _arcgis_items(query: str, limit: int = 5, lat=None, lon=None,
 
     from concurrent.futures import ThreadPoolExecutor
 
-    with ThreadPoolExecutor(max_workers=min(5, len(suggestions))) as pool:
+    with ThreadPoolExecutor(max_workers=max(1, min(5, len(suggestions)))) as pool:
         items = list(pool.map(resolve, suggestions))
-    return [item for item in items if item is not None]
+    items = [item for item in items if item is not None]
+    # Direct findAddressCandidates catches what suggest misses
+    # (verified 2026-12-12: "1600 Pennsylvania Ave, Washington, DC"
+    # and "Marriott Marquis Times Square" suggest other cities,
+    # while find returns the DC / NYC match). Merged, deduped by
+    # display name; ranking happens in search_places.
+    try:
+        find_url = (
+            _ARCGIS_URL + "findAddressCandidates?f=json&countryCode=USA"
+            "&maxLocations=" + str(max(1, min(10, int(limit))))
+            + "&outFields=Addr_type,City,Region,Postal,Country,StAddr"
+            + "&location=%f,%f" % (bias_lon, bias_lat)
+            + "&singleLine=" + urllib.parse.quote(query)
+        )
+        found = _http_get_json(find_url, timeout)
+        candidates = found.get("candidates") if isinstance(found, dict) else []
+        seen = {i["display_name"].lower() for i in items}
+        for candidate in candidates or []:
+            if float(candidate.get("score") or 0) < 80:
+                continue
+            item = _arcgis_item(candidate)
+            if item and item["display_name"].lower() not in seen:
+                seen.add(item["display_name"].lower())
+                items.append(item)
+    except Exception:
+        pass
+    return items
 
 
 def _census_items(query: str, limit: int = 5, timeout=TIMEOUT):
@@ -517,18 +542,26 @@ def _census_items(query: str, limit: int = 5, timeout=TIMEOUT):
 def _fallback_items(query: str, limit: int = 5, lat=None, lon=None,
                     timeout=TIMEOUT):
     """ArcGIS then Census items, [] when both fail/empty. Never raises."""
+    items = []
     try:
         items = _arcgis_items(query, limit, lat, lon, timeout)
-        if items:
-            return items
     except Exception as exc:
         log.warning("place search ArcGIS failed for %r, trying Census: %s",
                     query, exc)
-    try:
-        return _census_items(query, limit, timeout)
-    except Exception as exc:
-        log.warning("place search Census failed for %r: %s", query, exc)
-        return []
+    # House-number address: Census exact match goes first (ArcGIS
+    # suggest ranks same-street other-city matches above the typed
+    # city, e.g. Washington DC). Deduped against ArcGIS results.
+    if re.match(r"^\s*\d+\s+", query or ""):
+        try:
+            census = _census_items(query, limit, timeout)
+        except Exception as exc:
+            log.warning("place search Census failed for %r: %s", query, exc)
+            census = []
+        if census:
+            seen = {i["display_name"].lower() for i in census}
+            items = census + [
+                i for i in items if i["display_name"].lower() not in seen]
+    return items
 
 
 def _geocode_query(address: str):
@@ -978,20 +1011,60 @@ def _dedupe_places(results):
     return out
 
 
-def _rank_places(results, lat, lon):
+_STATE_TOKENS = {
+    "new york": "new york", "ny": "new york",
+    "new jersey": "new jersey", "nj": "new jersey",
+    "connecticut": "connecticut", "ct": "connecticut",
+    "pennsylvania": "pennsylvania", "pa": "pennsylvania",
+    "massachusetts": "massachusetts", "ma": "massachusetts",
+    "rhode island": "rhode island", "ri": "rhode island",
+    "delaware": "delaware", "de": "delaware",
+    "maryland": "maryland", "md": "maryland",
+    "virginia": "virginia", "va": "virginia",
+    "vermont": "vermont", "vt": "vermont",
+    "district of columbia": "district of columbia",
+    "dc": "district of columbia", "washington dc": "district of columbia",
+}
+
+
+def _explicit_state(query):
+    q = " " + re.sub(r"[^a-z ]", " ", (query or "").lower()) + " "
+    q = re.sub(r"\s+", " ", q)
+    for token, state in sorted(_STATE_TOKENS.items(),
+                               key=lambda kv: -len(kv[0])):
+        if " " + token + " " in q:
+            return state
+    return None
+
+
+def _rank_places(results, lat, lon, query=""):
     """Airports first (existing behaviour), then nearest-first from
     the bias point. Items without usable coords sort last. Distance
     is rounded to whole miles so near-ties (a house and the mall
     next door, metres apart) keep the upstream order instead of
     flipping on sub-mile differences."""
+    wanted_state = _explicit_state(query)
+
     def sort_key(item):
         airport = 0 if item.get("airport") else 1
+        # Explicit state in the typed query ("Washington, DC",
+        # "Boston, MA") beats nearest-first: a same-street Brooklyn
+        # match must not outrank the typed DC address (300-mile
+        # check 2026-12-12).
+        state_match = 1
+        if wanted_state:
+            item_state = str((item.get("address") or {}).get("state")
+                             or "").lower()
+            item_state = _STATE_TOKENS.get(item_state, item_state)
+            if item_state == wanted_state or wanted_state in (
+                    item.get("display_name") or "").lower():
+                state_match = 0
         try:
             dist = round(
                 haversine_miles(lat, lon, float(item["lat"]), float(item["lon"])))
         except (KeyError, TypeError, ValueError):
             dist = float("inf")
-        return (airport, dist)
+        return (airport, state_match, dist)
     return sorted(results, key=sort_key)
 
 
@@ -1131,14 +1204,14 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
     # when no upstream result already covers the same house (same
     # house+road+postcode under a different display string) — the
     # live upstream wording wins then.
-    results = _dedupe_places(_rank_places(results, bias_lat, bias_lon))
+    results = _dedupe_places(_rank_places(results, bias_lat, bias_lon, q))
     snapshot_hit = _snapshot_subset_match(q) if results else None
     if snapshot_hit is not None:
         hit_key = _place_key(snapshot_hit)
         existing = {_place_key(r) for r in results}
         if hit_key is None or hit_key not in existing:
             results.insert(0, snapshot_hit)
-            results = _rank_places(results, bias_lat, bias_lon)
+            results = _rank_places(results, bias_lat, bias_lon, q)
     # Nearest-first from the bias point (airports first), and the
     # same place never twice: Nominatim returns several OSM objects
     # for one address (the "180 Green Acres" West Virginia entry

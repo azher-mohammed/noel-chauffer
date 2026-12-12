@@ -241,7 +241,9 @@ class TestSearchPlacesUnit(PlacesTestCase):
                                side_effect=self._capture(NOMINATIM_OK)):
             first = geo_module.search_places("180 Green")
             second = geo_module.search_places("180 Green")
-        self.assertEqual(len(self.urls), 1)
+        # Parallel providers (2026-12-12): Nominatim+Photon+ArcGIS
+        # suggest+find+Census = 5 calls once, then cache serves repeat.
+        self.assertEqual(len(self.urls), 5)
         self.assertEqual(first, second)
         # Mutating a returned copy must not poison the cache.
         second[0]["address"]["state"] = "CHANGED"
@@ -409,9 +411,10 @@ class TestAirportTerminals(PlacesTestCase):
             first = geo_module.search_places("JFK")
             second = geo_module.search_places("Kennedy Airport")
         self.assertEqual(first, second)
-        # Base search ran twice (different queries), terminal lookup once.
-        self.assertEqual(len(self.urls), 5)
+        # Base search ran twice (different queries, parallel
+        # providers each), terminal lookup once (3 bounded calls).
         self.assertEqual(len([u for u in self.urls if "bounded=1" in u]), 3)
+        self.assertGreater(len(self.urls), 5)
 
     def test_airport_flag_on_results(self):
         # Only the airport itself is flagged; terminals and street

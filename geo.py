@@ -38,7 +38,7 @@ TIMEOUT = 10
 # this short timeout and a single attempt, so a slow upstream fails
 # fast instead of stacking slow fallbacks. Geocoding and routing keep
 # the 10s TIMEOUT: a fare must not fail on one slow lookup.
-_SEARCH_TIMEOUT = 3
+_SEARCH_TIMEOUT = 2
 METERS_PER_MILE = 1609.344
 
 # Words stripped on the single retry when a geocode query returns no
@@ -414,74 +414,77 @@ def _arcgis_items(query: str, limit: int = 5, lat=None, lon=None,
                   timeout=TIMEOUT):
     """ArcGIS suggestions (with coordinates) as Nominatim-shaped items.
 
-    suggest() handles partial typing; each suggestion is resolved to
-    coordinates with its magicKey, in parallel so the extra calls do
-    not stack. Raises on suggest failure; individual resolve failures
-    are skipped.
+    suggest() handles partial typing; findAddressCandidates catches
+    what suggest misses (verified 2026-12-12: Washington DC and
+    Marriott Marquis Times Square). Both run in parallel, suggestion
+    resolves in parallel too, so calls do not stack. Individual
+    failures are skipped; raises only if suggest itself fails and
+    find returns nothing usable by the caller.
     """
+    from concurrent.futures import ThreadPoolExecutor
+
     bias_lat, bias_lon = _bias_coords(lat, lon)
-    url = (
+    suggest_url = (
         _ARCGIS_URL + "suggest?f=json&countryCode=USA"
         + "&maxSuggestions=" + str(max(1, min(10, int(limit))))
         + "&location=%f,%f" % (bias_lon, bias_lat)
         + "&text=" + urllib.parse.quote(query)
     )
-    data = _http_get_json(url, timeout)
-    suggestions = data.get("suggestions") if isinstance(data, dict) else None
-    suggestions = suggestions or []
+    find_url = (
+        _ARCGIS_URL + "findAddressCandidates?f=json&countryCode=USA"
+        "&maxLocations=" + str(max(1, min(10, int(limit))))
+        + "&outFields=Addr_type,City,Region,Postal,Country,StAddr"
+        + "&location=%f,%f" % (bias_lon, bias_lat)
+        + "&singleLine=" + urllib.parse.quote(query)
+    )
 
     def resolve(suggestion):
         text = (suggestion or {}).get("text") or ""
         magic = (suggestion or {}).get("magicKey") or ""
         if not text:
             return None
-        find_url = (
+        url = (
             _ARCGIS_URL + "findAddressCandidates?f=json&countryCode=USA"
             "&maxLocations=1"
             "&outFields=Addr_type,City,Region,Postal,Country,StAddr"
             "&singleLine=" + urllib.parse.quote(text)
         )
         if magic:
-            find_url += "&magicKey=" + urllib.parse.quote(magic)
+            url += "&magicKey=" + urllib.parse.quote(magic)
         try:
-            found = _http_get_json(find_url, timeout)
+            found = _http_get_json(url, timeout)
         except Exception:
             return None
         candidates = found.get("candidates") if isinstance(found, dict) else None
-        if not candidates:
-            return None
-        return _arcgis_item(candidates[0])
+        return _arcgis_item(candidates[0]) if candidates else None
 
-    from concurrent.futures import ThreadPoolExecutor
-
-    with ThreadPoolExecutor(max_workers=max(1, min(5, len(suggestions)))) as pool:
-        items = list(pool.map(resolve, suggestions))
-    items = [item for item in items if item is not None]
-    # Direct findAddressCandidates catches what suggest misses
-    # (verified 2026-12-12: "1600 Pennsylvania Ave, Washington, DC"
-    # and "Marriott Marquis Times Square" suggest other cities,
-    # while find returns the DC / NYC match). Merged, deduped by
-    # display name; ranking happens in search_places.
-    try:
-        find_url = (
-            _ARCGIS_URL + "findAddressCandidates?f=json&countryCode=USA"
-            "&maxLocations=" + str(max(1, min(10, int(limit))))
-            + "&outFields=Addr_type,City,Region,Postal,Country,StAddr"
-            + "&location=%f,%f" % (bias_lon, bias_lat)
-            + "&singleLine=" + urllib.parse.quote(query)
-        )
-        found = _http_get_json(find_url, timeout)
-        candidates = found.get("candidates") if isinstance(found, dict) else []
-        seen = {i["display_name"].lower() for i in items}
-        for candidate in candidates or []:
-            if float(candidate.get("score") or 0) < 80:
-                continue
-            item = _arcgis_item(candidate)
-            if item and item["display_name"].lower() not in seen:
-                seen.add(item["display_name"].lower())
-                items.append(item)
-    except Exception:
-        pass
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fut_suggest = pool.submit(_http_get_json, suggest_url, timeout)
+        fut_find = pool.submit(_http_get_json, find_url, timeout)
+        try:
+            data = fut_suggest.result()
+        except Exception:
+            data = {}
+        try:
+            found = fut_find.result()
+        except Exception:
+            found = {}
+    suggestions = data.get("suggestions") if isinstance(data, dict) else None
+    suggestions = suggestions or []
+    items = []
+    if suggestions:
+        with ThreadPoolExecutor(
+                max_workers=max(1, min(5, len(suggestions)))) as pool:
+            items = [i for i in pool.map(resolve, suggestions) if i]
+    candidates = found.get("candidates") if isinstance(found, dict) else []
+    seen = {i["display_name"].lower() for i in items}
+    for candidate in candidates or []:
+        if float(candidate.get("score") or 0) < 80:
+            continue
+        item = _arcgis_item(candidate)
+        if item and item["display_name"].lower() not in seen:
+            seen.add(item["display_name"].lower())
+            items.append(item)
     return items
 
 
@@ -541,35 +544,44 @@ def _census_items(query: str, limit: int = 5, timeout=TIMEOUT):
 
 def _fallback_items(query: str, limit: int = 5, lat=None, lon=None,
                     timeout=TIMEOUT):
-    """ArcGIS then Census items, [] when both fail/empty. Never raises."""
-    items = []
-    try:
-        items = _arcgis_items(query, limit, lat, lon, timeout)
-    except Exception as exc:
-        log.warning("place search ArcGIS failed for %r, trying Census: %s",
-                    query, exc)
-    # House-number address: Census exact match goes first (ArcGIS
-    # suggest ranks same-street other-city matches above the typed
-    # city, e.g. Washington DC). Deduped against ArcGIS results.
-    if re.match(r"^\s*\d+\s+", query or ""):
+    """ArcGIS + Census items in parallel, [] when both fail/empty.
+
+    Census exact house match in the typed city goes first; other
+    same-street towns stay below ArcGIS results. Never raises.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _arcgis():
         try:
-            census = _census_items(query, limit, timeout)
+            return _arcgis_items(query, limit, lat, lon, timeout)
+        except Exception as exc:
+            log.warning("place search ArcGIS failed for %r: %s", query, exc)
+            return []
+
+    def _census():
+        if not re.match(r"^\s*\d+\s+", query or ""):
+            return []
+        try:
+            return _census_items(query, limit, timeout)
         except Exception as exc:
             log.warning("place search Census failed for %r: %s", query, exc)
-            census = []
-        if census:
-            # Only census matches in the typed city go first; other
-            # same-street towns (Cold Spring Harbor for a Huntington
-            # query) stay below the ArcGIS results.
-            qlow = (query or "").lower()
-            first = [i for i in census
-                     if str((i.get("address") or {}).get("city") or "")
-                     .lower() in qlow]
-            rest = [i for i in census if i not in first]
-            seen = {i["display_name"].lower() for i in first}
-            items = first + [
-                i for i in items if i["display_name"].lower() not in seen
-            ] + rest
+            return []
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fut_a = pool.submit(_arcgis)
+        fut_c = pool.submit(_census)
+        items = fut_a.result()
+        census = fut_c.result()
+    if census:
+        qlow = (query or "").lower()
+        first = [i for i in census
+                 if str((i.get("address") or {}).get("city") or "")
+                 .lower() in qlow]
+        rest = [i for i in census if i not in first]
+        seen = {i["display_name"].lower() for i in first}
+        items = first + [
+            i for i in items if i["display_name"].lower() not in seen
+        ] + rest
     return items
 
 
@@ -1053,6 +1065,9 @@ def _rank_places(results, lat, lon, query=""):
     next door, metres apart) keep the upstream order instead of
     flipping on sub-mile differences."""
     wanted_state = _explicit_state(query)
+    q_tokens = [t for t in re.findall(r"[a-z0-9]+", (query or "").lower())
+                if len(t) > 1]
+    q_norm = " ".join(q_tokens)
 
     def sort_key(item):
         airport = 0 if item.get("airport") else 1
@@ -1073,7 +1088,11 @@ def _rank_places(results, lat, lon, query=""):
                 haversine_miles(lat, lon, float(item["lat"]), float(item["lon"])))
         except (KeyError, TypeError, ValueError):
             dist = float("inf")
-        return (airport, state_match, dist)
+        display = (item.get("display_name") or "").lower()
+        first = display.split(",")[0].strip()
+        exact = 0 if first == q_norm else 1
+        overlap = -sum(1 for t in q_tokens if t in display)
+        return (airport, exact, state_match, overlap, dist)
     return sorted(results, key=sort_key)
 
 
@@ -1141,7 +1160,12 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
             for item in snapshot_results
         ]
     results = []
-    try:
+    # All providers in parallel (owner 2026-12-12: suggestions took
+    # 6-13s because Nominatim, Photon and ArcGIS timeouts stacked
+    # sequentially from Render). Merged + deduped + ranked below;
+    # each call keeps the short timeout, so worst case is one
+    # timeout, not three.
+    def _nominatim():
         url = (
             "https://nominatim.openstreetmap.org/search?format=json"
             "&addressdetails=1&countrycodes=us&limit=" + str(limit)
@@ -1149,34 +1173,27 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
             + "&q=" + urllib.parse.quote(q)
         )
         data = _http_get_json(url, timeout=_SEARCH_TIMEOUT)
-        if not isinstance(data, list):
-            data = []
-    except Exception as exc:
-        # Nominatim request failed: fall back to Photon, same shape.
-        log.warning("place search Nominatim failed for %r, trying Photon: %s",
-                    q, exc)
-        data = None
-    if data is None or not data:
-        # Nominatim failed, or answered with no match at all: ask
-        # Photon, the same real map data in a second source. A
-        # Nominatim empty list is NOT proof the address does not
-        # exist — from Render it answers empty for ordinary US
-        # streets (verified 2026-11-21: "180 Green Acres Road, East
-        # Valley Stream" matches nothing there), while Photon holds
-        # the house. Never invents data: only live Photon features.
-        try:
-            data = _photon_items(q, limit, bias_lat, bias_lon, _SEARCH_TIMEOUT)
-        except Exception as exc2:
-            log.warning("place search Photon failed for %r: %s", q, exc2)
-            data = []
-        if not data:
-            # Both OSM upstreams fail fast from Render (owner report
-            # 2026-12-12, East Meadow/Huntington suggested nothing):
-            # ArcGIS suggest (partial typing) then Census (full house
-            # addresses), independent of OSM egress. See
-            # _fallback_items.
-            data = _fallback_items(
-                q, limit, bias_lat, bias_lon, _SEARCH_TIMEOUT)
+        return data if isinstance(data, list) else []
+
+    def _photon():
+        return _photon_items(q, limit, bias_lat, bias_lon, _SEARCH_TIMEOUT)
+
+    def _fallback():
+        return _fallback_items(q, limit, bias_lat, bias_lon, _SEARCH_TIMEOUT)
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    data = []
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futures = [pool.submit(fn) for fn in (_nominatim, _photon, _fallback)]
+        for fut in futures:
+            try:
+                items = fut.result(timeout=_SEARCH_TIMEOUT + 3)
+            except Exception as exc:
+                log.warning("place search provider failed for %r: %s", q, exc)
+                items = []
+            if items:
+                data.extend(items)
     for raw in data:
         parsed = _parse_place(raw)
         if not parsed:

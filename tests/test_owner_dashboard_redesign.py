@@ -94,13 +94,18 @@ class OwnerRedesignCase(unittest.TestCase):
                         "Bookings", "Payments",
                         "Driver referrals", "Notifications", "Outbox",
                         "Support", "Documents expiring soon",
-                        "Flagged documents", "Danger zone",
-                        "Remove all drivers"):
+                        "Flagged documents"):
             self.assertIn(section, html)
         # Removed 2026-12-10 on owner order ("Drivers rehne doh,
         # baqi sab hata do"): no clear-rides / remove buttons.
+        # Danger zone removed 2026-12-11 on owner go-live order
+        # ("Live karo" fix list): no clear-drivers button either.
         self.assertNotIn("clear-rides", html)
         self.assertNotIn("clear-rides", read("static/js/owner.js"))
+        self.assertNotIn("clear-drivers-btn", html)
+        self.assertNotIn("clear-drivers-btn", read("static/js/owner.js"))
+        self.assertNotIn("Remove all drivers", html)
+        self.assertNotIn("Danger zone", html)
         for el in ("sum-gross", "sum-profit", "sum-owed", "sum-rides",
                    "sum-gross-hint", "sum-rides-hint",
                    "bookings-search", "bookings-body", "bookings-empty",
@@ -131,18 +136,20 @@ class OwnerRedesignCase(unittest.TestCase):
         self.assertIn('"Sent"', js)
         self.assertIn('"Queued"', js)
 
-    # -- danger button: clear-drivers kept + PIN-guarded (clear-rides
-    #    endpoint removed 2026-12-10; its button is frontend Phase 2) --
-    def test_danger_buttons_still_present_and_guarded(self):
+    # -- danger zone: clear-rides endpoint removed 2026-12-10 and the
+    #    clear-drivers button + handler removed 2026-12-11 (owner
+    #    go-live order). The PIN gate + PIN-confirm modal stay (the
+    #    restore-removed-driver flow still uses them). ----------------
+    def test_danger_zone_removed_pin_guard_intact(self):
         html = read("static/owner.html")
         gate = html.index('id="pin-gate"')
         dash = html.index('id="dashboard"')
-        drivers = html.index('id="clear-drivers-btn"')
-        self.assertIn("Remove all drivers", html)
         self.assertGreater(dash, gate)
-        self.assertGreater(drivers, dash)
+        self.assertNotIn("clear-drivers-btn", html)
+        self.assertNotIn("Remove all drivers", html)
+        self.assertNotIn("Danger zone", html)
         js = read("static/js/owner.js")
-        self.assertIn("/api/owner/clear-drivers", js)
+        self.assertNotIn("/api/owner/clear-drivers", js)
         self.assertIn("pin-confirm-modal", js)
         self.assertIn("pin-confirm-input", js)
         self.assertIn("pin: pin", js)

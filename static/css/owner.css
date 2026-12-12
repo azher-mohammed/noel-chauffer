@@ -110,6 +110,28 @@ input, select, textarea { font: inherit; }
 .logout-btn { margin-top: 10px; width: 100%; }
 .mobile-logout { display: none; }
 
+/* ---------- Maths (owner order 2026-12-11) ----------
+   Formula box at the top of Overview + per-ride maths line in the
+   booking detail. Dark-theme version of the preview's box: this
+   dashboard is dark navy/gold, not the light preview shell. */
+.formula-box {
+  background: linear-gradient(160deg, var(--card2), var(--card));
+  border: 1px solid var(--line); border-left: 4px solid var(--gold);
+  border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px;
+}
+.formula-title { font-size: 17px; color: var(--gold2); margin-bottom: 8px; font-weight: 650; }
+.formula-line { font-size: 14.5px; color: var(--text); margin-top: 4px; }
+.formula-line strong { color: var(--gold2); font-weight: 600; }
+.math-line {
+  background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--gold);
+  border-radius: 10px; padding: 12px 16px; margin-top: 16px; font-size: 15px; overflow-wrap: break-word;
+}
+/* Totals cards: second row under Overview, same stat-card look. */
+.totals-cards { margin-top: 16px; }
+/* Exact photo logo in the sidebar brand. */
+.sidebar .brand .wordmark-logo { display: block; height: 34px; width: auto; background: #0b0b0c; border-radius: 4px; padding: 3px 6px; box-sizing: border-box; }
+.sidebar .brand small { display: block; margin-top: 8px; }
+
 /* ---------- main ---------- */
 main.wrap { flex: 1; padding: 30px 34px 90px; max-width: 1440px; margin: 0 auto; width: 100%; min-width: 0; }
 .tab-panel { animation: fade .35s ease; }

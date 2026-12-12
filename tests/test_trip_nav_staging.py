@@ -103,6 +103,14 @@ class TripNavStagingCase(unittest.TestCase):
         self.assertIn(
             "tripNavDestination(state.stageIndex, t.pickup, t.dropoff)", helper)
 
+    def test_chooser_still_uses_staged_destination(self):
+        # The chooser is now the driver's only navigation route, so
+        # it must still stage pickup vs drop-off.
+        driver_js = read("static/js/driver.js")
+        helper = extract_function(driver_js, "function maybeShowNavChooser(advancedStage)")
+        self.assertIn(
+            "tripNavDestination(state.stageIndex, t.pickup, t.dropoff)", helper)
+
     @unittest.skipUnless(shutil.which("node"), "node required to execute the JS helpers")
     def test_staged_destination_executes_correctly(self):
         """Run the REAL tripNavDestination from driver.js under node:

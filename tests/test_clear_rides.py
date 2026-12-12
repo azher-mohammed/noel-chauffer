@@ -1,3 +1,4 @@
+
 """Tests that the owner-only "Clear all rides" endpoint is GONE
 (owner decision 2026-12-10, dashboard Phase 2): POST
 /api/owner/clear-rides was removed, so rides and every ride-related

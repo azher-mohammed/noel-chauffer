@@ -4342,8 +4342,18 @@ def _booking_week(booking):
 def _week_summary(week, bookings):
     """JSON summary for one payout week. `bookings` are that week's
     eligible trips. A week is paid only when it has trips and every
-    one of them has been marked paid."""
+    one of them has been marked paid.
+
+    The maths breakdown uses the same live formulas as the per-ride
+    profit: fares = sum of fare_total, waiting = sum of waiting
+    charges, tax = sum of stored/recomputed tax, driver pay = sum of
+    driver earnings (slab pay + toll), profit = fares + waiting -
+    driver pay - tax."""
     total = sum((money(b.driver_earnings) for b in bookings), Decimal("0.00"))
+    fares = sum((money(b.fare_total) for b in bookings), Decimal("0.00"))
+    waiting = sum((money(b.waiting_charge) for b in bookings), Decimal("0.00"))
+    tax = sum((booking_tax(b) for b in bookings), Decimal("0.00"))
+    profit = sum((booking_profit(b) for b in bookings), Decimal("0.00"))
     paid = bool(bookings) and all(b.payout_paid for b in bookings)
     return {
         "index": week["index"],
@@ -4352,6 +4362,10 @@ def _week_summary(week, bookings):
         "due_date": week["due_date"].isoformat(),
         "ride_count": len(bookings),
         "total_earnings": num(total),
+        "total_fares": num(fares),
+        "total_waiting": num(waiting),
+        "total_tax": num(tax),
+        "total_profit": num(profit),
         "paid": paid,
         "status": "paid" if paid else "unpaid",
     }
@@ -8662,7 +8676,7 @@ def driver_earnings_statement():
     """CSV download of the signed-in driver's own earnings.
 
     ?week_index=N limits it to that payout week (same anchored
-    2026-11-16 weeks as /earnings, due start + 7 days);
+    2026-11-16 weeks as /earnings, due start + 14 days);
     ?week=current is the week containing today (New York);
     no parameter (or ?week=all) is every completed, non-refunded
     ride. Columns: date,booking_id,route,earnings,payout_status.
@@ -8919,7 +8933,7 @@ def driver_notifications():
             })
 
     # Unpaid payout weeks due within 3 days or overdue (anchored
-    # weeks, due start + 7 days — unchanged).
+    # weeks, due start + 14 days — unchanged).
     eligible = _payout_eligible(
         Booking.query.filter_by(accepted_driver_id=driver.id,
                                 status="completed").all())
@@ -9042,7 +9056,7 @@ def driver_profile_edit():
 # ------------------------------------------------- driver payout setup ---
 # Driver payout setup for Uber-like payments (owner decisions
 # 2026-11-20, voice calls). Two separate pieces:
-# - WEEKLY payout (free default, due 7 days after the week starts):
+# - WEEKLY payout (free default, due 14 days after the week starts):
 #   needs a valid BANK account — routing number + account number are
 #   COMPULSORY. The driver enters them in Stripe's hosted Connect
 #   onboarding flow, so the details go to Stripe only and are never
@@ -9328,12 +9342,36 @@ def owner_summary():
     counts = {}
     for (status,) in db.session.query(Booking.status).all():
         counts[status] = counts.get(status, 0) + 1
+    # Totals for the dashboard maths (owner order 2026-12-11): all
+    # from the real booking records, never sample numbers. "Today"
+    # and "upcoming" use the America/New_York calendar date.
+    from datetime import date as _date
+    try:
+        from zoneinfo import ZoneInfo as _ZoneInfo
+        _today = datetime.now(_ZoneInfo("America/New_York")).date()
+    except Exception:
+        _today = _date.today()
+    _today_str = _today.isoformat()
+    _active = ("awaiting_payment", "offered", "accepted", "en_route",
+               "arrived", "in_progress")
+    _all = Booking.query.all()
+    _total_bookings = len(_all)
+    _today_bookings = sum(1 for b in _all if b.date == _today_str)
+    _upcoming = sum(1 for b in _all
+                    if b.status in _active and (b.date or "") >= _today_str)
     return jsonify({
         "gross": num(gross),
         "profit": num(gross - driver_owed),
         "driver_owed": num(driver_owed),
         "tax_collected": num(tax_collected),
         "counts": counts,
+        "total_bookings": _total_bookings,
+        "today_bookings": _today_bookings,
+        "upcoming": _upcoming,
+        "completed": counts.get("completed", 0),
+        "cancelled": counts.get("cancelled", 0),
+        "total_revenue": num(gross),
+        "pending_payments": num(driver_owed),
     })
 
 
@@ -10016,8 +10054,8 @@ def owner_payouts():
     """Per-driver, per-week payout totals. Owner PIN session required.
 
     Only completed, non-refunded trips appear. Each week's payout
-    comes due 7 days after the week starts (week 0 due Nov 23,
-    week 1 due Nov 30, week 2 due Dec 7, ...); a week is paid when
+    comes due 14 days after the week starts (week 1, Nov 16-22, due
+    Nov 30; week 2, Nov 23-29, due Dec 7; ...); a week is paid when
     every trip in it has been marked paid. Tracking only — no money
     moves here.
     """

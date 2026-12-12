@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 470 64" role="img" aria-label="Noel Chauffer">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2d98a"/>
+      <stop offset="0.45" stop-color="#d4af37"/>
+      <stop offset="1" stop-color="#a8861d"/>
+    </linearGradient>
+  </defs>
+  <!-- N + sedan side profile: pointed front tip, hood, cabin arch, sweeping tail -->
+  <path d="M2 40 C 16 28, 34 22, 52 24 C 70 26, 84 30, 94 38"
+        fill="none" stroke="url(#gold)" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M8 48 C 26 38, 48 34, 64 34 C 76 34, 86 36, 92 40"
+        fill="none" stroke="url(#gold)" stroke-width="1.2" opacity="0.75" stroke-linecap="round"/>
+  <path d="M56 32 C 68 26, 82 27, 90 33 C 83 38, 70 39, 60 36"
+        fill="none" stroke="url(#gold)" stroke-width="1.2" opacity="0.9" stroke-linecap="round"/>
+  <text x="48" y="52" text-anchor="middle"
+        font-family="Didot, 'Playfair Display', 'Times New Roman', Georgia, serif"
+        font-size="52" fill="url(#gold)">N</text>
+  <text x="106" y="43"
+        font-family="Didot, 'Playfair Display', 'Times New Roman', Georgia, serif"
+        font-size="27" letter-spacing="4" fill="url(#gold)">NOEL CHAUFFER</text>
+</svg>

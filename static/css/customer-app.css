@@ -17,8 +17,8 @@
   --black: #0b0b0c;
   --blue: #5b9bd5;
   --ink: #161617;
-  --gold: #9a9a9a;
-  --gold-soft: #d8d8d8;
+  --gold: #c9a227;
+  --gold-soft: #e8d9a0;
   --wordmark-gold: #D4AF37;
   --white: #ffffff;
   --paper: #f7f5f0;
@@ -538,7 +538,7 @@ input, select { font: inherit; }
 
 /* Paused notice: dark, not the pale yellow box (owner decision 2026-11-20).
    The message text stays exactly as it was. */
-.paused-notice { background: #1c1c1e; border: 1px solid #888888; color: #fff; border-radius: 8px; padding: 12px 14px; font-weight: 600; }
+.paused-notice { background: #1c1c1e; border: 1px solid #c9a227; color: #fff; border-radius: 8px; padding: 12px 14px; font-weight: 600; }
 
 /* ---- Blacklane-style booking form + class page (owner 2026-11-22) ----
    Dark suggestion box with type icons, dark November-calendar date
@@ -706,3 +706,6 @@ html[dir="rtl"] .field select, html[dir="rtl"] .field textarea,
 html[dir="rtl"] input, html[dir="rtl"] select, html[dir="rtl"] textarea { text-align: right; }
 html[dir="rtl"] .noel-lang-btn-label { text-align: right; }
 html[dir="rtl"] .noel-lang-search { text-align: right; }
+
+/* Master redesign 2026-12-11: exact photo logo in the header. */
+.wordmark-logo, .brand img { display: block; height: 34px; width: auto; }

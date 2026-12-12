@@ -2248,6 +2248,7 @@
     setTimeout(function () { if (state.map) state.map.invalidateSize(); }, 150);
   }
 
+
   /* ---------- Chat widget (scripted answers only) ---------- */
   /* The support widget is a SEPARATE chat from the ride chat above:
      it is available always, with no booking and no trip. Its element

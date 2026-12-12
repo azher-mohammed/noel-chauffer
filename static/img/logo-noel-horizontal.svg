@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 130" role="img" aria-label="Noel Chauffer — Your Premier Chauffeur Service in New York">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2d98a"/>
+      <stop offset="0.45" stop-color="#d4af37"/>
+      <stop offset="1" stop-color="#a8861d"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="130" fill="#0b0b0c"/>
+  <!-- Small N + sedan side profile mark (left), same motif as the stacked logo -->
+  <path d="M8 52 C 28 34, 52 26, 76 28 C 100 30, 118 36, 132 46"
+        fill="none" stroke="url(#gold)" stroke-width="3" stroke-linecap="round"/>
+  <path d="M16 62 C 40 50, 66 44, 88 44 C 106 44, 122 48, 130 52"
+        fill="none" stroke="url(#gold)" stroke-width="1.2" opacity="0.75" stroke-linecap="round"/>
+  <path d="M78 40 C 94 33, 112 34, 122 41 C 114 47, 98 48, 86 45"
+        fill="none" stroke="url(#gold)" stroke-width="1.4" opacity="0.9" stroke-linecap="round"/>
+  <text x="70" y="58" text-anchor="middle"
+        font-family="Didot, 'Playfair Display', 'Times New Roman', Georgia, serif"
+        font-size="52" fill="url(#gold)">N</text>
+  <line x1="170" y1="46" x2="215" y2="46" stroke="url(#gold)" stroke-width="2"/>
+  <line x1="685" y1="46" x2="730" y2="46" stroke="url(#gold)" stroke-width="2"/>
+  <text x="450" y="58" text-anchor="middle"
+        font-family="Didot, 'Playfair Display', 'Times New Roman', Georgia, serif"
+        font-size="40" letter-spacing="8" fill="url(#gold)">NOEL CHAUFFER</text>
+  <text x="450" y="104" text-anchor="middle"
+        font-family="Georgia, 'Times New Roman', serif" font-style="italic"
+        font-size="22" fill="#ffffff">Your Premier Chauffeur Service in New York</text>
+</svg>

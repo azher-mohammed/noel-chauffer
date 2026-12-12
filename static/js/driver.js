@@ -2987,7 +2987,7 @@
   }
 
   /* ---------- Payout setup (Stripe Connect) ---------- */
-  /* Weekly payout (free, due 7 days after the week starts) needs a
+  /* Weekly payout (free, due 14 days after the week starts) needs a
      bank account on file; instant cash-out needs a linked debit
      card. Bank details are entered in Stripe's hosted onboarding
      only — never in this app and never sent to Noel. PAUSED (owner
@@ -3015,13 +3015,13 @@
     }
     if (s.payouts_enabled) {
       statusEl.textContent = "Weekly payouts are set up.";
-      weeklyNote.textContent = "Your weekly payout is free and comes due 7 days after the week starts.";
+      weeklyNote.textContent = "Your weekly payout is free and comes due 14 days after the week starts.";
     } else if (s.bank_on_file) {
       statusEl.textContent = "Bank on file. Finish setup to turn payouts on.";
-      weeklyNote.textContent = "Weekly payout (free, due 7 days after the week starts) needs a bank account on file.";
+      weeklyNote.textContent = "Weekly payout (free, due 14 days after the week starts) needs a bank account on file.";
     } else {
       statusEl.textContent = "Payouts are not set up yet.";
-      weeklyNote.textContent = "Weekly payout (free, due 7 days after the week starts) needs a bank account on file.";
+      weeklyNote.textContent = "Weekly payout (free, due 14 days after the week starts) needs a bank account on file.";
     }
     if (setupBtn) setupBtn.textContent = s.connect_account ? "Update payout setup" : "Set up payouts";
     var card = (s.debit_cards && s.debit_cards.length) ? s.debit_cards[0] : null;

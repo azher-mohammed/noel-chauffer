@@ -392,6 +392,23 @@
     if (active !== null && active !== undefined) bits.push(active + " active");
     if (cancelled !== null && cancelled !== undefined) bits.push(cancelled + " cancelled");
     $("sum-rides-hint").textContent = bits.join(" · ");
+    /* Totals cards (owner order 2026-12-11): all from the real records,
+       via the new /api/owner/summary fields. */
+    var setVal = function (id, v) {
+      var el = $(id);
+      if (el) el.textContent = (v === null || v === undefined) ? "—" : String(v);
+    };
+    var setMoney = function (id, v) {
+      var el = $(id);
+      if (el) el.textContent = money(v);
+    };
+    setVal("sum-total-bookings", pick(inner, ["total_bookings", "total_rides", "booking_count", "bookings"]));
+    setVal("sum-today-bookings", pick(inner, ["today_bookings", "today", "todays_bookings"]));
+    setVal("sum-upcoming", pick(inner, ["upcoming", "upcoming_rides"]));
+    setVal("sum-completed", completed);
+    setVal("sum-cancelled", cancelled);
+    setMoney("sum-revenue", pick(inner, ["total_revenue", "gross", "gross_revenue", "revenue"]));
+    setMoney("sum-pending", pick(inner, ["pending_payments", "driver_owed", "driver_payable", "owed_to_drivers"]));
     /* Pending-payments card falls back to driver_owed until the
        analytics cards arrive. */
     if (!analyticsCards) {
@@ -665,6 +682,7 @@
       waiting: pick(b, ["waiting_charge", "waiting"]) !== null ? pick(b, ["waiting_charge", "waiting"]) : pick(inv, ["waiting_charge"]),
       extra: pick(b, ["extra_distance_charge", "extra_distance"]) !== null ? pick(b, ["extra_distance_charge", "extra_distance"]) : pick(inv, ["extra_distance_charge"]),
       profit: pick(b, ["profit", "owner_profit", "net"]),
+      tax: pick(b, ["tax"]),
       referral_discount: pick(b, ["referral_discount"])
     };
   }
@@ -765,6 +783,7 @@
         '<td class="num" data-label="Toll">' + esc(money(f.toll)) + "</td>" +
         '<td class="num" data-label="Waiting">' + esc(money(f.waiting)) + "</td>" +
         '<td class="num" data-label="Extra dist.">' + esc(money(f.extra)) + "</td>" +
+        '<td class="num" data-label="Tax">' + esc(money(f.tax)) + "</td>" +
         '<td class="num profit-num" data-label="Net profit">' + esc(money(f.profit)) + "</td>" +
         '<td data-label="Status">' + statusPill(b.status) + "</td>" +
         '<td data-label="Toll entry"><span class="toll-entry">' +
@@ -931,8 +950,17 @@
           (b.extra_miles !== null && b.extra_miles !== undefined
             ? " (" + esc(String(b.extra_miles)) + " extra miles)" : "") +
           '</span><span class="amt">' + esc(money(f.extra)) + "</span></div>" +
+        '<div class="row"><span>Tax</span><span class="amt">' + esc(money(f.tax)) + "</span></div>" +
         '<div class="row total"><span>Net profit</span><span class="amt">' + esc(money(f.profit)) + "</span></div>" +
-      "</div>";
+      "</div>" +
+      /* Per-ride maths (owner order 2026-12-11): the formula with
+         this ride's own numbers, so the profit is never a mystery
+         total. Customer paid = fare total; profit = fare total +
+         waiting − driver pay − tax. */
+      "<div class=\"math-line\">Maths: " + esc(money(f.paid)) + " fare total + " +
+      esc(money(f.waiting)) + " waiting − " + esc(money(f.driver)) +
+      " driver pay (slab + toll) − " + esc(money(f.tax)) + " tax = " +
+      esc(money(f.profit)) + " profit</div>";
     panel.querySelector(".detail-close").addEventListener("click", closeBookingDetail);
 
     /* Toll edit (kept from the old dashboard; the server refuses
@@ -1220,7 +1248,7 @@
   });
 
   /* ---------- Driver payouts (Payments tab) ----------
-     Weekly tallies per driver, each due 7 days after its week
+     Weekly tallies per driver, each due 14 days after its week
      starts. Mark-as-paid asks in a confirmation modal first;
      the statement link downloads that week's CSV. */
   function loadPayouts() {
@@ -1275,6 +1303,10 @@
             '<td data-label="Payout week">' + esc(fmtDate(p.start)) + " – " + esc(fmtDate(p.end)) + "</td>" +
             '<td data-label="Due date">' + esc(fmtDate(p.due_date)) + "</td>" +
             '<td class="num" data-label="Rides">' + esc(String(pick(p, ["ride_count", "rides"]) || 0)) + "</td>" +
+            '<td class="num" data-label="Fares">' + esc(money(pick(p, ["total_fares", "fares"]))) + "</td>" +
+            '<td class="num" data-label="Waiting">' + esc(money(pick(p, ["total_waiting", "waiting"]))) + "</td>" +
+            '<td class="num" data-label="Tax">' + esc(money(pick(p, ["total_tax", "tax"]))) + "</td>" +
+            '<td class="num" data-label="Owner profit">' + esc(money(pick(p, ["total_profit", "profit"]))) + "</td>" +
             '<td class="num" data-label="Amount" style="font-weight:650">' +
               esc(money(pick(p, ["total_earnings", "total", "amount"]))) + "</td>" +
             '<td data-label="Status"><span class="pill ' + (paid ? "paid" : "unpaid") + '">' +
@@ -1654,36 +1686,6 @@
       .then(function (res) { done(res); })
       .catch(function () { done({ ok: false, status: 0, j: {} }); });
   }
-
-  /* ---------- Remove all drivers (Drivers tab danger zone) ---------- */
-  $("clear-drivers-btn").addEventListener("click", function () {
-    openPinConfirm("Enter PIN to remove all drivers",
-      "This removes every driver registration, document and profile photo. Ride history is kept, but bookings will no longer show a driver. Drivers must re-register. This cannot be undone.",
-      function (pin, finish) {
-        var btn = $("clear-drivers-btn");
-        btn.disabled = true;
-        postWithPin("/api/owner/clear-drivers", pin, function (res) {
-          btn.disabled = false;
-          if (res.status === 401) { finish(true); return; }
-          finish(false);
-          if (!res.ok) { toast("Could not remove the drivers."); return; }
-          var d = res.j.deleted || {};
-          toast("Removed " + (d.drivers || 0) + " driver(s), " +
-            (d.documents || 0) + " document(s) and " +
-            (d.booking_exclusions || 0) + " exclusion(s). " +
-            (d.bookings_unlinked || 0) + " booking(s) unlinked. Ride history was kept.");
-          loadSummaryThenEnterSoft();
-          loadAnalytics();
-          loadBookings();
-          loadPayouts();
-          loadAlerts();
-          loadOutbox();
-          loadDrivers();
-          loadDriverStats();
-          loadRemovedDrivers();
-        });
-      });
-  });
 
   /* ---------- Removed drivers + Restore ----------
      Every driver removed from the dashboard leaves a snapshot in

@@ -114,10 +114,10 @@ class RoundTripCase(unittest.TestCase):
         self.assertNotIn("The gold standard of private travel.", html)
         self.assertNotIn("Diverse Fleet", html)
         self.assertIn("Chat with us", html)
-        # Hero: photo logo kept, headline + subtitle removed
-        # (owner 2026-12-11). Header + footer logo also kept.
-        self.assertIn("hero-logo", html)
-        self.assertEqual(html.count("logo-noel-photo.jpg"), 3)
+        # Hero: big photo-logo block removed, headline + subtitle
+        # removed (owner 2026-12-11). Header + footer logo kept.
+        self.assertNotIn("hero-logo", html)
+        self.assertEqual(html.count("logo-noel-photo.jpg"), 2)
         self.assertNotIn("Travel in Comfort.", html)
         self.assertNotIn("Arrive in Style.", html)
         self.assertNotIn("Premium Chauffeur Services Across New York.", html)

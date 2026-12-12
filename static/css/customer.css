@@ -1175,7 +1175,6 @@ html[dir="rtl"] .noel-lang-search { text-align: right; }
 @media (max-width: 760px) { .page-hero-title { font-size: 30px; } .page-hero-sub { font-size: 16px; } }
 
 /* Logo + poster style (master redesign 2026-12-11, preview only). */
-.hero-logo { display: block; width: 320px; height: auto; margin: 0 auto 18px; filter: drop-shadow(0 4px 16px rgba(0,0,0,0.5)); }
 .hero-band h1 .gold-line { color: var(--gold); }
 .wordmark-logo { display: block; height: 34px; width: auto; background: #0b0b0c; border-radius: 4px; padding: 3px 6px; box-sizing: border-box; }
 .footer-logo { display: block; width: min(360px, 80vw); height: auto; }

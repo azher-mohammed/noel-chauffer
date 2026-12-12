@@ -198,6 +198,34 @@ class SecondJobOfferCase(unittest.TestCase):
         self.assertEqual(self.accept(token, first["id"]).status_code, 200)
         self.assertIn(later["id"], self.offer_ids(token))
 
+    def test_offer_shows_while_heading_to_pickup_and_queues(self):
+        # Owner 2026-12-12: "if am getting another job while i was
+        # to head to pic up i should see another job" — en_route (and
+        # arrived / in_progress) must not hide a non-overlapping
+        # offer, and accepting it queues it without touching the
+        # current trip. Bookings 120/121 shape: 10:00 then 14:00.
+        for status in ("en_route", "arrived", "in_progress"):
+            with self.subTest(status=status):
+                self.setUp()
+                _, token = self.register_driver()
+                first = self.book(time="10:00")
+                later = self.book(time="14:00")
+                self.pay(first["id"])
+                self.pay(later["id"])
+                self.assertEqual(self.accept(token, first["id"]).status_code, 200)
+                self.set_status(first["id"], status)
+                offers = {o["booking_id"]: o for o in self.offers(token)}
+                self.assertIn(later["id"], offers)
+                # Earnings visible before Accept on the second job.
+                self.assertIsNotNone(offers[later["id"]]["earnings"])
+                resp = self.accept(token, later["id"])
+                self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
+                self.assertEqual(self.booking_status(first["id"]), status)
+                self.assertEqual(self.booking_status(later["id"]), "accepted")
+                self.assertIn(later["id"], self.next_job_ids(token))
+                active = self.active_trip(token)
+                self.assertEqual(active["id"], first["id"])
+
     def test_overlapping_offer_stays_hidden_during_trip(self):
         # The overlap rule is unchanged: an overlapping second job is
         # hidden from offers (it must never be acceptable), on the

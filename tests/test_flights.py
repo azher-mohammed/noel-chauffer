@@ -249,8 +249,8 @@ class TestDriverFlightPayloads(FlightsApiTestCase):
         self.assertEqual(trip["flight_number"], "EK215")
         self.assertEqual(trip["airline_name"], "Emirates")
         self.assertEqual(trip["terminal"], "Terminal 4 Arrivals")
-        self.assertNotIn("earnings", trip)
-        self.assertNotIn("toll", trip)
+        self.assertIn("earnings", trip)
+        self.assertIn("toll", trip)
         self.assertFalse(FORBIDDEN_KEYS & set(trip.keys()))
 
         resp = self.client.get("/api/drivers/me/active-trip", headers=headers)

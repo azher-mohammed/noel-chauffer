@@ -199,8 +199,8 @@ class PayBeforeDispatchCase(unittest.TestCase):
                                  headers={"X-Driver-Token": token}).get_json()
         self.assertEqual(len(offers), 1)
         self.assertEqual(offers[0]["booking_id"], booking["id"])
-        self.assertNotIn("earnings", offers[0])
-        self.assertNotIn("toll", offers[0])
+        self.assertIn("earnings", offers[0])
+        self.assertIn("toll", offers[0])
         self.assertFalse(FORBIDDEN_KEYS & set(offers[0]))
 
     def test_double_pay_rejected(self):
@@ -429,8 +429,8 @@ class PayBeforeDispatchCase(unittest.TestCase):
         offers = self.client.get("/api/drivers/me/offers",
                                  headers={"X-Driver-Token": token}).get_json()
         self.assertEqual(len(offers), 1)
-        self.assertNotIn("earnings", offers[0])
-        self.assertNotIn("toll", offers[0])
+        self.assertIn("earnings", offers[0])
+        self.assertIn("toll", offers[0])
         self.assertFalse(FORBIDDEN_KEYS & set(offers[0]))
         resp = self.client.post(f"/api/drivers/me/offers/{booking['id']}/accept",
                                 headers={"X-Driver-Token": token})
@@ -443,7 +443,7 @@ class PayBeforeDispatchCase(unittest.TestCase):
         earn = self.client.get("/api/drivers/me/earnings",
                                headers={"X-Driver-Token": token}).get_json()
         self.assertEqual(earn["completed_rides"], 1)
-        self.assertNotIn("total_earnings", earn)
+        self.assertIn("total_earnings", earn)
 
     def test_referral_total_shown_and_paid(self):
         first = self.book()
@@ -467,8 +467,8 @@ class PayBeforeDispatchCase(unittest.TestCase):
                                 headers={"X-Driver-Token": token})
         trip = resp.get_json()["booking"]
         self.assertFalse(FORBIDDEN_KEYS & set(trip))
-        self.assertNotIn("earnings", trip)
-        self.assertNotIn("toll", trip)
+        self.assertIn("earnings", trip)
+        self.assertIn("toll", trip)
         active = self.client.get("/api/drivers/me/active-trip",
                                  headers={"X-Driver-Token": token}).get_json()["booking"]
         self.assertFalse(FORBIDDEN_KEYS & set(active))

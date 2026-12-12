@@ -264,8 +264,8 @@ class PausedCase(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertNotIn("total", rows[0])
 
-    # -- no money reaches the driver ----------------------------------------
-    def test_offers_have_no_earnings_or_toll(self):
+    # -- driver earnings reach the driver (owner 2026-12-12) ---
+    def test_offers_show_earnings_and_toll(self):
         _driver, token = self.register_driver()
         booking_id = self.make_paid_booking()
         resp = self.client.get("/api/drivers/me/offers",
@@ -274,26 +274,26 @@ class PausedCase(unittest.TestCase):
         offers = resp.get_json()
         self.assertEqual(len(offers), 1)
         self.assertEqual(offers[0]["booking_id"], booking_id)
-        self.assertNotIn("earnings", offers[0])
-        self.assertNotIn("toll", offers[0])
+        self.assertIn("earnings", offers[0])
+        self.assertIn("toll", offers[0])
         self.assertIn("pickup", offers[0])
         self.assertIn("time", offers[0])
 
-    def test_accept_and_active_trip_have_no_money(self):
+    def test_accept_and_active_trip_show_earnings(self):
         _driver, token = self.register_driver()
         booking_id = self.make_paid_booking()
         resp = self.client.post(f"/api/drivers/me/offers/{booking_id}/accept",
                                 headers={"X-Driver-Token": token})
         self.assertEqual(resp.status_code, 200)
         accepted = resp.get_json()["booking"]
-        self.assertNotIn("earnings", accepted)
-        self.assertNotIn("toll", accepted)
+        self.assertIn("earnings", accepted)
+        self.assertIn("toll", accepted)
         resp = self.client.get("/api/drivers/me/active-trip",
                                headers={"X-Driver-Token": token})
         self.assertEqual(resp.status_code, 200)
         trip = resp.get_json()["booking"]
-        self.assertNotIn("earnings", trip)
-        self.assertNotIn("toll", trip)
+        self.assertIn("earnings", trip)
+        self.assertIn("toll", trip)
 
     def test_existing_ride_still_completes_without_money(self):
         _driver, token = self.register_driver()
@@ -306,7 +306,7 @@ class PausedCase(unittest.TestCase):
             booking = app_module.db.session.get(app_module.Booking, booking_id)
             self.assertEqual(booking.status, "completed")
 
-    def test_driver_earnings_has_no_amounts(self):
+    def test_driver_earnings_shows_amounts(self):
         _driver, token = self.register_driver()
         booking_id = self.make_paid_booking()
         self.client.post(f"/api/drivers/me/offers/{booking_id}/accept",
@@ -316,12 +316,14 @@ class PausedCase(unittest.TestCase):
                                headers={"X-Driver-Token": token})
         self.assertEqual(resp.status_code, 200)
         body = resp.get_json()
-        self.assertNotIn("total_earnings", body)
+        self.assertIn("total_earnings", body)
         self.assertEqual(body["completed_rides"], 1)
         self.assertEqual(len(body["rides"]), 1)
-        self.assertNotIn("earnings", body["rides"][0])
+        self.assertIn("earnings", body["rides"][0])
         for week in body["weeks"]:
-            self.assertNotIn("total_earnings", week)
+            self.assertIn("total_earnings", week)
+            self.assertNotIn("total_fares", week)
+            self.assertNotIn("total_profit", week)
             self.assertIn("due_date", week)
             self.assertIn("paid", week)
 

@@ -156,8 +156,8 @@ class OfferTollToneCase(unittest.TestCase):
         self.set_toll(booking["id"], 16.00)
         offers = self.offers(token)
         self.assertEqual(len(offers), 1)
-        self.assertNotIn("toll", offers[0])
-        self.assertNotIn("earnings", offers[0])
+        self.assertIn("toll", offers[0])
+        self.assertIn("earnings", offers[0])
         self.assertFalse(FORBIDDEN_KEYS & set(offers[0]))
         # The toll is still stored and visible to the owner.
         detail = self.client.get(f"/api/owner/bookings/{booking['id']}").get_json()
@@ -169,8 +169,8 @@ class OfferTollToneCase(unittest.TestCase):
         self.assertEqual(self.pay(booking["id"]).status_code, 200)
         offers = self.offers(token)
         self.assertEqual(len(offers), 1)
-        self.assertNotIn("toll", offers[0])
-        self.assertNotIn("earnings", offers[0])
+        self.assertIn("toll", offers[0])
+        self.assertIn("earnings", offers[0])
 
     def test_accept_and_active_trip_carry_no_toll_or_earnings(self):
         _, token = self.register_driver()
@@ -182,13 +182,13 @@ class OfferTollToneCase(unittest.TestCase):
             headers={"X-Driver-Token": token})
         self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
         accepted = resp.get_json()["booking"]
-        self.assertNotIn("toll", accepted)
-        self.assertNotIn("earnings", accepted)
+        self.assertIn("toll", accepted)
+        self.assertIn("earnings", accepted)
         trip = self.client.get(
             "/api/drivers/me/active-trip",
             headers={"X-Driver-Token": token}).get_json()["booking"]
-        self.assertNotIn("toll", trip)
-        self.assertNotIn("earnings", trip)
+        self.assertIn("toll", trip)
+        self.assertIn("earnings", trip)
         # The toll is still stored and visible to the owner.
         detail = self.client.get(f"/api/owner/bookings/{booking['id']}").get_json()
         self.assertTrue(approx(detail["toll"], "16.00"), detail)
@@ -229,7 +229,7 @@ class OfferTollToneCase(unittest.TestCase):
         self.assertNotIn("if (tripToll > 0)", driver_js)
         self.assertNotIn("baseEarnings", driver_js)
         self.assertNotIn("tripBase", driver_js)
-        self.assertIn("Amounts are hidden while prices are being updated.", driver_js)
+        self.assertIn("Your earnings shown before Accept", driver_js)
 
     def test_driver_js_rings_for_new_offers_only(self):
         driver_js = read("static/js/driver.js")

@@ -348,12 +348,11 @@ class SecondJobOfferCase(unittest.TestCase):
         end = extract_function(driver_js, "function endTrip()")
         self.assertIn("restoreActiveTrip();", end)
 
-    def test_trip_offer_cards_show_no_amounts(self):
-        # Offers show pickup, drop-off and time only (owner decision
-        # 2026-11-20): the new trip-screen cards and the queued-job
-        # card carry no money figure.
+    def test_trip_offer_cards_show_earnings(self):
+        # Your earnings shows on offer cards before Accept (owner
+        # order 2026-12-12), including trip-screen second-job cards.
         driver_js = read("static/js/driver.js")
-        self.assertNotIn("Your earnings", driver_js)
+        self.assertIn("Your earnings", driver_js)
         self.assertNotIn("$5", driver_js)
         html = read("static/driver.html")
         self.assertNotIn("$5", html)

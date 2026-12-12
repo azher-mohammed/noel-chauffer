@@ -537,10 +537,10 @@ class ClassApiCase(unittest.TestCase):
         self.assertEqual([o["booking_id"] for o in suv_offers], [suv_booking["id"]])
         self.assertEqual(sedan_offers[0]["vehicle_class_label"], "Business Class")
         self.assertEqual(suv_offers[0]["vehicle_class_label"], "Business SUV")
-        self.assertNotIn("earnings", sedan_offers[0])
-        self.assertNotIn("toll", sedan_offers[0])
-        self.assertNotIn("earnings", suv_offers[0])
-        self.assertNotIn("toll", suv_offers[0])
+        self.assertIn("earnings", sedan_offers[0])
+        self.assertIn("toll", sedan_offers[0])
+        self.assertIn("earnings", suv_offers[0])
+        self.assertIn("toll", suv_offers[0])
 
     def test_accept_enforces_class_match(self):
         _, sedan_token = self.register_driver("Cadillac CT6")
@@ -604,8 +604,8 @@ class ClassApiCase(unittest.TestCase):
                                 headers={"X-Driver-Token": suv_token})
         trip = resp.get_json()["booking"]
         self.assertFalse(FORBIDDEN_KEYS & set(trip), str(trip))
-        self.assertNotIn("earnings", trip)
-        self.assertNotIn("toll", trip)
+        self.assertIn("earnings", trip)
+        self.assertIn("toll", trip)
         active = self.client.get("/api/drivers/me/active-trip",
                                  headers={"X-Driver-Token": suv_token}).get_json()["booking"]
         self.assertFalse(FORBIDDEN_KEYS & set(active), str(active))
@@ -618,7 +618,7 @@ class ClassApiCase(unittest.TestCase):
             self.assertFalse(FORBIDDEN_KEYS & set(week), str(week))
         for ride in earn["rides"]:
             self.assertFalse(FORBIDDEN_KEYS & set(ride), str(ride))
-        self.assertNotIn("total_earnings", earn)
+        self.assertIn("total_earnings", earn)
         # The sedan driver never saw the SUV booking at all.
         self.assertEqual(self.client.get("/api/drivers/me/offers",
                                          headers={"X-Driver-Token": sedan_token}).get_json(), [])

@@ -2,8 +2,9 @@
    Simple, like the driver app: jobs + earnings + driver app badges
    only. Same sign-in and same data as /driver, so a driver signed
    in on the driver app stays signed in here (same token key).
-   A job offer shows pickup, drop-off and time only — no amounts —
-   exactly like the driver app. Earnings are the driver's own pay
+   A job offer shows pickup, drop-off, time and the driver's
+   own earnings before Accept (owner order 2026-12-12), exactly
+   like the driver app. Earnings are the driver's own pay
    only: no customer payment figures are ever rendered here, even
    if a payload carries them. */
 (function () {
@@ -461,9 +462,11 @@
       if (cls) when += (when ? " · " : "") + cls;
       if (o.ride_type === "hourly") when += (when ? " · " : "") + "By the hour" + (o.hours ? " · " + o.hours + " hour(s)" : "");
       else if (o.is_return) when += (when ? " · " : "") + "Return trip";
-      /* Offers show pickup, drop-off and time only — no amounts. */
+      /* Your earnings before Accept (owner order 2026-12-12). */
+      var earn = pickNumber(o, ["earnings", "driver_earnings"]);
       var html = '<div class="route">' + route + "</div>" +
-        '<div class="when">' + esc(when) + "</div>";
+        '<div class="when">' + esc(when) + "</div>" +
+        (earn !== null ? '<div class="when"><span>Your earnings</span> <b>' + esc(money(earn)) + "</b></div>" : "");
       if (o.route_url) {
         html += '<a class="route-link" href="' + esc(o.route_url) + '" target="_blank" rel="noopener">Google Maps ↗</a>';
       }

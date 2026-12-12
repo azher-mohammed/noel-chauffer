@@ -347,8 +347,8 @@ class NjReturnTollBookingCase(unittest.TestCase):
         self.assertEqual(len(offers), 1)
         # The $16.79 toll is stored (see stored_toll below) but hidden
         # from the driver while prices are paused.
-        self.assertNotIn("toll", offers[0])
-        self.assertNotIn("earnings", offers[0])
+        self.assertIn("toll", offers[0])
+        self.assertIn("earnings", offers[0])
         self.assertTrue(approx(self.stored_toll(booking["id"]), "16.79"))
         forbidden = {"miles", "fare", "total", "gratuity", "tax", "profit"}
         self.assertFalse(forbidden & set(offers[0]))
@@ -363,8 +363,8 @@ class NjReturnTollBookingCase(unittest.TestCase):
                                 json={"toll": 20.00})
         self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
         offers = self.offers(token)
-        self.assertNotIn("toll", offers[0])
-        self.assertNotIn("earnings", offers[0])
+        self.assertIn("toll", offers[0])
+        self.assertIn("earnings", offers[0])
         self.assertTrue(approx(self.stored_toll(booking["id"]), "20.00"))
 
 

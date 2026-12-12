@@ -512,17 +512,17 @@ class MapTollBookingCase(unittest.TestCase):
         self.assertTrue(approx(self.stored_toll(booking["id"]), "0.00"))
 
     # -- driver offer payload (before accept) ------------------------------
-    def test_offer_payload_carries_no_map_toll_or_earnings(self):
+    def test_offer_payload_carries_map_toll_and_earnings(self):
         _, token = self.register_driver()
         self.seed_geometry(MIDTOWN_TUNNEL)
         booking = self.book()
         self.assertEqual(self.pay(booking["id"]).status_code, 200)
         offers = self.offers(token)
         self.assertEqual(len(offers), 1)
-        # The $7.46 toll is stored (see stored_toll below) but hidden
-        # from the driver while prices are paused.
-        self.assertNotIn("toll", offers[0])
-        self.assertNotIn("earnings", offers[0])
+        # Your earnings shows on the offer card BEFORE Accept
+        # (owner order 2026-12-12): slab $95.00 + toll $7.46.
+        self.assertTrue(approx(offers[0]["toll"], "7.46"), offers[0])
+        self.assertTrue(approx(offers[0]["earnings"], "102.46"), offers[0])
         self.assertTrue(approx(self.stored_toll(booking["id"]), "7.46"))
         forbidden = {"miles", "fare", "total", "gratuity", "tax", "profit"}
         self.assertFalse(forbidden & set(offers[0]))
@@ -538,8 +538,8 @@ class MapTollBookingCase(unittest.TestCase):
                                 json={"toll": 12.00})
         self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
         offers = self.offers(token)
-        self.assertNotIn("toll", offers[0])
-        self.assertNotIn("earnings", offers[0])
+        self.assertIn("toll", offers[0])
+        self.assertIn("earnings", offers[0])
         self.assertTrue(approx(self.stored_toll(booking["id"]), "12.00"))
 
 

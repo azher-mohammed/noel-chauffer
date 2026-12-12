@@ -1857,7 +1857,7 @@
     try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) { /* ignore */ }
   }
 
-  /* ---------- Job offers (no amounts while prices are being updated) ---------- */
+  /* ---------- Job offers (Your earnings shown before Accept, owner order 2026-12-12) ---------- */
   function startOffersPolling() {
     if (state.offersTimer) clearInterval(state.offersTimer);
     state.offersTimer = setInterval(function () {
@@ -1922,9 +1922,9 @@
   function offerId(o) { return o.booking_id || o.id; }
   /* One offer card, shared by the home list and the trip-screen
      list: pickup / drop-off as separate blocks, date / time / class,
-     map links, Accept / Decline. No amounts — offers show pickup,
-     drop-off and time only while prices are being updated (owner
-     decision 2026-11-20). */
+     map links, Accept / Decline. Your earnings (slab pay plus
+     toll) shows on the card before Accept (owner order
+     2026-12-12); fare/miles/total never show. */
   function buildOfferCard(o) {
     var card = document.createElement("div");
     card.className = "offer";

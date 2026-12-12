@@ -8051,6 +8051,8 @@ def driver_active_trip():
         "vehicle_class_label": class_label(booking_vehicle_class(booking)),
         "customer_name": booking.customer_name,
         "customer_phone": booking.phone,
+        "earnings": num(money(booking.driver_earnings)),
+        "toll": num(money(booking.toll)),
         "route_url": route_url_for(booking),
         "route_waze_url": waze_url_for(booking),
         "free_waiting_minutes": free_waiting_minutes(booking.pickup),
@@ -8170,9 +8172,10 @@ def driver_offers():
         if candidate_window is not None and any(
                 _windows_overlap(candidate_window, w) for w in busy_windows):
             continue
-        # Amounts are hidden while prices are being updated (owner
-        # decision 2026-11-20): offers show pickup, drop-off and
-        # time only — no earnings, no toll.
+        # Driver earnings are shown (owner order 2026-12-12,
+        # "Driver ku paise batana chaiye"): earnings is the slab
+        # pay plus toll; toll is also sent alone so the app can
+        # show it on its own line. Fare/miles/total stay hidden.
         offers.append({
             "booking_id": b.id,
             "pickup": b.pickup,
@@ -8184,6 +8187,8 @@ def driver_offers():
             "hours": num(b.hours),
             "vehicle_class": booking_vehicle_class(b),
             "vehicle_class_label": class_label(booking_vehicle_class(b)),
+            "earnings": num(money(b.driver_earnings)),
+            "toll": num(money(b.toll)),
             "route_url": route_url_for(b),
             "route_waze_url": waze_url_for(b),
         })
@@ -8198,9 +8203,9 @@ def driver_next_jobs():
     Lets the driver app show a second job accepted mid-trip as the
     queued next job — including after a reload, when the app only
     remembers the current trip (second-job cards, owner 2026-11-25).
-    Same pickup/drop-off/time shape as the offers list, no amounts:
-    offers show pickup, drop-off and time only while prices are
-    being updated (owner decision 2026-11-20). The current trip is
+    Same shape as the offers list, including the driver's own
+    earnings + toll (owner order 2026-12-12); fare/miles/total
+    stay hidden. The current trip is
     included here when it has not started yet; the app filters it
     out by id.
     """
@@ -8227,6 +8232,8 @@ def driver_next_jobs():
         "hours": num(b.hours),
         "vehicle_class": booking_vehicle_class(b),
         "vehicle_class_label": class_label(booking_vehicle_class(b)),
+        "earnings": num(money(b.driver_earnings)),
+        "toll": num(money(b.toll)),
         "route_url": route_url_for(b),
         "route_waze_url": waze_url_for(b),
     } for b in jobs])
@@ -8318,6 +8325,8 @@ def driver_accept(booking_id):
         "vehicle_class_label": class_label(booking_vehicle_class(booking)),
         "customer_name": booking.customer_name,
         "customer_phone": booking.phone,
+        "earnings": num(money(booking.driver_earnings)),
+        "toll": num(money(booking.toll)),
         "route_url": route_url_for(booking),
         "route_waze_url": waze_url_for(booking),
         "free_waiting_minutes": free_waiting_minutes(booking.pickup),
@@ -8653,7 +8662,12 @@ def driver_earnings():
     # prices are settled now): total + per-week + per-ride driver
     # earnings. Fares, miles and customer totals are never included.
     eligible = _payout_eligible(rides)
-    weeks = [summary for summary, _ in _group_payout_weeks(eligible)]
+    # Earnings only for the driver: strip the owner maths breakdown
+    # (fares/waiting/tax/profit) from each week summary.
+    weeks = [{k: v for k, v in summary.items()
+              if k not in ("total_fares", "total_waiting",
+                           "total_tax", "total_profit")}
+             for summary, _ in _group_payout_weeks(eligible)]
     total_earnings = sum((money(b.driver_earnings) for b in eligible),
                          Decimal("0.00"))
     ride_rows = []

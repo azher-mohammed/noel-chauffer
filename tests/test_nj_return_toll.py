@@ -1,12 +1,11 @@
-"""Tests that NO toll is assumed for NJ trips (owner rule 2026-12-12).
+"""Tests that going to New Jersey keeps the toll (owner 2026-12-12).
 
-History: 2026-11-16 added an assumed $16.79 NY -> NJ return toll
-at booking creation. Owner rule 2026-12-12 ("Toll jab hi lagna
-jab woh toll se jayega" — toll only when the ride actually goes
-through a toll) supersedes it: a NY -> NJ ride crossing the
-Hudson westbound (the free direction) carries $0, and with no
-route geometry the toll is $0 in every direction — never
-assumed from the states. Detected-crossing cases live in
+Owner rule 2026-12-12 ("Toll jab hi lagna jab woh toll se
+jayega") corrected the same day ("New jersy jarein toh toll
+rehna chaiye"): a NY -> NJ ride carries the $16.79 return-
+crossing toll in the customer total and driver earnings, even
+with no route geometry. Local/NY->NY/NJ->NJ rides with no
+tolled crossing are $0. Detected-crossing cases live in
 test_map_tolls.py. The owner can still adjust the toll afterwards
 in the dashboard (not on completed rides).
 
@@ -56,28 +55,34 @@ def approx(a, b):
     return a is not None and abs(float(a) - float(b)) < 0.005
 
 
-class NoAssumedTollCase(unittest.TestCase):
-    """No geometry -> $0 toll, whatever the states (owner 2026-12-12)."""
+class NjTollCase(unittest.TestCase):
+    """NY -> NJ keeps $16.79; other no-toll rides $0 (owner 2026-12-12)."""
 
-    def test_no_geometry_is_zero(self):
+    def test_no_geometry_ny_to_nj_keeps_toll(self):
+        self.assertEqual(
+            estimate_upfront_toll(None, "New York", "New Jersey"),
+            Decimal("16.79"))
         self.assertEqual(estimate_upfront_toll(None), Decimal("0.00"))
         self.assertEqual(estimate_upfront_toll([]), Decimal("0.00"))
         self.assertEqual(estimate_upfront_toll(), Decimal("0.00"))
 
-    def test_free_direction_geometry_is_zero(self):
-        # Holland Tunnel westbound (NY -> NJ, free direction).
+    def test_free_direction_geometry_ny_to_nj_keeps_toll(self):
+        # Holland Tunnel westbound (NY -> NJ, free direction):
+        # toll stays for New Jersey (owner correction 2026-12-12).
         holland_west = [(40.7240, -74.0080), (40.7255, -74.0150),
                         (40.7270, -74.0280)]
-        self.assertEqual(estimate_upfront_toll(holland_west),
-                         Decimal("0.00"))
+        self.assertEqual(
+            estimate_upfront_toll(holland_west, "New York", "New Jersey"),
+            Decimal("16.79"))
 
-    def test_tolled_direction_geometry_is_charged(self):
-        # Holland Tunnel eastbound (NJ -> NY, tolled direction):
-        # charged because the route goes through the toll.
+    def test_tolled_direction_geometry_is_charged_once(self):
+        # Holland Tunnel eastbound (NJ -> NY): detected $16.79,
+        # never doubled to $33.58.
         holland_east = [(40.7270, -74.0280), (40.7255, -74.0150),
                         (40.7240, -74.0080)]
-        self.assertEqual(estimate_upfront_toll(holland_east),
-                         Decimal("16.79"))
+        self.assertEqual(
+            estimate_upfront_toll(holland_east, "New Jersey", "New York"),
+            Decimal("16.79"))
 
 
 class GeocodeStateCase(unittest.TestCase):
@@ -132,7 +137,7 @@ class GeocodeStateCase(unittest.TestCase):
 # mechanics are engine-independent); the live engine is
 # Blacklane by default since the owner flip (2026-11-20).
 @mock.patch.dict(os.environ, {"NOEL_PRICING": "legacy"})
-class NjNoAssumedTollBookingCase(unittest.TestCase):
+class NjTollBookingCase(unittest.TestCase):
     """End to end: quote, stored booking, and offer payload agree."""
 
     def setUp(self):
@@ -223,33 +228,30 @@ class NjNoAssumedTollBookingCase(unittest.TestCase):
                                headers={"X-Driver-Token": token}).get_json()
 
     # -- quote + stored booking -------------------------------------------
-    def test_nj_trip_quote_and_booking_carry_no_assumed_toll(self):
+    def test_nj_trip_quote_and_booking_carry_nj_toll(self):
         booking = self.book()
-        # No route geometry seeded: toll $0, never assumed from the
-        # NY -> NJ states (owner rule 2026-12-12).
-        # 18.0 mi sedan: $162.00 fare + $0 toll = $162.00.
-        # SUV: $180.00. No tax, no gratuity.
-        self.assertTrue(approx(booking["total"], "162.00"), booking)
-        self.assertTrue(approx(booking["class_totals"]["sedan"], "162.00"), booking)
-        self.assertTrue(approx(booking["class_totals"]["suv"], "180.00"), booking)
-        self.assertTrue(approx(self.stored_toll(booking["id"]), "0.00"))
-        # The customer GET carries the same totals (owner decision
-        # 2026-12-04), still with no assumed toll inside them.
+        # Going to New Jersey: toll $16.79 stays (owner correction
+        # 2026-12-12). 18.0 mi sedan: $162.00 + $16.79 = $178.79.
+        # SUV: $196.79. No tax, no gratuity.
+        self.assertTrue(approx(booking["total"], "178.79"), booking)
+        self.assertTrue(approx(booking["class_totals"]["sedan"], "178.79"), booking)
+        self.assertTrue(approx(booking["class_totals"]["suv"], "196.79"), booking)
+        self.assertTrue(approx(self.stored_toll(booking["id"]), "16.79"))
         got = self.client.get(f"/api/bookings/{booking['id']}").get_json()["booking"]
-        self.assertTrue(approx(got["total"], "162.00"), got)
-        self.assertTrue(approx(got["class_totals"]["sedan"], "162.00"), got)
-        self.assertTrue(approx(got["class_totals"]["suv"], "180.00"), got)
+        self.assertTrue(approx(got["total"], "178.79"), got)
+        self.assertTrue(approx(got["class_totals"]["sedan"], "178.79"), got)
+        self.assertTrue(approx(got["class_totals"]["suv"], "196.79"), got)
 
-    def test_nj_trip_class_switch_keeps_zero_toll(self):
+    def test_nj_trip_class_switch_keeps_nj_toll(self):
         booking = self.book()
         resp = self.client.post(f"/api/bookings/{booking['id']}/vehicle-class",
                                 json={"vehicle_class": "suv"})
         self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
         switched = resp.get_json()["booking"]
-        self.assertTrue(approx(switched["total"], "180.00"), switched)
-        self.assertTrue(approx(self.stored_toll(booking["id"]), "0.00"))
+        self.assertTrue(approx(switched["total"], "196.79"), switched)
+        self.assertTrue(approx(self.stored_toll(booking["id"]), "16.79"))
         self.assertTrue(approx(self.pay(booking["id"]).get_json()["payment"]["amount"],
-                               "180.00"))
+                               "196.79"))
 
     def test_ny_to_ny_trip_gets_zero_toll(self):
         booking = self.book(pickup="JFK Airport",
@@ -264,14 +266,14 @@ class NjNoAssumedTollBookingCase(unittest.TestCase):
         self.assertTrue(approx(booking["total"], "162.00"), booking)
         self.assertTrue(approx(self.stored_toll(booking["id"]), "0.00"))
 
-    def test_geocoder_state_never_produces_a_toll(self):
-        # Even with geocoder states NY -> NJ seeded, no route
-        # geometry means no toll (owner rule 2026-12-12).
+    def test_geocoder_state_produces_nj_toll(self):
+        # Geocoder states NY -> NJ: toll $16.79 even with no route
+        # geometry (owner correction 2026-12-12).
         geo_module._geocode_address_cache["jfk"] = {"state": "New York"}
         geo_module._geocode_address_cache["jersey city"] = {"state": "New Jersey"}
         booking = self.book(pickup="JFK", dropoff="Jersey City")
-        self.assertTrue(approx(self.stored_toll(booking["id"]), "0.00"))
-        self.assertTrue(approx(booking["total"], "162.00"), booking)
+        self.assertTrue(approx(self.stored_toll(booking["id"]), "16.79"))
+        self.assertTrue(approx(booking["total"], "178.79"), booking)
 
     def test_hourly_ride_unaffected(self):
         booking = self.book(ride_type="hourly", hours=2, dropoff="",
@@ -281,17 +283,18 @@ class NjNoAssumedTollBookingCase(unittest.TestCase):
         self.assertTrue(approx(self.stored_toll(booking["id"]), "0.00"))
 
     # -- driver offer payload (before accept) ------------------------------
-    def test_offer_payload_carries_zero_toll_and_slab_earnings(self):
+    def test_offer_payload_carries_nj_toll_and_slab_earnings(self):
         _, token = self.register_driver()
         booking = self.book()
         self.assertEqual(self.pay(booking["id"]).status_code, 200)
         offers = self.offers(token)
         self.assertEqual(len(offers), 1)
-        # No assumed toll: offer toll $0, earnings = slab $95.00,
-        # shown before Accept (owner orders 2026-12-12).
-        self.assertTrue(approx(offers[0]["toll"], "0.00"), offers[0])
-        self.assertTrue(approx(offers[0]["earnings"], "95.00"), offers[0])
-        self.assertTrue(approx(self.stored_toll(booking["id"]), "0.00"))
+        # NJ toll on the offer before Accept: toll $16.79,
+        # earnings = slab $95.00 + $16.79 = $111.79 (owner
+        # orders 2026-12-12).
+        self.assertTrue(approx(offers[0]["toll"], "16.79"), offers[0])
+        self.assertTrue(approx(offers[0]["earnings"], "111.79"), offers[0])
+        self.assertTrue(approx(self.stored_toll(booking["id"]), "16.79"))
         forbidden = {"miles", "fare", "total", "gratuity", "tax", "profit"}
         self.assertFalse(forbidden & set(offers[0]))
 

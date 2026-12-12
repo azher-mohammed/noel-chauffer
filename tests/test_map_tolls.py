@@ -1,16 +1,14 @@
 """Tests for automatic map-based toll estimation.
 
 The rule (owner 2026-12-12: "Toll jab hi lagna jab woh toll se
-jayega" — toll only when the ride actually goes through a toll;
-supersedes the 2026-11-16/17 assumed return toll + fallback):
-the toll follows the actual route only. Every tolled crossing
+jayega" — toll only when the ride actually goes through a toll
+— corrected same day: "New jersy jarein toh toll rehna chaiye"
+— going to New Jersey, the toll stays): every tolled crossing
 the route polyline passes through is charged at the verified
 E-ZPass rate (Port Authority $16.79 entering New York only; MTA
-$7.46 both directions). No tolled crossing = $0; no route
-geometry = $0; a toll is never assumed from the states (a
-NY -> NJ ride crossing the Hudson westbound, the free
-direction, is $0; NJ -> NY eastbound through the tunnel is the
-detected $16.79).
+$7.46 both directions), PLUS $16.79 on NY -> NJ trips for the
+driver's tolled return crossing. Local no-toll routes = $0;
+NJ -> NY = detected $16.79 only, never doubled.
 
 Named examples from the owner, as explicit cases: Midtown Tunnel and
 RFK Bridge are TOLLED; Queensboro Bridge is FREE ($0).
@@ -121,8 +119,8 @@ NEAR_MISS_SOUTH_OF_HOLLAND = [(40.7180, -74.0250), (40.7180, -74.0150),
 NEAR_MISS_QUEENS_SHORE = [(40.7480, -73.9550), (40.7440, -73.9520),
                           (40.7400, -73.9500)]
 # JFK -> Jersey City via the Midtown Tunnel, then the Holland Tunnel
-# WESTBOUND (free direction): route toll $7.46 only — no assumed
-# return toll is added (owner rule 2026-12-12).
+# WESTBOUND (free direction): route toll $7.46 detected; the
+# estimator adds the $16.79 NJ toll on top for NY -> NJ.
 MIDTOWN_THEN_HOLLAND_WEST = [
     (40.7416, -73.9510), (40.7430, -73.9610), (40.7475, -73.9710),
     (40.7240, -74.0080), (40.7255, -74.0150), (40.7270, -74.0280),
@@ -214,7 +212,7 @@ class DetectionCase(unittest.TestCase):
 
 
 class EstimateUpfrontTollCase(unittest.TestCase):
-    """The shared helper: detected crossings only, never assumed."""
+    """The shared helper: detected crossings + NJ toll (owner 2026-12-12)."""
 
     def test_geometry_midtown_tunnel(self):
         self.assertEqual(estimate_upfront_toll(MIDTOWN_TUNNEL),
@@ -228,30 +226,42 @@ class EstimateUpfrontTollCase(unittest.TestCase):
         self.assertEqual(estimate_upfront_toll(VALLEY_STREAM_TO_JFK),
                          Decimal("0.00"))
 
-    def test_geometry_ny_to_nj_free_direction_is_zero(self):
-        # NY -> NJ over a free route: $0. The old assumed $16.79
-        # return toll is gone (owner rule 2026-12-12).
-        self.assertEqual(estimate_upfront_toll(QUEENSBORO_BRIDGE),
-                         Decimal("0.00"))
-        self.assertEqual(estimate_upfront_toll(HOLLAND_WEST),
-                         Decimal("0.00"))
-
-    def test_geometry_ny_to_nj_only_detected_crossings(self):
-        # Midtown Tunnel ($7.46) + Holland westbound ($0) = $7.46.
-        # No return toll is added on top.
+    def test_geometry_ny_to_nj_keeps_toll(self):
+        # NY -> NJ: toll stays (owner correction 2026-12-12:
+        # "New jersy jarein toh toll rehna chaiye"), even though
+        # the Hudson westbound crossing itself is free.
         self.assertEqual(
-            estimate_upfront_toll(MIDTOWN_THEN_HOLLAND_WEST),
-            Decimal("7.46"))
+            estimate_upfront_toll(HOLLAND_WEST, "New York", "New Jersey"),
+            Decimal("16.79"))
+        # State also resolves from address text (picked suggestion).
+        self.assertEqual(
+            estimate_upfront_toll(HOLLAND_WEST, None, None,
+                                  "Times Square, New York",
+                                  "Newark, New Jersey"),
+            Decimal("16.79"))
 
-    def test_geometry_nj_to_ny_holland_eastbound(self):
-        # Entering New York eastbound through the tunnel: the
-        # detected $16.79, because the route goes through the toll.
-        self.assertEqual(estimate_upfront_toll(HOLLAND_EAST),
-                         Decimal("16.79"))
+    def test_geometry_ny_to_nj_detected_plus_nj_toll(self):
+        # Midtown Tunnel ($7.46) + Holland westbound ($0) + NJ
+        # toll ($16.79) = $24.25.
+        self.assertEqual(
+            estimate_upfront_toll(MIDTOWN_THEN_HOLLAND_WEST,
+                                  "New York", "New Jersey"),
+            Decimal("24.25"))
 
-    def test_no_geometry_is_zero_never_assumed(self):
-        # OSRM failure / no geometry: $0 in every direction,
-        # including NY<->NJ (the old compulsory fallback is gone).
+    def test_geometry_nj_to_ny_holland_eastbound_not_doubled(self):
+        # Entering New York eastbound: detected $16.79 only,
+        # never $33.58.
+        self.assertEqual(
+            estimate_upfront_toll(HOLLAND_EAST, "New Jersey", "New York"),
+            Decimal("16.79"))
+
+    def test_no_geometry_ny_to_nj_keeps_toll_others_zero(self):
+        self.assertEqual(
+            estimate_upfront_toll(None, "New York", "New Jersey"),
+            Decimal("16.79"))
+        self.assertEqual(
+            estimate_upfront_toll(None, "New Jersey", "New York"),
+            Decimal("0.00"))
         self.assertEqual(estimate_upfront_toll(None), Decimal("0.00"))
         self.assertEqual(estimate_upfront_toll([]), Decimal("0.00"))
         self.assertEqual(estimate_upfront_toll(), Decimal("0.00"))
@@ -439,22 +449,21 @@ class MapTollBookingCase(unittest.TestCase):
         self.assertTrue(approx(booking["total"], "169.46"), booking)
         self.assertTrue(approx(self.stored_toll(booking["id"]), "7.46"))
 
-    def test_nj_trip_only_detected_route_toll(self):
+    def test_nj_trip_detected_route_toll_plus_nj_toll(self):
         self.seed_geometry(MIDTOWN_THEN_HOLLAND_WEST)
         booking = self.book(dropoff=JERSEY_CITY_DISPLAY)
-        # Only the detected Midtown Tunnel toll $7.46; the Holland
-        # westbound crossing is free and no return toll is assumed
-        # (owner rule 2026-12-12).
-        # Sedan: $162.00 fare + $7.46 toll = $169.46.
-        # SUV: $180.00 + $7.46 = $187.46. No tax, no gratuity.
-        self.assertTrue(approx(booking["total"], "169.46"), booking)
-        self.assertTrue(approx(booking["class_totals"]["sedan"], "169.46"), booking)
-        self.assertTrue(approx(booking["class_totals"]["suv"], "187.46"), booking)
-        self.assertTrue(approx(self.stored_toll(booking["id"]), "7.46"))
+        # Detected Midtown Tunnel $7.46 + NJ toll $16.79 (owner
+        # correction 2026-12-12: going to New Jersey, toll stays)
+        # = $24.25. Sedan: $162.00 + $24.25 = $186.25.
+        # SUV: $180.00 + $24.25 = $204.25. No tax, no gratuity.
+        self.assertTrue(approx(booking["total"], "186.25"), booking)
+        self.assertTrue(approx(booking["class_totals"]["sedan"], "186.25"), booking)
+        self.assertTrue(approx(booking["class_totals"]["suv"], "204.25"), booking)
+        self.assertTrue(approx(self.stored_toll(booking["id"]), "24.25"))
 
     def test_no_geometry_nj_to_ny_toll_is_zero_not_assumed(self):
-        # No seeded geometry (OSRM failure): toll is $0, never
-        # assumed from the states (owner rule 2026-12-12).
+        # No seeded geometry (OSRM failure) NJ -> NY: toll $0
+        # (the NJ toll applies going TO New Jersey only).
         booking = self.book(pickup=EWR_DISPLAY, dropoff="Times Square, New York")
         self.assertTrue(approx(booking["total"], "162.00"), booking)
         self.assertTrue(approx(self.stored_toll(booking["id"]), "0.00"))

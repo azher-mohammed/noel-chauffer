@@ -1072,7 +1072,7 @@ def _rank_places(results, lat, lon, query=""):
     flipping on sub-mile differences."""
     wanted_state = _explicit_state(query)
     q_tokens = [t for t in re.findall(r"[a-z0-9]+", (query or "").lower())
-                if len(t) > 1]
+                if len(t) > 1 and t not in _STATE_TOKENS]
     q_norm = " ".join(q_tokens)
 
     def sort_key(item):

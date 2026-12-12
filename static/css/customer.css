@@ -819,7 +819,10 @@ body.in-booking-flow .footer-cols { display: none; }
   .hero-band, .hero-band-inner { min-height: 300px; }
   .hero-band-inner { padding: 32px 16px 108px; }
   .booking-section { margin-top: -92px; }
-  .ride-tab { padding: 9px 18px; font-size: 14px; }
+  /* Three tabs (One way | Round trip | By the hour, owner
+     2026-12-11): tighter padding so all three fit one pill
+     on a phone without wrapping. */
+  .ride-tab { padding: 9px 12px; font-size: 13.5px; white-space: nowrap; }
 }
 
 /* ---- Homepage alignment (owner 2026-11-22: "sab ek ek line mein hi

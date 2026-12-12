@@ -393,8 +393,8 @@
       state.isReturnTrip = false;
       if (state.rideType === "round_trip") {
         /* Round trip (owner order 2026-12-11): same form as one
-           way, plus return date/time. Hourly booking stays in
-           the customer app / hourly service page. */
+           way, plus return date/time. By the hour is the third
+           tab (owner correction 2026-12-11: keep it too). */
         show($("field-dropoff"));
         hide($("field-hours"));
         hide($("hourly-class-step"));

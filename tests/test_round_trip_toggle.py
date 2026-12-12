@@ -1,6 +1,7 @@
 """Round trip toggle + fleet section removal (owner orders 2026-12-11).
 
-- Homepage hero toggle is One way | Round trip (no By the hour tab).
+- Homepage hero toggle is One way | Round trip | By the hour
+  (owner correction 2026-12-11: "By hour bhi rehne doh").
 - POST /api/bookings ride_type=round_trip creates two paired one-way
   bookings: outward + return leg (is_return, swapped route, return
   date/time). Return must be after outward; return fields required.
@@ -100,7 +101,14 @@ class RoundTripCase(unittest.TestCase):
         html = read("static/index.html")
         self.assertIn('data-ride-type="round_trip"', html)
         self.assertIn(">Round trip</button>", html)
-        self.assertNotIn('id="tab-hourly"', html)
+        self.assertIn('id="tab-hourly"', html)
+        self.assertIn('data-ride-type="hourly"', html)
+        self.assertIn(">By the hour</button>", html)
+        # Order: One way, then Round trip, then By the hour.
+        self.assertLess(html.index('id="tab-oneway"'),
+                        html.index('id="tab-roundtrip"'))
+        self.assertLess(html.index('id="tab-roundtrip"'),
+                        html.index('id="tab-hourly"'))
         self.assertNotIn("Our luxury fleet", html)
         self.assertNotIn('id="fleet"', html)
         self.assertNotIn("The gold standard of private travel.", html)

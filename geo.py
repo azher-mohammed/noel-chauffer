@@ -1097,8 +1097,13 @@ def _rank_places(results, lat, lon, query=""):
         display = (item.get("display_name") or "").lower()
         first = display.split(",")[0].strip()
         exact = 0 if first == q_norm else 1
+        # Locality form "Boston, Massachusetts" beats hamlet form
+        # "Boston, Redding, Connecticut" for a bare city query.
+        parts = [x.strip() for x in display.split(",")]
+        locality = 0 if (exact == 0 and len(parts) > 1
+                         and parts[1] in _STATE_TOKENS.values()) else 1
         overlap = -sum(1 for t in q_tokens if t in display)
-        return (airport, exact, state_match, overlap, dist)
+        return (airport, exact, locality, state_match, overlap, dist)
     return sorted(results, key=sort_key)
 
 
@@ -1317,6 +1322,12 @@ _POPULAR_SEARCH_QUERIES = (
     # stream, ny" entry — "East" matches nothing in Nominatim, so
     # the entry is keyed without it.
     "180 Green Acres Road, Valley Stream, NY", "Valley Stream",
+    # Major cities within 300 miles (owner every-street check
+    # 2026-12-12: bare "Boston"/"Philadelphia"/"Albany" ranked a
+    # same-name hamlet/street first live).
+    "Boston", "Philadelphia", "Albany", "Huntington", "Baltimore",
+    "Washington DC", "New Haven", "Hartford", "Providence",
+    "Atlantic City", "Stamford",
 )
 _SNAPSHOT_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "geo_places_snapshot.json"

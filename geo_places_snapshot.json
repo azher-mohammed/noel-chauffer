@@ -1518,7 +1518,7 @@
     "penn station": {
       "results": [
         {
-          "display_name": "34th Street–Penn Station, Plaza 33, Chelsea District, Manhattan Community Board 5, Manhattan, New York County, New York, 10121, United States",
+          "display_name": "34th Street\u2013Penn Station, Plaza 33, Chelsea District, Manhattan Community Board 5, Manhattan, New York County, New York, 10121, United States",
           "lat": 40.7503468,
           "lon": -73.991203,
           "address": {
@@ -1535,7 +1535,7 @@
           "airport": false
         },
         {
-          "display_name": "34th Street–Penn Station, 7th Avenue, Chelsea District, Manhattan Community Board 5, Manhattan, New York County, New York, 10121, United States",
+          "display_name": "34th Street\u2013Penn Station, 7th Avenue, Chelsea District, Manhattan Community Board 5, Manhattan, New York County, New York, 10121, United States",
           "lat": 40.7500792,
           "lon": -73.9913481,
           "address": {
@@ -1552,7 +1552,7 @@
           "airport": false
         },
         {
-          "display_name": "34th Street–Penn Station, 7th Avenue, Garment District, Manhattan Community Board 5, Manhattan, New York County, New York, 10123, United States",
+          "display_name": "34th Street\u2013Penn Station, 7th Avenue, Garment District, Manhattan Community Board 5, Manhattan, New York County, New York, 10123, United States",
           "lat": 40.7515107,
           "lon": -73.9901498,
           "address": {
@@ -2136,6 +2136,763 @@
             "country_code": "us"
           },
           "airport": false
+        }
+      ]
+    },
+    "boston": {
+      "results": [
+        {
+          "display_name": "Boston, Massachusetts, United States",
+          "lat": 42.3589942,
+          "lon": -71.0586293,
+          "address": {
+            "city": "Boston",
+            "state": "Massachusetts",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Boston, New York, United States",
+          "lat": 42.623202,
+          "lon": -78.731581,
+          "address": {
+            "city": "Boston",
+            "state": "New York",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Boston, Redding, Western Connecticut Planning Region, Connecticut, 06896, United States",
+          "lat": 41.2781512,
+          "lon": -73.4073429,
+          "address": {
+            "town": "Redding",
+            "county": "Western Connecticut Planning Region",
+            "state": "Connecticut",
+            "postcode": "06896",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Boston, Suffolk County, Massachusetts, United States",
+          "lat": 42.3588336,
+          "lon": -71.0578303,
+          "address": {
+            "city": "Boston",
+            "county": "Suffolk County",
+            "state": "Massachusetts",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Boston, Ohio, United States",
+          "lat": 41.263235,
+          "lon": -81.559433,
+          "address": {
+            "city": "Boston",
+            "state": "Ohio",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        }
+      ]
+    },
+    "philadelphia": {
+      "results": [
+        {
+          "display_name": "Philadelphia, Pennsylvania, United States",
+          "lat": 39.9527237,
+          "lon": -75.1635262,
+          "address": {
+            "state": "Pennsylvania",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Philadelphia, New York, United States",
+          "lat": 44.154603,
+          "lon": -75.709366,
+          "address": {
+            "city": "Philadelphia",
+            "state": "New York",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Philadelphia, Philadelphia County, Pennsylvania, United States",
+          "lat": 39.9527237,
+          "lon": -75.1635262,
+          "address": {
+            "city": "Philadelphia",
+            "county": "Philadelphia County",
+            "state": "Pennsylvania",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Philadelphia, Mississippi, United States",
+          "lat": 32.7751993,
+          "lon": -89.1083576,
+          "address": {
+            "city": "Philadelphia",
+            "state": "Mississippi",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Philadelphia Avenue, Northvale, New Jersey, 07647, United States",
+          "lat": 41.0042046,
+          "lon": -73.9468551,
+          "address": {
+            "city": "Northvale",
+            "state": "New Jersey",
+            "postcode": "07647",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        }
+      ]
+    },
+    "albany": {
+      "results": [
+        {
+          "display_name": "Albany, New York, United States",
+          "lat": 42.651725,
+          "lon": -73.755093,
+          "address": {
+            "city": "Albany",
+            "state": "New York",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Albany, United States",
+          "lat": 40.673242,
+          "lon": -73.936885,
+          "address": {
+            "house_number": "1229",
+            "road": "1229 Park Pl",
+            "city": "Brooklyn",
+            "state": "New York",
+            "postcode": "11213",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Albany, Georgia, United States",
+          "lat": 31.57846,
+          "lon": -84.155875,
+          "address": {
+            "city": "Albany",
+            "state": "Georgia",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Albany, Oregon, United States",
+          "lat": 44.6365027,
+          "lon": -123.106025,
+          "address": {
+            "city": "Albany",
+            "state": "Oregon",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Albany, California, United States",
+          "lat": 37.887059,
+          "lon": -122.29602,
+          "address": {
+            "city": "Albany",
+            "state": "California",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        }
+      ]
+    },
+    "huntington": {
+      "results": [
+        {
+          "display_name": "Huntington, New York, United States",
+          "lat": 40.868154,
+          "lon": -73.425676,
+          "address": {
+            "state": "New York",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Huntington, Virginia, United States",
+          "lat": 38.79404,
+          "lon": -77.07264,
+          "address": {
+            "city": "Huntington",
+            "state": "Virginia",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Huntington, Town of Huntington, Suffolk County, New York, 11743, United States",
+          "lat": 40.868154,
+          "lon": -73.425676,
+          "address": {
+            "town": "Huntington",
+            "county": "Suffolk County",
+            "state": "New York",
+            "postcode": "11743",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Huntington, Broadway, Huntington Station, Town of Huntington, Suffolk County, New York, 11743, United States",
+          "lat": 40.8526863,
+          "lon": -73.4109376,
+          "address": {
+            "road": "Broadway",
+            "town": "Huntington Station",
+            "county": "Suffolk County",
+            "state": "New York",
+            "postcode": "11743",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Huntington, Halesite, Town of Huntington, Suffolk County, New York, 11743, United States",
+          "lat": 40.8802705,
+          "lon": -73.3881024,
+          "address": {
+            "village": "Halesite",
+            "county": "Suffolk County",
+            "state": "New York",
+            "postcode": "11743",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        }
+      ]
+    },
+    "baltimore": {
+      "results": [
+        {
+          "display_name": "Baltimore, Maryland, United States",
+          "lat": 39.2908816,
+          "lon": -76.610759,
+          "address": {
+            "city": "Baltimore",
+            "state": "Maryland",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Baltimore, Ohio, United States",
+          "lat": 39.845438,
+          "lon": -82.602627,
+          "address": {
+            "city": "Baltimore",
+            "state": "Ohio",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Baltimore, Mobile, Alabama, United States",
+          "lat": 30.6669559,
+          "lon": -88.0634703,
+          "address": {
+            "city": "Mobile",
+            "state": "Alabama",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Baltimore Avenue, North Arlington, New Jersey, 07031, United States",
+          "lat": 40.7969476,
+          "lon": -74.1346244,
+          "address": {
+            "city": "North Arlington",
+            "state": "New Jersey",
+            "postcode": "07031",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Baltimore Street, Nutley, New Jersey, 07110, United States",
+          "lat": 40.8275247,
+          "lon": -74.1450633,
+          "address": {
+            "city": "Nutley",
+            "state": "New Jersey",
+            "postcode": "07110",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        }
+      ]
+    },
+    "washington dc": {
+      "results": [
+        {
+          "display_name": "Washington, District of Columbia, United States",
+          "lat": 38.8920621,
+          "lon": -77.0199124,
+          "address": {
+            "city": "Washington",
+            "state": "District of Columbia",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Washington DC, United States",
+          "lat": 40.847736,
+          "lon": -73.863495,
+          "address": {
+            "house_number": "1865",
+            "road": "1865 Barnes Ave",
+            "city": "Bronx",
+            "state": "New York",
+            "postcode": "10462",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        }
+      ]
+    },
+    "new haven": {
+      "results": [
+        {
+          "display_name": "New Haven, Connecticut, United States",
+          "lat": 41.3082517,
+          "lon": -72.9241605,
+          "address": {
+            "city": "New Haven",
+            "state": "Connecticut",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "New Haven, Connecticut, 06518, United States",
+          "lat": 41.4082,
+          "lon": -72.9330283,
+          "address": {
+            "county": "New Haven",
+            "state": "Connecticut",
+            "postcode": "06518",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "New Haven, New York, United States",
+          "lat": 43.457528,
+          "lon": -76.322521,
+          "address": {
+            "city": "New Haven",
+            "state": "New York",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "New Haven, South Central Connecticut Planning Region, Connecticut, United States",
+          "lat": 41.3082138,
+          "lon": -72.9250518,
+          "address": {
+            "city": "New Haven",
+            "county": "South Central Connecticut Planning Region",
+            "state": "Connecticut",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "New Haven, Michigan, United States",
+          "lat": 42.7295362,
+          "lon": -82.801251,
+          "address": {
+            "city": "New Haven",
+            "state": "Michigan",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        }
+      ]
+    },
+    "hartford": {
+      "results": [
+        {
+          "display_name": "Hartford, Connecticut, United States",
+          "lat": 41.765775,
+          "lon": -72.673356,
+          "address": {
+            "city": "Hartford",
+            "state": "Connecticut",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Hartford, New York, United States",
+          "lat": 43.3604216,
+          "lon": -73.3933855,
+          "address": {
+            "city": "Hartford",
+            "state": "New York",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Hartford, Vermont, United States",
+          "lat": 43.6604976,
+          "lon": -72.3384574,
+          "address": {
+            "city": "Hartford",
+            "state": "Vermont",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Hartford, Mount Laurel Township, Burlington County, New Jersey, 07084, United States",
+          "lat": 39.9762235,
+          "lon": -74.8940549,
+          "address": {
+            "town": "Mount Laurel Township",
+            "county": "Burlington County",
+            "state": "New Jersey",
+            "postcode": "07084",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Hartford, Capitol Planning Region, Connecticut, United States",
+          "lat": 41.7661621,
+          "lon": -72.6732726,
+          "address": {
+            "city": "Hartford",
+            "county": "Capitol Planning Region",
+            "state": "Connecticut",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        }
+      ]
+    },
+    "providence": {
+      "results": [
+        {
+          "display_name": "Providence, Rhode Island, United States",
+          "lat": 41.824461,
+          "lon": -71.412747,
+          "address": {
+            "city": "Providence",
+            "state": "Rhode Island",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Providence, United States",
+          "lat": 40.761074,
+          "lon": -73.970657,
+          "address": {
+            "house_number": "445",
+            "road": "445 Park Ave",
+            "city": "New York",
+            "state": "New York",
+            "postcode": "10022",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Providence, Garden City, Nether Providence Township, Delaware County, Pennsylvania, 19086, United States",
+          "lat": 39.8884453,
+          "lon": -75.376303,
+          "address": {
+            "city": "Nether Providence Township",
+            "village": "Garden City",
+            "county": "Delaware County",
+            "state": "Pennsylvania",
+            "postcode": "19086",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Providence, Providence County, Rhode Island, United States",
+          "lat": 41.8239891,
+          "lon": -71.4128343,
+          "address": {
+            "city": "Providence",
+            "county": "Providence County",
+            "state": "Rhode Island",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Providence, North Carolina, United States",
+          "lat": 36.3547255,
+          "lon": -76.2724302,
+          "address": {
+            "city": "Providence",
+            "state": "North Carolina",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        }
+      ]
+    },
+    "atlantic city": {
+      "results": [
+        {
+          "display_name": "Atlantic City, New Jersey, United States",
+          "lat": 39.360611,
+          "lon": -74.4318753,
+          "address": {
+            "city": "Atlantic City",
+            "state": "New Jersey",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Atlantic City, Atlantic County, New Jersey, United States",
+          "lat": 39.3642852,
+          "lon": -74.4229351,
+          "address": {
+            "city": "Atlantic City",
+            "county": "Atlantic County",
+            "state": "New Jersey",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Great Atlantic and Pacific Tea Company Warehouse, 150 Bay Street, Jersey City, NJ, 07302, United States",
+          "lat": 40.7210513,
+          "lon": -74.0398861,
+          "address": {
+            "house_number": "150",
+            "road": "150 Bay Street",
+            "city": "Jersey City",
+            "state": "NJ",
+            "postcode": "07302",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Atlantic Street, Jersey City, New Jersey, 07304, United States",
+          "lat": 40.7155284,
+          "lon": -74.0769371,
+          "address": {
+            "city": "Jersey City",
+            "state": "New Jersey",
+            "postcode": "07304",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Atlantic Avenue, New York, 11207, United States",
+          "lat": 40.6768039,
+          "lon": -73.8890231,
+          "address": {
+            "city": "New York",
+            "state": "New York",
+            "postcode": "11207",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        }
+      ]
+    },
+    "stamford": {
+      "results": [
+        {
+          "display_name": "Stamford, Connecticut, United States",
+          "lat": 41.051924,
+          "lon": -73.539475,
+          "address": {
+            "city": "Stamford",
+            "state": "Connecticut",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Stamford, New York, United States",
+          "lat": 42.408815,
+          "lon": -74.61789,
+          "address": {
+            "city": "Stamford",
+            "state": "New York",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Stamford, Vermont, United States",
+          "lat": 42.756069,
+          "lon": -73.067947,
+          "address": {
+            "city": "Stamford",
+            "state": "Vermont",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Stamford, Western Connecticut Planning Region, Connecticut, United States",
+          "lat": 41.0534881,
+          "lon": -73.5386763,
+          "address": {
+            "city": "Stamford",
+            "county": "Western Connecticut Planning Region",
+            "state": "Connecticut",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
+        },
+        {
+          "display_name": "Stamford, Texas, United States",
+          "lat": 32.945251,
+          "lon": -99.803054,
+          "address": {
+            "city": "Stamford",
+            "state": "Texas",
+            "country": "United States",
+            "country_code": "us"
+          },
+          "airport": false,
+          "kind": "address"
         }
       ]
     }

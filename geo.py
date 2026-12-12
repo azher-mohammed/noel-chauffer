@@ -1348,6 +1348,48 @@ _POPULAR_SEARCH_QUERIES = (
     "Washington DC", "New Haven", "Hartford", "Providence",
     "Atlantic City", "Stamford",
 )
+
+# Every Long Island town/village (Nassau + Suffolk), owner order
+# 2026-12-12 "Bas long island ka complete": bare town queries ranked
+# same-name places in other states first live (Southampton ->
+# Pennsylvania) or returned empty/slow under typing load, so each
+# town is snapshot-seeded (ArcGIS locality data, see
+# scripts/generate_long_island_snapshot.py) and answers instantly
+# with zero upstream calls. Kept OUT of _POPULAR_SEARCH_QUERIES so
+# the startup background refresh does not re-fetch ~100 towns and
+# hammer the providers; towns do not move.
+_LONG_ISLAND_QUERIES = (
+    "Long Island",
+    # Nassau County
+    "Valley Stream", "East Meadow", "Hempstead", "Freeport",
+    "Long Beach", "Glen Cove", "Garden City", "Mineola", "Hicksville",
+    "Levittown", "Massapequa", "Westbury", "Syosset", "Jericho",
+    "Great Neck", "Port Washington", "Roslyn", "Manhasset",
+    "New Hyde Park", "Floral Park", "Elmont", "Franklin Square",
+    "Lynbrook", "Rockville Centre", "Oceanside", "Baldwin", "Merrick",
+    "Bellmore", "Wantagh", "Seaford", "Bethpage", "Plainview",
+    "Woodbury", "Cold Spring Harbor", "Oyster Bay", "Farmingdale",
+    # Suffolk County
+    "Huntington", "Babylon", "Islip", "Smithtown", "Brookhaven",
+    "Riverhead", "Southampton", "East Hampton", "Montauk",
+    "Port Jefferson", "Patchogue", "Hauppauge", "Commack",
+    "Dix Hills", "Melville", "Amityville", "Lindenhurst", "Bay Shore",
+    "Brentwood", "Central Islip", "Ronkonkoma", "Holbrook", "Medford",
+    "Coram", "Selden", "Centereach", "Stony Brook", "Setauket",
+    "Kings Park", "Northport", "Greenlawn", "Centerport",
+    "Huntington Station", "Deer Park", "Wyandanch", "Copiague",
+    "Sayville", "Oakdale", "Bohemia", "West Islip", "East Islip",
+    "Nesconset", "Lake Grove", "Port Jefferson Station",
+    "Miller Place", "Rocky Point", "Wading River", "Manorville",
+    "Center Moriches", "East Moriches", "Westhampton",
+    "Hampton Bays", "Bridgehampton", "Sag Harbor", "Amagansett",
+    "Greenport", "Mattituck", "Cutchogue", "Southold", "Orient",
+    "Shelter Island",
+    # Long Island ZIP codes (most-typed)
+    "11580", "11554", "11743", "11550", "11001", "11901", "11968",
+    "11788", "11746", "11772", "11561", "11530", "11729", "11753",
+    "11954", "11520",
+)
 _SNAPSHOT_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "geo_places_snapshot.json"
 )
@@ -1542,7 +1584,8 @@ def _snapshot_fallback_match(query, limit):
     typed = _snapshot_match_tokens(query)
     if not typed:
         return []
-    order = {q.lower(): i for i, q in enumerate(_POPULAR_SEARCH_QUERIES)}
+    order = {q.lower(): i for i, q in enumerate(
+        _POPULAR_SEARCH_QUERIES + _LONG_ISLAND_QUERIES)}
     scored = []
     for (key_query, key_limit, _blat, _blon), results in _search_cache.items():
         if key_limit != 5 or key_query not in order:

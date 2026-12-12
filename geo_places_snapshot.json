@@ -1,7 +1,7 @@
 {
-  "generated": "2026-12-04",
+  "generated": "2026-12-12",
   "source": "Nominatim via geo.search_places (see scripts/generate_places_snapshot.py)",
-  "notes": "Regenerate with: ~/workspace/.venv-noel/bin/python scripts/generate_places_snapshot.py",
+  "notes": "Popular places: scripts/generate_places_snapshot.py; Long Island towns/ZIPs: scripts/generate_long_island_snapshot.py (ArcGIS locality data).",
   "queries": {
     "jfk": {
       "results": [
@@ -1518,7 +1518,7 @@
     "penn station": {
       "results": [
         {
-          "display_name": "34th Street\u2013Penn Station, Plaza 33, Chelsea District, Manhattan Community Board 5, Manhattan, New York County, New York, 10121, United States",
+          "display_name": "34th Street–Penn Station, Plaza 33, Chelsea District, Manhattan Community Board 5, Manhattan, New York County, New York, 10121, United States",
           "lat": 40.7503468,
           "lon": -73.991203,
           "address": {
@@ -1535,7 +1535,7 @@
           "airport": false
         },
         {
-          "display_name": "34th Street\u2013Penn Station, 7th Avenue, Chelsea District, Manhattan Community Board 5, Manhattan, New York County, New York, 10121, United States",
+          "display_name": "34th Street–Penn Station, 7th Avenue, Chelsea District, Manhattan Community Board 5, Manhattan, New York County, New York, 10121, United States",
           "lat": 40.7500792,
           "lon": -73.9913481,
           "address": {
@@ -1552,7 +1552,7 @@
           "airport": false
         },
         {
-          "display_name": "34th Street\u2013Penn Station, 7th Avenue, Garment District, Manhattan Community Board 5, Manhattan, New York County, New York, 10123, United States",
+          "display_name": "34th Street–Penn Station, 7th Avenue, Garment District, Manhattan Community Board 5, Manhattan, New York County, New York, 10123, United States",
           "lat": 40.7515107,
           "lon": -73.9901498,
           "address": {
@@ -1942,43 +1942,14 @@
     "valley stream": {
       "results": [
         {
-          "display_name": "Village of Valley Stream, Town of Hempstead, Nassau County, New York, 11580, United States",
-          "lat": 40.6631362,
-          "lon": -73.7056955,
+          "display_name": "Valley Stream, New York, United States",
+          "lat": 40.66772,
+          "lon": -73.708019,
           "address": {
-            "town": "Village of Valley Stream",
-            "county": "Nassau County",
-            "state": "New York",
-            "postcode": "11580",
             "country": "United States",
-            "country_code": "us"
-          },
-          "airport": false
-        },
-        {
-          "display_name": "Valley Stream, Village of Valley Stream, Town of Hempstead, Nassau County, New York, United States",
-          "lat": 40.6715969,
-          "lon": -73.6982991,
-          "address": {
-            "town": "Village of Valley Stream",
-            "county": "Nassau County",
-            "state": "New York",
-            "country": "United States",
-            "country_code": "us"
-          },
-          "airport": false
-        },
-        {
-          "display_name": "Valley Stream, Statesville, Iredell County, North Carolina, 28687, United States",
-          "lat": 35.7837477,
-          "lon": -80.8728511,
-          "address": {
-            "city": "Statesville",
-            "county": "Iredell County",
-            "state": "North Carolina",
-            "postcode": "28687",
-            "country": "United States",
-            "country_code": "us"
+            "country_code": "us",
+            "city": "Valley Stream",
+            "state": "New York"
           },
           "airport": false
         }
@@ -2357,74 +2328,15 @@
       "results": [
         {
           "display_name": "Huntington, New York, United States",
-          "lat": 40.868154,
-          "lon": -73.425676,
+          "lat": 40.87121,
+          "lon": -73.426299,
           "address": {
-            "state": "New York",
             "country": "United States",
-            "country_code": "us"
-          },
-          "airport": false,
-          "kind": "address"
-        },
-        {
-          "display_name": "Huntington, Virginia, United States",
-          "lat": 38.79404,
-          "lon": -77.07264,
-          "address": {
+            "country_code": "us",
             "city": "Huntington",
-            "state": "Virginia",
-            "country": "United States",
-            "country_code": "us"
+            "state": "New York"
           },
-          "airport": false,
-          "kind": "address"
-        },
-        {
-          "display_name": "Huntington, Town of Huntington, Suffolk County, New York, 11743, United States",
-          "lat": 40.868154,
-          "lon": -73.425676,
-          "address": {
-            "town": "Huntington",
-            "county": "Suffolk County",
-            "state": "New York",
-            "postcode": "11743",
-            "country": "United States",
-            "country_code": "us"
-          },
-          "airport": false,
-          "kind": "address"
-        },
-        {
-          "display_name": "Huntington, Broadway, Huntington Station, Town of Huntington, Suffolk County, New York, 11743, United States",
-          "lat": 40.8526863,
-          "lon": -73.4109376,
-          "address": {
-            "road": "Broadway",
-            "town": "Huntington Station",
-            "county": "Suffolk County",
-            "state": "New York",
-            "postcode": "11743",
-            "country": "United States",
-            "country_code": "us"
-          },
-          "airport": false,
-          "kind": "address"
-        },
-        {
-          "display_name": "Huntington, Halesite, Town of Huntington, Suffolk County, New York, 11743, United States",
-          "lat": 40.8802705,
-          "lon": -73.3881024,
-          "address": {
-            "village": "Halesite",
-            "county": "Suffolk County",
-            "state": "New York",
-            "postcode": "11743",
-            "country": "United States",
-            "country_code": "us"
-          },
-          "airport": false,
-          "kind": "address"
+          "airport": false
         }
       ]
     },
@@ -2893,6 +2805,1881 @@
           },
           "airport": false,
           "kind": "address"
+        }
+      ]
+    },
+    "long island": {
+      "results": [
+        {
+          "display_name": "Long Island, New York, United States",
+          "lat": 40.74482,
+          "lon": -73.94875,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "New York",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "east meadow": {
+      "results": [
+        {
+          "display_name": "East Meadow, New York, United States",
+          "lat": 40.714157,
+          "lon": -73.559501,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "East Meadow",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "hempstead": {
+      "results": [
+        {
+          "display_name": "Hempstead, New York, United States",
+          "lat": 40.7069,
+          "lon": -73.620349,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Hempstead",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "freeport": {
+      "results": [
+        {
+          "display_name": "Freeport, New York, United States",
+          "lat": 40.654382,
+          "lon": -73.580151,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Freeport",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "long beach": {
+      "results": [
+        {
+          "display_name": "Long Beach, New York, United States",
+          "lat": 40.589406,
+          "lon": -73.665937,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Long Beach",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "glen cove": {
+      "results": [
+        {
+          "display_name": "Glen Cove, New York, United States",
+          "lat": 40.867785,
+          "lon": -73.63976,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Glen Cove",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "garden city": {
+      "results": [
+        {
+          "display_name": "Garden City, New York, United States",
+          "lat": 40.728121,
+          "lon": -73.63508,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Garden City",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "mineola": {
+      "results": [
+        {
+          "display_name": "Mineola, New York, United States",
+          "lat": 40.74607,
+          "lon": -73.63462,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Mineola",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "hicksville": {
+      "results": [
+        {
+          "display_name": "Hicksville, New York, United States",
+          "lat": 40.76296,
+          "lon": -73.523788,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Hicksville",
+            "state": "New York"
+          },
+          "airport": false
+        },
+        {
+          "display_name": "Hicksville: New York, United States",
+          "lat": 40.7808,
+          "lon": -73.5261,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Hicksville",
+            "state": "New York",
+            "postcode": "11801"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "levittown": {
+      "results": [
+        {
+          "display_name": "Levittown, New York, United States",
+          "lat": 40.726004,
+          "lon": -73.527752,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Levittown",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "massapequa": {
+      "results": [
+        {
+          "display_name": "Massapequa, New York, United States",
+          "lat": 40.68113,
+          "lon": -73.469169,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Massapequa",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "westbury": {
+      "results": [
+        {
+          "display_name": "Westbury, New York, United States",
+          "lat": 40.759408,
+          "lon": -73.600761,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Westbury",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "syosset": {
+      "results": [
+        {
+          "display_name": "Syosset, New York, United States",
+          "lat": 40.82533,
+          "lon": -73.501884,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Syosset",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "jericho": {
+      "results": [
+        {
+          "display_name": "Jericho, New York, United States",
+          "lat": 40.788332,
+          "lon": -73.535755,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Jericho",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "great neck": {
+      "results": [
+        {
+          "display_name": "Great Neck, New York, United States",
+          "lat": 40.800567,
+          "lon": -73.729411,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Great Neck",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "port washington": {
+      "results": [
+        {
+          "display_name": "Port Washington, New York, United States",
+          "lat": 40.830866,
+          "lon": -73.684175,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Port Washington",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "roslyn": {
+      "results": [
+        {
+          "display_name": "Roslyn, New York, United States",
+          "lat": 40.799904,
+          "lon": -73.650719,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Roslyn",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "manhasset": {
+      "results": [
+        {
+          "display_name": "Manhasset, New York, United States",
+          "lat": 40.7968242,
+          "lon": -73.6994198,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Manhasset",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "new hyde park": {
+      "results": [
+        {
+          "display_name": "New Hyde Park, New York, United States",
+          "lat": 40.735251,
+          "lon": -73.688398,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "New Hyde Park",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "floral park": {
+      "results": [
+        {
+          "display_name": "Floral Park, New York, United States",
+          "lat": 40.723881,
+          "lon": -73.70231,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Floral Park",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "elmont": {
+      "results": [
+        {
+          "display_name": "Elmont, New York, United States",
+          "lat": 40.699536,
+          "lon": -73.713569,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Elmont",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "franklin square": {
+      "results": [
+        {
+          "display_name": "Franklin Square, New York, United States",
+          "lat": 40.7029,
+          "lon": -73.678737,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Franklin Square",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "lynbrook": {
+      "results": [
+        {
+          "display_name": "Lynbrook, New York, United States",
+          "lat": 40.657734,
+          "lon": -73.674075,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Lynbrook",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "rockville centre": {
+      "results": [
+        {
+          "display_name": "Rockville Centre, New York, United States",
+          "lat": 40.662249,
+          "lon": -73.640293,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Rockville Centre",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "oceanside": {
+      "results": [
+        {
+          "display_name": "Oceanside, New York, United States",
+          "lat": 40.642019,
+          "lon": -73.633948,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Oceanside",
+            "state": "New York"
+          },
+          "airport": false
+        },
+        {
+          "display_name": "Oceanside Ave, Breezy Point, New York, 11697, United States",
+          "lat": 40.559291502256,
+          "lon": -73.925185000489,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Breezy Point",
+            "state": "New York",
+            "postcode": "11697",
+            "road": "Oceanside Ave"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "baldwin": {
+      "results": [
+        {
+          "display_name": "Baldwin, New York, United States",
+          "lat": 40.663003,
+          "lon": -73.61071,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Baldwin",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "merrick": {
+      "results": [
+        {
+          "display_name": "Merrick, New York, United States",
+          "lat": 40.666327,
+          "lon": -73.553247,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Merrick",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "bellmore": {
+      "results": [
+        {
+          "display_name": "Bellmore, New York, United States",
+          "lat": 40.668634,
+          "lon": -73.52357,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Bellmore",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "wantagh": {
+      "results": [
+        {
+          "display_name": "Wantagh, New York, United States",
+          "lat": 40.670941,
+          "lon": -73.510498,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Wantagh",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "seaford": {
+      "results": [
+        {
+          "display_name": "Seaford, New York, United States",
+          "lat": 40.665704,
+          "lon": -73.489829,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Seaford",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "bethpage": {
+      "results": [
+        {
+          "display_name": "Bethpage, New York, United States",
+          "lat": 40.738407,
+          "lon": -73.481342,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Bethpage",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "plainview": {
+      "results": [
+        {
+          "display_name": "Plainview, New York, United States",
+          "lat": 40.776415,
+          "lon": -73.468453,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Plainview",
+            "state": "New York"
+          },
+          "airport": false
+        },
+        {
+          "display_name": "Plainview Ave, Far Rockaway, New York, 11691, United States",
+          "lat": 40.597615302819,
+          "lon": -73.755540602727,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Far Rockaway",
+            "state": "New York",
+            "postcode": "11691",
+            "road": "Plainview Ave"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "woodbury": {
+      "results": [
+        {
+          "display_name": "Woodbury, New York, United States",
+          "lat": 40.820226,
+          "lon": -73.467966,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Woodbury",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "cold spring harbor": {
+      "results": [
+        {
+          "display_name": "Cold Spring Harbor, New York, United States",
+          "lat": 40.872241,
+          "lon": -73.454315,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Cold Spring Harbor",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "oyster bay": {
+      "results": [
+        {
+          "display_name": "Oyster Bay, New York, United States",
+          "lat": 40.872104,
+          "lon": -73.53075,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Oyster Bay",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "farmingdale": {
+      "results": [
+        {
+          "display_name": "Farmingdale, New York, United States",
+          "lat": 40.732911,
+          "lon": -73.445878,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Farmingdale",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "babylon": {
+      "results": [
+        {
+          "display_name": "Babylon, New York, United States",
+          "lat": 40.695824,
+          "lon": -73.325729,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Babylon",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "islip": {
+      "results": [
+        {
+          "display_name": "Islip, New York, United States",
+          "lat": 40.729025,
+          "lon": -73.210578,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Islip",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "smithtown": {
+      "results": [
+        {
+          "display_name": "Smithtown, New York, United States",
+          "lat": 40.85496,
+          "lon": -73.197132,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Smithtown",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "brookhaven": {
+      "results": [
+        {
+          "display_name": "Brookhaven, New York, United States",
+          "lat": 40.78711,
+          "lon": -72.917087,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Brookhaven",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "riverhead": {
+      "results": [
+        {
+          "display_name": "Riverhead, New York, United States",
+          "lat": 40.917006,
+          "lon": -72.662142,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Riverhead",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "southampton": {
+      "results": [
+        {
+          "display_name": "Southampton, New York, United States",
+          "lat": 40.887045,
+          "lon": -72.389644,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Southampton",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "east hampton": {
+      "results": [
+        {
+          "display_name": "East Hampton, New York, United States",
+          "lat": 40.964652,
+          "lon": -72.194744,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "East Hampton",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "montauk": {
+      "results": [
+        {
+          "display_name": "Montauk, New York, United States",
+          "lat": 41.031316,
+          "lon": -71.950983,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Montauk",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "port jefferson": {
+      "results": [
+        {
+          "display_name": "Port Jefferson, New York, United States",
+          "lat": 40.945139,
+          "lon": -73.067893,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Port Jefferson",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "patchogue": {
+      "results": [
+        {
+          "display_name": "Patchogue, New York, United States",
+          "lat": 40.765689,
+          "lon": -73.015139,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Patchogue",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "hauppauge": {
+      "results": [
+        {
+          "display_name": "Hauppauge, New York, United States",
+          "lat": 40.829517,
+          "lon": -73.198903,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Hauppauge",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "commack": {
+      "results": [
+        {
+          "display_name": "Commack, New York, United States",
+          "lat": 40.842306,
+          "lon": -73.300315,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Commack",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "dix hills": {
+      "results": [
+        {
+          "display_name": "Dix Hills, New York, United States",
+          "lat": 40.812322,
+          "lon": -73.345795,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Dix Hills",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "melville": {
+      "results": [
+        {
+          "display_name": "Melville, New York, United States",
+          "lat": 40.789476,
+          "lon": -73.416524,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Melville",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "amityville": {
+      "results": [
+        {
+          "display_name": "Amityville, New York, United States",
+          "lat": 40.679144,
+          "lon": -73.417303,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Amityville",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "lindenhurst": {
+      "results": [
+        {
+          "display_name": "Lindenhurst, New York, United States",
+          "lat": 40.686535,
+          "lon": -73.374574,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Lindenhurst",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "bay shore": {
+      "results": [
+        {
+          "display_name": "Bay Shore, New York, United States",
+          "lat": 40.722361,
+          "lon": -73.246812,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Bay Shore",
+            "state": "New York"
+          },
+          "airport": false
+        },
+        {
+          "display_name": "Bay Shore Ave, Bronx, New York, 10465, United States",
+          "lat": 40.846062205195,
+          "lon": -73.816584997725,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Bronx",
+            "state": "New York",
+            "postcode": "10465",
+            "road": "Bay Shore Ave"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "brentwood": {
+      "results": [
+        {
+          "display_name": "Brentwood, New York, United States",
+          "lat": 40.781213,
+          "lon": -73.246146,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Brentwood",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "central islip": {
+      "results": [
+        {
+          "display_name": "Central Islip, New York, United States",
+          "lat": 40.7907983,
+          "lon": -73.2019687,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Central Islip",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "ronkonkoma": {
+      "results": [
+        {
+          "display_name": "Ronkonkoma, New York, United States",
+          "lat": 40.821691,
+          "lon": -73.132221,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Ronkonkoma",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "holbrook": {
+      "results": [
+        {
+          "display_name": "Holbrook, New York, United States",
+          "lat": 40.796402,
+          "lon": -73.068675,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Holbrook",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "medford": {
+      "results": [
+        {
+          "display_name": "Medford, New York, United States",
+          "lat": 40.817671,
+          "lon": -72.999812,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Medford",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "coram": {
+      "results": [
+        {
+          "display_name": "Coram, New York, United States",
+          "lat": 40.87105,
+          "lon": -73.00574,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Coram",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "selden": {
+      "results": [
+        {
+          "display_name": "Selden, New York, United States",
+          "lat": 40.863803,
+          "lon": -73.047662,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Selden",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "centereach": {
+      "results": [
+        {
+          "display_name": "Centereach, New York, United States",
+          "lat": 40.858349,
+          "lon": -73.103673,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Centereach",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "stony brook": {
+      "results": [
+        {
+          "display_name": "Stony Brook, New York, United States",
+          "lat": 40.925686,
+          "lon": -73.141129,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Stony Brook",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "setauket": {
+      "results": [
+        {
+          "display_name": "Setauket, New York, United States",
+          "lat": 40.9340536,
+          "lon": -73.1182822,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Setauket",
+            "state": "New York"
+          },
+          "airport": false
+        },
+        {
+          "display_name": "Setauket, Town of Brookhaven, New York, United States",
+          "lat": 40.9351,
+          "lon": -73.11844,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Town of Brookhaven",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "kings park": {
+      "results": [
+        {
+          "display_name": "Kings Park, New York, United States",
+          "lat": 40.884351,
+          "lon": -73.253766,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Kings Park",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "northport": {
+      "results": [
+        {
+          "display_name": "Northport, New York, United States",
+          "lat": 40.9013,
+          "lon": -73.342987,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Northport",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "greenlawn": {
+      "results": [
+        {
+          "display_name": "Greenlawn, New York, United States",
+          "lat": 40.87028,
+          "lon": -73.365441,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Greenlawn",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "centerport": {
+      "results": [
+        {
+          "display_name": "Centerport, New York, United States",
+          "lat": 40.892468,
+          "lon": -73.376023,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Centerport",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "huntington station": {
+      "results": [
+        {
+          "display_name": "Huntington Station, New York, United States",
+          "lat": 40.848403,
+          "lon": -73.411525,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Huntington Station",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "deer park": {
+      "results": [
+        {
+          "display_name": "Deer Park, New York, United States",
+          "lat": 40.757444,
+          "lon": -73.326569,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Deer Park",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "wyandanch": {
+      "results": [
+        {
+          "display_name": "Wyandanch, New York, United States",
+          "lat": 40.753315,
+          "lon": -73.363678,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Wyandanch",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "copiague": {
+      "results": [
+        {
+          "display_name": "Copiague, New York, United States",
+          "lat": 40.670449,
+          "lon": -73.393839,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Copiague",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "sayville": {
+      "results": [
+        {
+          "display_name": "Sayville, New York, United States",
+          "lat": 40.73611,
+          "lon": -73.082209,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Sayville",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "oakdale": {
+      "results": [
+        {
+          "display_name": "Oakdale, New York, United States",
+          "lat": 40.738923,
+          "lon": -73.122264,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Oakdale",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "bohemia": {
+      "results": [
+        {
+          "display_name": "Bohemia, New York, United States",
+          "lat": 40.77008,
+          "lon": -73.103913,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Bohemia",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "west islip": {
+      "results": [
+        {
+          "display_name": "West Islip, New York, United States",
+          "lat": 40.706256,
+          "lon": -73.306541,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "West Islip",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "east islip": {
+      "results": [
+        {
+          "display_name": "East Islip, New York, United States",
+          "lat": 40.731147,
+          "lon": -73.190852,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "East Islip",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "nesconset": {
+      "results": [
+        {
+          "display_name": "Nesconset, New York, United States",
+          "lat": 40.848717,
+          "lon": -73.153309,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Nesconset",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "lake grove": {
+      "results": [
+        {
+          "display_name": "Lake Grove, New York, United States",
+          "lat": 40.853065,
+          "lon": -73.114991,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Lake Grove",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "port jefferson station": {
+      "results": [
+        {
+          "display_name": "Port Jefferson Station, New York, United States",
+          "lat": 40.931749,
+          "lon": -73.052834,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Port Jefferson Station",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "miller place": {
+      "results": [
+        {
+          "display_name": "Miller Place, New York, United States",
+          "lat": 40.958149,
+          "lon": -73.003764,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Miller Place",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "rocky point": {
+      "results": [
+        {
+          "display_name": "Rocky Point, New York, United States",
+          "lat": 40.952556,
+          "lon": -72.925039,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Rocky Point",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "wading river": {
+      "results": [
+        {
+          "display_name": "Wading River, New York, United States",
+          "lat": 40.954267,
+          "lon": -72.847787,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Wading River",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "manorville": {
+      "results": [
+        {
+          "display_name": "Manorville, New York, United States",
+          "lat": 40.865022,
+          "lon": -72.798256,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Manorville",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "center moriches": {
+      "results": [
+        {
+          "display_name": "Center Moriches, New York, United States",
+          "lat": 40.800064,
+          "lon": -72.789772,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Center Moriches",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "east moriches": {
+      "results": [
+        {
+          "display_name": "East Moriches, New York, United States",
+          "lat": 40.809769,
+          "lon": -72.757786,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "East Moriches",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "westhampton": {
+      "results": [
+        {
+          "display_name": "Westhampton, New York, United States",
+          "lat": 40.82493,
+          "lon": -72.665924,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Westhampton",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "hampton bays": {
+      "results": [
+        {
+          "display_name": "Hampton Bays, New York, United States",
+          "lat": 40.869037,
+          "lon": -72.51766,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Hampton Bays",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "bridgehampton": {
+      "results": [
+        {
+          "display_name": "Bridgehampton, New York, United States",
+          "lat": 40.937407,
+          "lon": -72.305608,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Bridgehampton",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "sag harbor": {
+      "results": [
+        {
+          "display_name": "Sag Harbor, New York, United States",
+          "lat": 41.000329,
+          "lon": -72.295304,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Sag Harbor",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "amagansett": {
+      "results": [
+        {
+          "display_name": "Amagansett, New York, United States",
+          "lat": 40.974053,
+          "lon": -72.134364,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Amagansett",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "greenport": {
+      "results": [
+        {
+          "display_name": "Greenport, New York, United States",
+          "lat": 41.102532,
+          "lon": -72.359119,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Greenport",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "mattituck": {
+      "results": [
+        {
+          "display_name": "Mattituck, New York, United States",
+          "lat": 40.9913604,
+          "lon": -72.5342015,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Mattituck",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "cutchogue": {
+      "results": [
+        {
+          "display_name": "Cutchogue, New York, United States",
+          "lat": 41.009061,
+          "lon": -72.486372,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Cutchogue",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "southold": {
+      "results": [
+        {
+          "display_name": "Southold, New York, United States",
+          "lat": 41.064986,
+          "lon": -72.426372,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Southold",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "orient": {
+      "results": [
+        {
+          "display_name": "Orient, New York, United States",
+          "lat": 41.142776,
+          "lon": -72.302425,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Orient",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "shelter island": {
+      "results": [
+        {
+          "display_name": "Shelter Island, New York, United States",
+          "lat": 41.071277,
+          "lon": -72.339208,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Shelter Island",
+            "state": "New York"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11580": {
+      "results": [
+        {
+          "display_name": "11580, Valley Stream, New York, United States",
+          "lat": 40.669856,
+          "lon": -73.704282,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Valley Stream",
+            "state": "New York",
+            "postcode": "11580"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11554": {
+      "results": [
+        {
+          "display_name": "11554, East Meadow, New York, United States",
+          "lat": 40.714803,
+          "lon": -73.556404,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "East Meadow",
+            "state": "New York",
+            "postcode": "11554"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11743": {
+      "results": [
+        {
+          "display_name": "11743, Huntington, New York, United States",
+          "lat": 40.867875,
+          "lon": -73.4172478,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Huntington",
+            "state": "New York",
+            "postcode": "11743"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11550": {
+      "results": [
+        {
+          "display_name": "11550, Hempstead, New York, United States",
+          "lat": 40.7054597,
+          "lon": -73.6215876,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Hempstead",
+            "state": "New York",
+            "postcode": "11550"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11001": {
+      "results": [
+        {
+          "display_name": "11001, Floral Park, New York, United States",
+          "lat": 40.7242828,
+          "lon": -73.7048321,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Floral Park",
+            "state": "New York",
+            "postcode": "11001"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11901": {
+      "results": [
+        {
+          "display_name": "11901, Riverhead, New York, United States",
+          "lat": 40.9292142,
+          "lon": -72.6520031,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Riverhead",
+            "state": "New York",
+            "postcode": "11901"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11968": {
+      "results": [
+        {
+          "display_name": "11968, Southampton, New York, United States",
+          "lat": 40.9073954,
+          "lon": -72.4098733,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Southampton",
+            "state": "New York",
+            "postcode": "11968"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11788": {
+      "results": [
+        {
+          "display_name": "11788, Hauppauge, New York, United States",
+          "lat": 40.8166173,
+          "lon": -73.211579,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Hauppauge",
+            "state": "New York",
+            "postcode": "11788"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11746": {
+      "results": [
+        {
+          "display_name": "11746, Huntington Station, New York, United States",
+          "lat": 40.818626,
+          "lon": -73.380519,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Huntington Station",
+            "state": "New York",
+            "postcode": "11746"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11772": {
+      "results": [
+        {
+          "display_name": "11772, Patchogue, New York, United States",
+          "lat": 40.7707016,
+          "lon": -73.0031288,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Patchogue",
+            "state": "New York",
+            "postcode": "11772"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11561": {
+      "results": [
+        {
+          "display_name": "11561, Long Beach, New York, United States",
+          "lat": 40.5886904,
+          "lon": -73.6614431,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Long Beach",
+            "state": "New York",
+            "postcode": "11561"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11530": {
+      "results": [
+        {
+          "display_name": "11530, Garden City, New York, United States",
+          "lat": 40.7256942,
+          "lon": -73.6389832,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Garden City",
+            "state": "New York",
+            "postcode": "11530"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11729": {
+      "results": [
+        {
+          "display_name": "11729, Deer Park, New York, United States",
+          "lat": 40.75944,
+          "lon": -73.326463,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Deer Park",
+            "state": "New York",
+            "postcode": "11729"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11753": {
+      "results": [
+        {
+          "display_name": "11753, Jericho, New York, United States",
+          "lat": 40.7887624,
+          "lon": -73.5361207,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Jericho",
+            "state": "New York",
+            "postcode": "11753"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11954": {
+      "results": [
+        {
+          "display_name": "11954, Montauk, New York, United States",
+          "lat": 41.043386,
+          "lon": -71.9451318,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Montauk",
+            "state": "New York",
+            "postcode": "11954"
+          },
+          "airport": false
+        }
+      ]
+    },
+    "11520": {
+      "results": [
+        {
+          "display_name": "11520, Freeport, New York, United States",
+          "lat": 40.653151,
+          "lon": -73.586218,
+          "address": {
+            "country": "United States",
+            "country_code": "us",
+            "city": "Freeport",
+            "state": "New York",
+            "postcode": "11520"
+          },
+          "airport": false
         }
       ]
     }

@@ -274,6 +274,30 @@ class TestSnapshot(SpeedTestCase):
                    if geo_module._search_cache_key(q, 5) not in geo_module._search_cache]
         self.assertEqual(missing, [])
 
+    def test_snapshot_covers_all_long_island_queries(self):
+        # Owner 2026-12-12 "Bas long island ka complete": every
+        # Nassau/Suffolk town + ZIP answers from snapshot, first
+        # result the Long Island place itself (bare "Southampton"
+        # ranked Southampton, Pennsylvania first live).
+        geo_module._SNAPSHOT_LOADED = False
+        geo_module.load_places_snapshot()
+        missing = [q for q in geo_module._LONG_ISLAND_QUERIES
+                   if geo_module._search_cache_key(q, 5)
+                   not in geo_module._search_cache]
+        self.assertEqual(missing, [])
+        with mock.patch.object(
+                geo_module, "_http_get_json",
+                side_effect=AssertionError("upstream must not be called")):
+            for town in ("Southampton", "East Meadow", "Montauk",
+                         "Shelter Island", "11554"):
+                results = geo_module.search_places(town)
+                self.assertTrue(results, town)
+                self.assertIn("New York", results[0]["display_name"], town)
+                self.assertTrue(
+                    40.5 <= results[0]["lat"] <= 41.3, town)
+                self.assertTrue(
+                    -73.95 <= results[0]["lon"] <= -71.8, town)
+
     def test_snapshot_endpoint_is_fast_and_complete(self):
         geo_module._SNAPSHOT_LOADED = False
         geo_module.load_places_snapshot()

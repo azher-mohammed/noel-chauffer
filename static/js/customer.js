@@ -1117,7 +1117,7 @@
      executive-level comfort."; the rest are Noel's own short
      lines) and Capacity tabs. No pricing
      changed here — the breakdown values are the existing ones. */
-  var CLASS_PHOTOS = { sedan: "/static/img/car-business.jpg", suv: "/static/img/car-suv.jpg", first: "/static/img/car-first.jpg" };
+  var CLASS_PHOTOS = { sedan: "/static/img/car-business.jpg?v=20261212", suv: "/static/img/car-suv.jpg?v=20261212", first: "/static/img/car-first.jpg?v=20261212" };
   var CLASS_CAPACITY = { sedan: { bags: 2, seats: 3 }, suv: { bags: 5, seats: 5 }, first: { bags: 2, seats: 3 } };
   var HIGHLIGHTS = [
     { photo: true, caption: "Clean, quiet, and executive-level comfort." },

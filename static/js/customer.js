@@ -10,6 +10,7 @@
   var state = {
     rideType: "one_way",
     isReturnTrip: false,
+    returnBookingId: null,
     bookingId: null,
     bookingPhone: "",
     booking: null,
@@ -390,7 +391,17 @@
       tab.setAttribute("aria-selected", "true");
       state.rideType = tab.getAttribute("data-ride-type");
       state.isReturnTrip = false;
-      if (state.rideType === "hourly") {
+      if (state.rideType === "round_trip") {
+        /* Round trip (owner order 2026-12-11): same form as one
+           way, plus return date/time. Hourly booking stays in
+           the customer app / hourly service page. */
+        show($("field-dropoff"));
+        hide($("field-hours"));
+        hide($("hourly-class-step"));
+        hide($("field-contact"));
+        show($("field-return"));
+      } else if (state.rideType === "hourly") {
+        hide($("field-return"));
         hide($("field-dropoff"));
         show($("field-hours"));
         hide($("hourly-class-step"));
@@ -407,6 +418,7 @@
         hide($("field-hours"));
         hide($("hourly-class-step"));
         hide($("field-contact"));
+        hide($("field-return"));
       }
       updateFlightField();
     });
@@ -675,10 +687,14 @@
     });
     state.rideType = "one_way";
     state.isReturnTrip = false;
+    state.returnBookingId = null;
     show($("field-dropoff"));
     hide($("field-hours"));
     hide($("hourly-class-step"));
     hide($("field-contact"));
+    hide($("field-return"));
+    if ($("bk-return-date")) $("bk-return-date").value = "";
+    if ($("bk-return-time")) $("bk-return-time").value = "";
     clearBookingPlaces();
   }
 
@@ -906,9 +922,13 @@
       payload.phone = $("bk-phone").value.trim();
       payload.email = $("bk-email").value.trim();
     }
-    if (state.rideType === "one_way") {
+    if (state.rideType === "one_way" || state.rideType === "round_trip") {
       payload.dropoff = $("bk-dropoff").value.trim();
       if (state.isReturnTrip) payload.is_return = true;
+      if (state.rideType === "round_trip") {
+        payload.return_date = $("bk-return-date").value;
+        payload.return_time = $("bk-return-time").value;
+      }
       var ref = $("bk-referral").value.trim();
       if (ref) payload.referral_code = ref;
     } else {
@@ -931,7 +951,7 @@
       payload.pickup_lat = state.pickupPlace.lat;
       payload.pickup_lng = state.pickupPlace.lon;
     }
-    if (state.rideType === "one_way" && state.dropoffPlace && isFinite(state.dropoffPlace.lat) && isFinite(state.dropoffPlace.lon)) {
+    if ((state.rideType === "one_way" || state.rideType === "round_trip") && state.dropoffPlace && isFinite(state.dropoffPlace.lat) && isFinite(state.dropoffPlace.lon)) {
       payload.dropoff_lat = state.dropoffPlace.lat;
       payload.dropoff_lng = state.dropoffPlace.lon;
     }
@@ -945,14 +965,24 @@
        not count — View options stops with a red "This field is
        required" under the field and a red underline on it. */
     var pickupPicked = !!state.pickupPlace;
-    var dropoffPicked = state.rideType !== "one_way" || !!state.dropoffPlace;
+    var dropoffPicked = (state.rideType !== "one_way" && state.rideType !== "round_trip") || !!state.dropoffPlace;
     setFieldError("bk-pickup", "bk-pickup-error", !pickupPicked);
-    setFieldError("bk-dropoff", "bk-dropoff-error", state.rideType === "one_way" && !dropoffPicked);
+    setFieldError("bk-dropoff", "bk-dropoff-error", (state.rideType === "one_way" || state.rideType === "round_trip") && !dropoffPicked);
     if (!pickupPicked) { $("bk-pickup").focus(); return; }
     if (!dropoffPicked) { $("bk-dropoff").focus(); return; }
     if (!payload.date || !payload.time) {
       err.textContent = T("form.choose_date_time", "Please choose a date and time.");
       return;
+    }
+    if (state.rideType === "round_trip") {
+      if (!payload.return_date || !payload.return_time) {
+        err.textContent = "Please choose a return date and time.";
+        return;
+      }
+      if (payload.return_date + "T" + payload.return_time <= payload.date + "T" + payload.time) {
+        err.textContent = "Return pickup must be after your first ride.";
+        return;
+      }
     }
     /* Past dates and times cannot be booked (owner decision
        2026-11-20): an old date — or today at a time already gone —
@@ -1378,6 +1408,7 @@
           return;
         }
         var booking = res.j.booking;
+        state.returnBookingId = booking.return_booking_id || null;
         /* One-way rides go to the separate options screen first (pick a
            class); hourly rides picked their class on the class step
            and go straight to the payment step. */
@@ -2148,6 +2179,21 @@
   $("return-trip-btn").addEventListener("click", function () {
     var b = state.booking;
     if (!b) return;
+    /* Round-trip pair (owner order 2026-12-11): the return leg was
+       already booked with the outward ride — open it so the
+       customer pays for the return leg next. */
+    var pairedId = state.returnBookingId || b.return_booking_id;
+    if (pairedId && pairedId !== b.id) {
+      var phone = state.bookingPhone;
+      state.returnBookingId = null;
+      fetch("/api/bookings/" + encodeURIComponent(pairedId))
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j && j.booking) startTracking(j.booking, phone);
+        })
+        .catch(function () { /* ignore */ });
+      return;
+    }
     stopPolling();
     hide($("status-card"));
     hide($("thankyou-block"));
@@ -2163,6 +2209,7 @@
     show($("field-dropoff"));
     hide($("field-hours"));
     hide($("field-contact"));
+    hide($("field-return"));
     $("bk-pickup").value = b.dropoff || "";
     $("bk-dropoff").value = b.pickup || "";
     $("bk-date").value = "";

@@ -166,7 +166,7 @@ class WebsiteFlowCase(unittest.TestCase):
                       "i18n must carry the form.passengers label")
 
     def test_return_trip_unchanged_with_swapped_addresses(self):
-        body = block(self.js, '$("return-trip-btn").addEventListener', 1400)
+        body = block(self.js, '$("return-trip-btn").addEventListener', 2400)
         self.assertIn('$("bk-pickup").value = b.dropoff', body)
         self.assertIn('$("bk-dropoff").value = b.pickup', body)
         self.assertIn('$("bk-date").value = "";', body)

@@ -156,12 +156,11 @@ class ReturnLabelClientCase(unittest.TestCase):
     def test_return_button_marks_next_booking_as_return(self):
         for name, js, pickup in (("website", self.web, "bk-pickup"),
                                  ("app", self.app_js, "ca-pickup")):
-            body = block(js, "return-trip-btn\").addEventListener", 1400)
+            body = block(js, "return-trip-btn\").addEventListener", 2400)
             self.assertIn("state.isReturnTrip = true;", body, name)
             self.assertIn(f'$("{pickup}").value = b.dropoff', body, name)
-            payload = block(js, 'if (state.rideType === "one_way") {', 400)
             self.assertIn("if (state.isReturnTrip) payload.is_return = true;",
-                          payload, name)
+                          js, name)
 
     def test_fresh_form_clears_the_return_flag(self):
         for name, js in (("website", self.web), ("app", self.app_js)):

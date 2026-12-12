@@ -2443,6 +2443,11 @@ class Booking(db.Model):
     # and hourly rides. Added by the startup ALTER below; rows
     # created before it read as False via getattr.
     is_return = db.Column(db.Boolean, nullable=False, default=False)
+    # Round-trip pairing (owner order 2026-12-11): a Round trip
+    # booking creates two paired one-way bookings (outward +
+    # return leg, is_return=True); each points at the other.
+    # NULL for ordinary one-way/hourly bookings.
+    paired_booking_id = db.Column(db.Integer, nullable=True)
     hours = db.Column(Numeric(5, 1), nullable=True)
     toll = db.Column(Numeric(10, 2), nullable=False, default=Decimal("0.00"))
     referral_code_used = db.Column(db.String(40), nullable=True)
@@ -2922,6 +2927,7 @@ with app.app_context():
             "vehicle_class": "ALTER TABLE bookings ADD COLUMN vehicle_class VARCHAR(10)",
             "fare": "ALTER TABLE bookings ADD COLUMN fare NUMERIC(10, 2)",
             "tax": "ALTER TABLE bookings ADD COLUMN tax NUMERIC(10, 2)",
+            "paired_booking_id": "ALTER TABLE bookings ADD COLUMN paired_booking_id INTEGER",
         }
         for _name, _ddl in _badds.items():
             if _name not in _bcols:
@@ -4884,6 +4890,8 @@ def _booking_create_view(booking, referral_code=None):
         "time": booking.time,
         "ride_type": booking.ride_type,
         "is_return": bool(getattr(booking, "is_return", False)),
+        "return_booking_id": (getattr(booking, "paired_booking_id", None)
+                              if not getattr(booking, "is_return", False) else None),
         "hours": num(booking.hours),
         "vehicle_class": booking_vehicle_class(booking),
         "vehicle_class_label": class_label(booking_vehicle_class(booking)),
@@ -5474,8 +5482,26 @@ def create_booking():
         if not data.get(field):
             return err(f"Missing required field: {field}.")
     ride_type = data["ride_type"]
-    if ride_type not in ("one_way", "hourly"):
-        return err("ride_type must be one_way or hourly.")
+    if ride_type not in ("one_way", "hourly", "round_trip"):
+        return err("ride_type must be one_way, hourly or round_trip.")
+    # Round trip (owner order 2026-12-11): outward + return leg as
+    # two paired one-way bookings. The outward leg is created by
+    # the normal one-way path below; the return leg is created
+    # after it, swapped, with the return date/time.
+    is_round_trip = ride_type == "round_trip"
+    return_date = (data.get("return_date") or "").strip()
+    return_time = (data.get("return_time") or "").strip()
+    if is_round_trip:
+        if not return_date or not return_time:
+            return err("return_date and return_time are required for round trips.")
+        try:
+            datetime.strptime(return_date, "%Y-%m-%d")
+            datetime.strptime(return_time, "%H:%M")
+        except ValueError:
+            return err("return_date must be YYYY-MM-DD and return_time must be HH:MM.")
+        if (return_date, return_time) <= (data["date"], data["time"]):
+            return err("Return pickup must be after your first ride.")
+        ride_type = "one_way"
     if ride_type == "hourly":
         for field in ("customer_name", "phone", "email"):
             if not data.get(field):
@@ -5664,6 +5690,50 @@ def create_booking():
     db.session.add(booking)
     db.session.flush()  # booking.id needed for the referral code + outbox
 
+    if is_round_trip:
+        # Return leg: swapped route, same miles/passengers/class,
+        # toll + fare recomputed for the return direction, no
+        # referral discount on the return leg.
+        return_toll = estimate_upfront_toll(
+            geo_module.geocode_state(booking.dropoff),
+            geo_module.geocode_state(booking.pickup),
+            booking.dropoff, booking.pickup, None)
+        if pricing_mode() == "blacklane":
+            return_result = compute_blacklane_one_way(
+                booking.miles, "sedan", booking.dropoff, booking.pickup,
+                pickup_details=geo_module.geocode_address(booking.dropoff),
+                dropoff_details=geo_module.geocode_address(booking.pickup),
+                toll=return_toll, referral=False)
+        else:
+            return_result = compute_one_way(
+                booking.miles, toll=return_toll,
+                vehicle_class="sedan", referral=False)
+        return_booking = Booking(
+            customer_name=booking.customer_name, phone=booking.phone,
+            email=booking.email, pickup=booking.dropoff,
+            dropoff=booking.pickup,
+            pickup_lat=booking.dropoff_lat, pickup_lng=booking.dropoff_lng,
+            dropoff_lat=booking.pickup_lat, dropoff_lng=booking.pickup_lng,
+            miles=booking.miles, date=return_date, time=return_time,
+            passengers=booking.passengers, ride_type="one_way",
+            is_return=True, toll=return_toll, vehicle_class="sedan",
+            status="awaiting_payment",
+            fare_total=return_result["total"],
+            driver_earnings=return_result["driver_earnings"],
+            gratuity=return_result["gratuity"],
+            booking_fee=return_result["booking_fee"],
+            fare=return_result["fare"], tax=return_result["tax"],
+            referral_discount=return_result.get("referral_discount"))
+        db.session.add(return_booking)
+        db.session.flush()
+        booking.paired_booking_id = return_booking.id
+        return_booking.paired_booking_id = booking.id
+        _ensure_booking_code(return_booking)
+        add_event(return_booking.id, "booking_received",
+                  f"Return leg of round-trip booking #{booking.id}: "
+                  f"{return_booking.pickup} to {return_booking.dropoff} "
+                  f"on {return_date} at {return_time}.")
+
     if referral_row is not None:
         referral_row.used_count += 1
 
@@ -5722,6 +5792,13 @@ def select_vehicle_class(booking_id):
     booking.vehicle_class = vehicle_class
     try:
         recompute_booking_fare(booking)
+        # Round-trip pair: same class on the return leg.
+        paired_id = getattr(booking, "paired_booking_id", None)
+        if paired_id:
+            paired = db.session.get(Booking, paired_id)
+            if paired is not None and paired.status == "awaiting_payment":
+                paired.vehicle_class = vehicle_class
+                recompute_booking_fare(paired)
     except ValueError as exc:
         # A ride booked before the slab change, over 400 miles, has
         # no slab to reprice with (owner decision 2026-11-20).
@@ -5764,6 +5841,14 @@ def save_booking_contact(booking_id):
     booking.customer_name = data["customer_name"].strip()
     booking.phone = data["phone"].strip()
     booking.email = data["email"].strip()
+    # Round-trip pair: same contact on the return leg.
+    paired_id = getattr(booking, "paired_booking_id", None)
+    if paired_id:
+        paired = db.session.get(Booking, paired_id)
+        if paired is not None and paired.status == "awaiting_payment":
+            paired.customer_name = booking.customer_name
+            paired.phone = booking.phone
+            paired.email = booking.email
     if booking.ride_type == "one_way":
         referral_eligible = bool(booking.referral_code_used) and is_first_booking_by_phone(
             booking.phone, exclude_booking_id=booking.id)
@@ -5810,6 +5895,8 @@ def get_booking(booking_id):
         "time": booking.time,
         "ride_type": booking.ride_type,
         "is_return": bool(getattr(booking, "is_return", False)),
+        "return_booking_id": (getattr(booking, "paired_booking_id", None)
+                              if not getattr(booking, "is_return", False) else None),
         "hours": num(booking.hours),
         "vehicle_class": booking_vehicle_class(booking),
         "vehicle_class_label": class_label(booking_vehicle_class(booking)),
@@ -6385,7 +6472,16 @@ def cancel_booking(booking_id):
             # money ever moved).
             charge_kept, _note = _settle_booking_payment(booking, booking.fare_total)
         payment_status = payment.status
+    was_awaiting_payment = booking.status == "awaiting_payment"
     booking.status = "cancelled"
+    if was_awaiting_payment:
+        paired_id = getattr(booking, "paired_booking_id", None)
+        if paired_id:
+            paired = db.session.get(Booking, paired_id)
+            if paired is not None and paired.status == "awaiting_payment":
+                paired.status = "cancelled"
+                add_event(paired.id, "customer_cancelled",
+                          f"Return leg cancelled with round-trip booking #{booking.id}.")
     if payment is None:
         cancel_note = "No payment had been taken."
     elif refund:

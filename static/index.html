@@ -61,7 +61,6 @@
     <a class="wordmark" href="#top"><img class="wordmark-logo" src="/static/img/logo-noel-photo.jpg" alt="Noel Chauffer" height="34"></a>
     <nav class="main-nav" aria-label="Main">
       <a href="#book" data-i18n="menu.your_ride">Your ride</a>
-      <a href="#fleet">Fleet</a>
       <a href="/experience" data-i18n="menu.experience">Experience</a>
       <a href="/why-ride-with-noel-chauffer" data-i18n="menu.why_us">Why us</a>
       <a href="/cancellation-and-waiting" data-i18n="menu.cancellation">Cancellation &amp; waiting</a>
@@ -163,7 +162,7 @@
       <a class="btn-primary btn-gold hero-cta" href="#book">Book Your Ride</a>
       <div class="ride-tabs" role="tablist" aria-label="Ride type">
         <button type="button" class="ride-tab active" id="tab-oneway" data-ride-type="one_way" role="tab" aria-selected="true">One way</button>
-        <button type="button" class="ride-tab" id="tab-hourly" data-ride-type="hourly" role="tab" aria-selected="false">By the hour</button>
+        <button type="button" class="ride-tab" id="tab-roundtrip" data-ride-type="round_trip" role="tab" aria-selected="false">Round trip</button>
       </div>
     </div>
   </section>
@@ -211,6 +210,20 @@
                    every 10 minutes, 12:00 AM–11:50 PM, built by
                    customer.js. Full width like the Date field. -->
               <ul class="time-list hidden" id="bk-time-list" role="listbox" aria-label="Pickup time" data-i18n-aria="form.pickup_time"></ul>
+            </div>
+          </div>
+          <!-- Round trip (owner order 2026-12-11): return date/time
+               shown only when the Round trip tab is picked. The
+               return leg is booked as a paired second one-way ride
+               from the drop-off address back to the pickup. -->
+          <div class="field-row hidden" id="field-return">
+            <div class="field field-date">
+              <label for="bk-return-date">Return date</label>
+              <input id="bk-return-date" name="return_date" type="date" autocomplete="off">
+            </div>
+            <div class="field field-time">
+              <label for="bk-return-time">Return pickup time</label>
+              <input id="bk-return-time" name="return_time" type="time" autocomplete="off">
             </div>
           </div>
           <!-- Passengers dropdown (owner, 2026-12-03): the 1–6
@@ -584,62 +597,6 @@
       <p data-i18n="home.travel_terms_p">Premium service, absolute privacy and seamless journeys.</p>
     </div>
   </section>
-  <!-- LUXURY FLEET (master redesign 2026-12-11, preview only).
-       Fares are the live Noel rates — no invented prices. One-way:
-       Business Class $9/mile, Business SUV $10/mile; First Class
-       fares are calculated per ride by the live fare engine.
-       Hourly (all-in, min 2 hours, 25 miles/hr included): Business
-       $109.16/hr, Business SUV $134.73/hr, First $171.66/hr.
-       "Luxury SUV" is the spacious First Class SUV — same First
-       Class fares, not a separate pricing class. Capacities are the
-       live class capacities shown in the booking flow. -->
-  <section class="section" id="fleet">
-    <h2>Our luxury fleet</h2>
-    <p class="intro">Choose your class — every car is recent, spotless and driven by a professional chauffeur. The exact model is never guaranteed; your class is.</p>
-    <div class="fleet-grid">
-      <article class="fleet-card">
-        <img class="fleet-photo" src="/static/img/car-business.jpg" alt="Business Class sedan, front view" loading="lazy" decoding="async">
-        <div class="fleet-body">
-          <p class="eyebrow">Business Class Sedan</p>
-          <h3>Business Class</h3>
-          <p class="fleet-cap"><span class="fleet-capacity" aria-label="Capacity: 3 passengers, 2 bags"><svg class="cap-icon" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg><span>3</span><span class="cap-dot">·</span><svg class="cap-icon" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3zm2 0h2V4h-2v2z"/></svg><span>2</span></span></p>
-          <p class="fleet-fare">From $9 per mile · $109.16 per hour</p>
-          <a class="btn-primary btn-gold fleet-book" href="#book">Book Now</a>
-        </div>
-      </article>
-      <article class="fleet-card">
-        <img class="fleet-photo" src="/static/img/car-suv.jpg" alt="Business Class SUV, front view" loading="lazy" decoding="async">
-        <div class="fleet-body">
-          <p class="eyebrow">Business Class SUV</p>
-          <h3>Business SUV</h3>
-          <p class="fleet-cap"><span class="fleet-capacity" aria-label="Capacity: 5 passengers, 5 bags"><svg class="cap-icon" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg><span>5</span><span class="cap-dot">·</span><svg class="cap-icon" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3zm2 0h2V4h-2v2z"/></svg><span>5</span></span></p>
-          <p class="fleet-fare">From $10 per mile · $134.73 per hour</p>
-          <a class="btn-primary btn-gold fleet-book" href="#book">Book Now</a>
-        </div>
-      </article>
-      <article class="fleet-card">
-        <img class="fleet-photo" src="/static/img/car-first.jpg" alt="First Class luxury car, front view" loading="lazy" decoding="async">
-        <div class="fleet-body">
-          <p class="eyebrow">First Class Luxury</p>
-          <h3>First Class</h3>
-          <p class="fleet-cap"><span class="fleet-capacity" aria-label="Capacity: 3 passengers, 2 bags"><svg class="cap-icon" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg><span>3</span><span class="cap-dot">·</span><svg class="cap-icon" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3zm2 0h2V4h-2v2z"/></svg><span>2</span></span></p>
-          <p class="fleet-fare">$171.66 per hour · one-way fare calculated per ride</p>
-          <a class="btn-primary btn-gold fleet-book" href="#book">Book Now</a>
-        </div>
-      </article>
-      <article class="fleet-card">
-        <img class="fleet-photo" src="/static/img/car-suv.jpg" alt="Luxury SUV, front view" loading="lazy" decoding="async">
-        <div class="fleet-body">
-          <p class="eyebrow">Luxury SUV</p>
-          <h3>First Class SUV</h3>
-          <p class="fleet-cap">Spacious First Class SUV — room for the whole party and their luggage</p>
-          <p class="fleet-fare">First Class fares · $171.66 per hour</p>
-          <a class="btn-primary btn-gold fleet-book" href="#book">Book Now</a>
-        </div>
-      </article>
-    </div>
-    <p class="fleet-note">Fares are calculated for your exact route before you pay — one single total, no hidden charges. Airport pickups include 60 minutes of free waiting.</p>
-  </section>
 
   <!-- FEATURE STRIP (master redesign 2026-12-11, preview only):
        black strip, gold icons — Luxury Fleet, Airport Transfers,
@@ -728,7 +685,7 @@
         <div class="phone-screen">
           <p class="phone-brand">Noel <span>Chauffeur</span></p>
           <p class="phone-title">Book your ride</p>
-          <div class="phone-tabs"><span class="on">One way</span><span>By the hour</span></div>
+          <div class="phone-tabs"><span class="on">One way</span><span>Round trip</span></div>
           <p class="phone-field">Pickup address</p>
           <p class="phone-field">Drop-off address</p>
           <div class="phone-row"><span>Date</span><span>Pickup time</span></div>
@@ -745,29 +702,6 @@
     </div>
   </section>
 
-<!-- THE GOLD STANDARD OF PRIVATE TRAVEL -->
-  <section class="section gold-standard" id="gold-standard">
-    <img class="gold-banner" src="/static/img/airport.jpg" alt="Chauffeur greeting travellers with luggage at the airport" loading="lazy" decoding="async">
-    <h2 data-i18n="home.gold">The gold standard of private travel.</h2>
-    <p class="intro" data-i18n="home.gold_intro">Our hand-selected chauffeurs prioritise your schedule, route, and comfort, ensuring you arrive refreshed for what matters.</p>
-    <div class="gold-grid">
-      <div class="gold-card">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-        <h3 data-i18n="home.available">Available 24/7</h3>
-        <p data-i18n="home.available_p">Book anytime, anywhere.</p>
-      </div>
-      <div class="gold-card">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
-        <h3 data-i18n="home.flight_number">Flight number</h3>
-        <p data-i18n="home.flight_p">We adjust to your schedule.</p>
-      </div>
-      <div class="gold-card">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 15.5 6 10.8A2 2 0 0 1 7.9 9.5h8.2a2 2 0 0 1 1.9 1.3l1.5 4.7"/><path d="M3 15.5h18"/><path d="M5.5 15.5v2M18.5 15.5v2"/><circle cx="8" cy="17.5" r="1.8"/><circle cx="16" cy="17.5" r="1.8"/></svg>
-        <h3 data-i18n="home.fleet">Diverse Fleet</h3>
-        <p data-i18n="home.fleet_p">From executive sedans to spacious SUVs.</p>
-      </div>
-    </div>
-  </section>
 
 </main>
 

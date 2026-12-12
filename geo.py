@@ -1401,7 +1401,8 @@ def route_geometry(lat1, lng1, lat2, lng2):
     Cache-only on purpose: this never fetches upstream itself (same
     contract as geocode_state). The booking flow always calls
     distance_miles/route_miles first, which warms the cache; callers
-    must treat None as "no geometry" and apply the fallback toll rule.
+    must treat None as "no geometry" (toll $0 — owner rule
+    2026-12-12: toll only when the route goes through a toll).
     Returns a list of (lat, lng) pairs in travel order, or None.
     """
     entry = _route_cache.get(_route_key(lat1, lng1, lat2, lng2))

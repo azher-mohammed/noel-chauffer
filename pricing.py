@@ -21,19 +21,22 @@ classes, each with its own per-mile rate and driver rate. NO booking fee.
 - customer total = fare + toll.
 - driver earnings = slab pay for the ride's miles + toll.
 - owner profit = total - driver earnings.
-- UP-FRONT TOLL (owner decision 2026-11-16, extended 2026-11-17):
-  the toll estimate at booking creation comes from the MAP: every
-  tolled crossing the route passes through is charged at the
-  verified E-ZPass rate (see tolls.py), PLUS the $16.79 Port
-  Authority return crossing (Holland Tunnel / Lincoln Tunnel /
-  George Washington Bridge, E-ZPass peak rate, verified
-  2026-11-16) on New York -> New Jersey trips. When no route
-  geometry is available the Hudson toll is compulsory: ANY trip
-  between New York and New Jersey in EITHER direction carries
-  $16.79. The estimate is part of the single total the customer
-  pays and the driver sees as a separate Toll line BEFORE
-  accepting. The owner can still adjust the toll afterwards in
-  the dashboard (not on completed rides).
+- UP-FRONT TOLL (owner rule 2026-12-12: "Toll jab hi lagna jab
+  woh toll se jayega" — toll only when the ride actually goes
+  through a toll; SUPERSEDES the 2026-11-16/17 assumed return
+  toll and no-geometry fallback): the toll estimate at booking
+  creation comes from the MAP ONLY: every tolled crossing the
+  route polyline actually passes through is charged at the
+  verified E-ZPass rate (see tolls.py). No tolled crossing on
+  the route = $0 toll and no Toll line. No route geometry =
+  $0: a toll is never assumed from the states involved (a
+  New York -> New Jersey ride whose route crosses the Hudson
+  westbound, the free direction, carries $0; the reverse ride
+  eastbound through the tunnel carries the detected $16.79).
+  The estimate is part of the single total the customer pays
+  and the driver sees as a separate Toll line BEFORE accepting.
+  The owner can still adjust the toll afterwards in the
+  dashboard (not on completed rides).
 - Referral discount (owner decision 2026-11-18, voice call): when a
   NEW customer books their FIRST ride with a valid referral code
   (from a customer's referral link), they get 5% off the total
@@ -67,7 +70,6 @@ classes, each with its own per-mile rate and driver rate. NO booking fee.
 from __future__ import annotations
 
 import os
-import re
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -222,99 +224,31 @@ HOURLY_MAX_HOURS = 24
 HOURLY_MILES_PER_HOUR = 25
 WAITING_RATE_PER_MIN = Decimal("1")
 
-# Up-front NJ return-toll estimate (owner decision 2026-11-16): the
-# Port Authority E-ZPass peak rate for the return crossing into New
-# York (Holland Tunnel / Lincoln Tunnel / George Washington Bridge),
-# verified 2026-11-16. Applied at booking creation to New York ->
-# New Jersey trips only; see estimate_return_toll.
-NJ_RETURN_TOLL = Decimal("16.79")
-
 AIRPORT_KEYWORDS = ("airport", "jfk", "lga", "ewr", "laguardia", "newark", "liberty")
 
-_NY_STATE_NAMES = ("new york", "ny", "us-ny")
-_NJ_STATE_NAMES = ("new jersey", "nj", "us-nj")
 
-
-def _state_code(state):
-    """Normalize a geocoder state value to "NY", "NJ", or None."""
-    text = (state or "").strip().lower()
-    if text in _NY_STATE_NAMES:
-        return "NY"
-    if text in _NJ_STATE_NAMES:
-        return "NJ"
-    return None
-
-
-def _text_state(text):
-    """Best-effort state from an address display string: "NY", "NJ", or None.
-
-    Fallback only, used when the geocoder state is unavailable. Matches
-    the full state name or a standalone state abbreviation. "Newark"
-    matches neither, and a bare place name with no state yields None —
-    the estimate must never be guessed from a city name alone.
-    """
-    lowered = (text or "").lower()
-    if re.search(r"\bnew jersey\b", lowered) or re.search(r"\bnj\b", lowered):
-        return "NJ"
-    if re.search(r"\bnew york\b", lowered) or re.search(r"\bny\b", lowered):
-        return "NY"
-    return None
-
-
-def estimate_return_toll(pickup_state, dropoff_state, pickup_text="", dropoff_text="") -> Decimal:
-    """Up-front toll estimate for a one-way ride. Decimal.
-
-    $16.79 when the trip goes from New York to New Jersey (the Port
-    Authority return crossing); $0.00 for every other trip, including
-    New Jersey -> New York and New Jersey -> New Jersey. Each side
-    resolves from the geocoder state field first and falls back to the
-    address display text when the state is unavailable, so a geocoding
-    failure never blocks the estimate — it only falls back to what the
-    customer typed or picked. This is the ONE helper for the estimate:
-    booking creation stores its result on the booking, and the
-    options-page quote reads the same stored toll, so quote and charge
-    always agree exactly.
-    """
-    pickup_code = _state_code(pickup_state) or _text_state(pickup_text)
-    dropoff_code = _state_code(dropoff_state) or _text_state(dropoff_text)
-    if pickup_code == "NY" and dropoff_code == "NJ":
-        return NJ_RETURN_TOLL
-    return Decimal("0.00")
-
-
-def estimate_upfront_toll(pickup_state, dropoff_state, pickup_text="",
-                          dropoff_text="", geometry=None) -> Decimal:
+def estimate_upfront_toll(geometry=None) -> Decimal:
     """Up-front toll estimate for a one-way ride, from the map. Decimal.
 
-    With route geometry: the tolls for every tolled crossing the
-    route polyline passes through (see tolls.py), PLUS the $16.79
-    return toll when the trip goes New York -> New Jersey. The
-    outbound Hudson crossing westbound is free, so geometry adds $0
-    for it — the $16.79 is the return leg, with no double-counting.
+    Owner rule 2026-12-12: "Toll jab hi lagna jab woh toll se
+    jayega" — toll applies ONLY when the ride actually goes
+    through a toll. So the estimate is exactly the tolled
+    crossings detected on the route polyline (see tolls.py):
+    a route with no tolled crossing is $0.00, and missing
+    geometry (OSRM failure) is also $0.00 — a toll is never
+    assumed from the pickup/dropoff states. This supersedes the
+    2026-11-16 assumed $16.79 NY -> NJ return toll and the
+    2026-11-17 no-geometry NY<->NJ fallback.
 
-    Without geometry (OSRM failure / no geometry): the compulsory
-    fallback — $16.79 for ANY trip between New York and New Jersey
-    in EITHER direction (the Hudson crossings' toll applies whether
-    or not the map is connected, per the owner's rule); $0.00 for
-    all other trips. State evidence resolves the same way as
-    estimate_return_toll: geocoder state first, address text
-    fallback.
-
-    This is the ONE helper for the estimate: booking creation stores
-    its result on the booking, and the options-page quote reads the
-    same stored toll, so quote and charge always agree exactly.
+    This is the ONE helper for the estimate: booking creation
+    stores its result on the booking, and the options-page quote
+    reads the same stored toll, so quote and charge always agree
+    exactly, and the same amount goes to the driver.
     """
-    pickup_code = _state_code(pickup_state) or _text_state(pickup_text)
-    dropoff_code = _state_code(dropoff_state) or _text_state(dropoff_text)
     if not geometry:
-        if {pickup_code, dropoff_code} == {"NY", "NJ"}:
-            return NJ_RETURN_TOLL
         return Decimal("0.00")
     detected, _names = detect_crossing_tolls(geometry)
-    total = detected
-    if pickup_code == "NY" and dropoff_code == "NJ":
-        total += NJ_RETURN_TOLL
-    return money(total)
+    return money(detected)
 
 
 def money(value) -> Decimal:

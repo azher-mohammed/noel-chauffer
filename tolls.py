@@ -19,9 +19,8 @@ official schedules:
   Hudson crossings, Goethals Bridge and Outerbridge Crossing that
   means eastbound; for the Bayonne Bridge it means westbound, because
   Staten Island lies WEST of Bayonne. This module charges the flat
-  $16.79 peak figure for every tolled-direction detection, matching
-  the agreed NJ return-toll figure; no peak / off-peak time-of-day
-  logic is implemented (open question).
+  $16.79 peak figure for every tolled-direction detection; no
+  peak / off-peak time-of-day logic is implemented (open question).
   Source: Port Authority toll schedule (panynj.gov), rates effective
   January 4, 2026.
 * MTA Bridges & Tunnels (TBTA) -- $7.46 E-ZPass (NYCSC) for the major
@@ -136,7 +135,9 @@ def detect_crossing_tolls(geometry):
     travel order. Returns ``(total, names)`` where ``total`` is the
     summed E-ZPass toll as a Decimal and ``names`` lists each crossed
     toll crossing once, in the order first crossed. Empty / missing
-    geometry detects nothing (callers apply the fallback rule).
+    geometry detects nothing ($0 — owner rule 2026-12-12: toll
+    only when the ride actually goes through a toll, never
+    assumed).
     """
     total = Decimal("0.00")
     names = []

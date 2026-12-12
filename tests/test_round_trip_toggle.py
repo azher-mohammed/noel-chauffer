@@ -26,6 +26,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import geo as geo_module  # noqa: E402
 
 geo_module.distance_miles = lambda p, d, **kw: (18.0, (40.6413, -73.7781), (40.7580, -73.9855))  # noqa: E731
+# No live OSRM in tests: route_miles is a no-op and both directions'
+# geometry is seeded in setUp (Queens-Midtown Tunnel, tolled both
+# ways, $7.46 each leg — owner toll rule 2026-12-12).
+geo_module.route_miles = lambda a, b, c, d: 18.0  # noqa: E731
+MIDTOWN_TUNNEL = [(40.7416, -73.9510), (40.7430, -73.9610), (40.7475, -73.9710)]
 
 import app as app_module  # noqa: E402
 
@@ -40,6 +45,12 @@ def read(rel):
 class RoundTripCase(unittest.TestCase):
     def setUp(self):
         app_module.BOOKINGS_PAUSED = False
+        geo_module._route_cache.clear()
+        geo_module._route_cache[geo_module._route_key(
+            40.6413, -73.7781, 40.7580, -73.9855)] = (18.0, MIDTOWN_TUNNEL)
+        geo_module._route_cache[geo_module._route_key(
+            40.7580, -73.9855, 40.6413, -73.7781)] = (
+                18.0, list(reversed(MIDTOWN_TUNNEL)))
         with app_module.app.app_context():
             app_module.db.drop_all()
             app_module.db.create_all()
@@ -71,6 +82,17 @@ class RoundTripCase(unittest.TestCase):
         self.assertEqual(ret["date"], "2030-06-03")
         self.assertEqual(ret["time"], "09:30")
         self.assertGreater(ret["total"], 0)
+        # Toll only when the route goes through a toll (owner
+        # 2026-12-12): both legs cross the Queens-Midtown Tunnel,
+        # so each leg carries the detected $7.46 — the return leg
+        # is route-based too, not assumed and not $0-by-default.
+        with app_module.app.app_context():
+            outward = app_module.db.session.get(
+                app_module.Booking, booking["id"])
+            ret_row = app_module.db.session.get(
+                app_module.Booking, booking["return_booking_id"])
+            self.assertEqual(str(outward.toll), "7.46")
+            self.assertEqual(str(ret_row.toll), "7.46")
 
     def test_return_fields_required_and_must_be_after_outward(self):
         p = self.payload()

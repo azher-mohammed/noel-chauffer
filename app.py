@@ -4805,13 +4805,9 @@ def fare_preview():
         geometry = geo_module.route_geometry(
             pickup_coords[0], pickup_coords[1],
             dropoff_coords[0], dropoff_coords[1])
-    toll = estimate_upfront_toll(
-        geo_module.geocode_state(pickup),
-        geo_module.geocode_state(dropoff),
-        pickup,
-        dropoff,
-        geometry,
-    )
+    # Toll only when the route actually goes through a toll
+    # (owner rule 2026-12-12): detected crossings only, else $0.
+    toll = estimate_upfront_toll(geometry)
     pickup_details = geo_module.geocode_address(pickup) or (
         snap_pickup_details if snapshot_fallback else None)
     dropoff_details = geo_module.geocode_address(dropoff) or (
@@ -5621,37 +5617,25 @@ def create_booking():
             booking.pickup_lat, booking.pickup_lng = pickup_coords
         if dropoff_coords:
             booking.dropoff_lat, booking.dropoff_lng = dropoff_coords
-        # Up-front toll estimate from the map (owner decision
-        # 2026-11-16, extended 2026-11-17): every tolled crossing
-        # the route passes through is charged at the verified
-        # E-ZPass rate, plus the $16.79 Port Authority return
-        # crossing on NY -> NJ trips, so the driver sees the
-        # separate Toll line BEFORE accepting. This stored toll is
-        # the single source for the fare total AND the options-page
-        # class totals (both read booking.toll), so quote and
-        # charge always agree. The geocoder state cache is warm for
-        # each side resolved from text (distance_miles above geocoded
-        # it first); a side priced from picked-suggestion coordinates
-        # skips geocoding, so its state resolves from the address
-        # display text instead — and on a geocoding failure the helper
-        # likewise falls back to the display text. The route cache is
-        # warm too: distance_miles fetched the route first, so
-        # route_geometry is cache-only
-        # and never fetches upstream; when it returns None (OSRM
-        # failure) the helper applies the compulsory NY<->NJ
-        # fallback.
+        # Up-front toll estimate from the map (owner rule
+        # 2026-12-12: "Toll jab hi lagna jab woh toll se jayega"):
+        # ONLY the tolled crossings the route actually passes
+        # through, at the verified E-ZPass rate — no assumed
+        # return toll, no state-based fallback. A route with no
+        # tolled crossing (or no geometry, OSRM failure) is $0.
+        # The driver sees the separate Toll line BEFORE accepting
+        # when there is one. This stored toll is the single source
+        # for the fare total AND the options-page class totals
+        # (both read booking.toll), so quote, charge and driver
+        # pay always agree. The route cache is warm: distance_miles
+        # fetched the route first, so route_geometry is cache-only
+        # and never fetches upstream.
         geometry = None
         if pickup_coords and dropoff_coords:
             geometry = geo_module.route_geometry(
                 pickup_coords[0], pickup_coords[1],
                 dropoff_coords[0], dropoff_coords[1])
-        booking.toll = estimate_upfront_toll(
-            geo_module.geocode_state(booking.pickup),
-            geo_module.geocode_state(booking.dropoff),
-            booking.pickup,
-            booking.dropoff,
-            geometry,
-        )
+        booking.toll = estimate_upfront_toll(geometry)
         # Default class is sedan (Business Class, pre-selected on the
         # options page); the customer may switch to SUV before paying.
         # 5% first-ride referral discount (owner decision 2026-11-18):
@@ -5693,11 +5677,21 @@ def create_booking():
     if is_round_trip:
         # Return leg: swapped route, same miles/passengers/class,
         # toll + fare recomputed for the return direction, no
-        # referral discount on the return leg.
-        return_toll = estimate_upfront_toll(
-            geo_module.geocode_state(booking.dropoff),
-            geo_module.geocode_state(booking.pickup),
-            booking.dropoff, booking.pickup, None)
+        # referral discount on the return leg. The return toll is
+        # route-based like the outward leg (owner rule
+        # 2026-12-12): fetch the swapped route so its geometry can
+        # be tested for tolled crossings (e.g. the Hudson crossing
+        # is tolled eastbound only, the Midtown Tunnel both ways);
+        # no tolled crossing on the return route = $0.
+        return_geometry = None
+        if pickup_coords and dropoff_coords:
+            geo_module.route_miles(
+                dropoff_coords[0], dropoff_coords[1],
+                pickup_coords[0], pickup_coords[1])
+            return_geometry = geo_module.route_geometry(
+                dropoff_coords[0], dropoff_coords[1],
+                pickup_coords[0], pickup_coords[1])
+        return_toll = estimate_upfront_toll(return_geometry)
         if pricing_mode() == "blacklane":
             return_result = compute_blacklane_one_way(
                 booking.miles, "sedan", booking.dropoff, booking.pickup,

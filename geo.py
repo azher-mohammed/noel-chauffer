@@ -558,9 +558,18 @@ def _fallback_items(query: str, limit: int = 5, lat=None, lon=None,
             log.warning("place search Census failed for %r: %s", query, exc)
             census = []
         if census:
-            seen = {i["display_name"].lower() for i in census}
-            items = census + [
-                i for i in items if i["display_name"].lower() not in seen]
+            # Only census matches in the typed city go first; other
+            # same-street towns (Cold Spring Harbor for a Huntington
+            # query) stay below the ArcGIS results.
+            qlow = (query or "").lower()
+            first = [i for i in census
+                     if str((i.get("address") or {}).get("city") or "")
+                     .lower() in qlow]
+            rest = [i for i in census if i not in first]
+            seen = {i["display_name"].lower() for i in first}
+            items = first + [
+                i for i in items if i["display_name"].lower() not in seen
+            ] + rest
     return items
 
 

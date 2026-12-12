@@ -471,6 +471,12 @@ def _arcgis_items(query: str, limit: int = 5, lat=None, lon=None,
             found = {}
     suggestions = data.get("suggestions") if isinstance(data, dict) else None
     suggestions = suggestions or []
+    # Skip suggestion resolves when direct find already has a strong
+    # match: resolves are a second round-trip (~seconds from Render)
+    # and find alone answers full addresses / cities / POIs.
+    _cands = found.get("candidates") if isinstance(found, dict) else []
+    if any(float(c.get("score") or 0) >= 85 for c in (_cands or [])):
+        suggestions = []
     items = []
     if suggestions:
         with ThreadPoolExecutor(

@@ -70,6 +70,14 @@ services:
         sync: false
       - key: STRIPE_PUBLISHABLE_KEY
         sync: false
+      # Apple Maps Server API (owner 2026-12-12): secrets set in
+      # Render dashboard only, never in code/chat.
+      - key: APPLE_MAPS_KEY_ID
+        sync: false
+      - key: APPLE_MAPS_TEAM_ID
+        sync: false
+      - key: APPLE_MAPS_PRIVATE_KEY
+        sync: false
 
 databases:
   - name: noel-chauffer-db

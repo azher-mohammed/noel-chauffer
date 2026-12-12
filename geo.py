@@ -28,6 +28,11 @@ import urllib.request
 from urllib.error import HTTPError
 
 log = logging.getLogger(__name__)
+try:
+    from apple_maps import apple_items as _apple_items
+except Exception:  # Apple optional; free providers remain
+    def _apple_items(*a, **k):
+        return []
 
 USER_AGENT = "NoelChauffer/1.0"
 TIMEOUT = 10
@@ -598,6 +603,13 @@ def _geocode_query(address: str):
     tuple or None when the query matched nothing; errored is True only
     when the request itself failed. Never raises.
     """
+    # Apple Maps primary (owner 2026-12-12), free providers fallback.
+    _apple = _apple_items(address, 1, timeout=3)
+    if _apple:
+        try:
+            return (float(_apple[0]["lat"]), float(_apple[0]["lon"])), _apple[0].get("address"), False
+        except Exception:
+            pass
     try:
         url = (
             "https://nominatim.openstreetmap.org/search?format=json&limit=1"
@@ -821,6 +833,7 @@ def _parse_place(item):
             # from a terminal or street address.
             "airport": is_airport,
             "kind": kind,
+            "source": item.get("source"),
         },
         cls,
         typ,
@@ -1101,9 +1114,10 @@ def _rank_places(results, lat, lon, query=""):
         # "Boston, Redding, Connecticut" for a bare city query.
         parts = [x.strip() for x in display.split(",")]
         locality = 0 if (exact == 0 and len(parts) > 1
-                         and parts[1] in _STATE_TOKENS.values()) else 1
+                         and (parts[1] in _STATE_TOKENS or parts[1] in _STATE_TOKENS.values())) else 1
         overlap = -sum(1 for t in q_tokens if t in display)
-        return (airport, exact, locality, state_match, overlap, dist)
+        return (airport, exact, locality, state_match, overlap,
+                0 if item.get('source') == 'apple' else 1, dist)
     return sorted(results, key=sort_key)
 
 
@@ -1176,6 +1190,9 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
     # sequentially from Render). Merged + deduped + ranked below;
     # each call keeps the short timeout, so worst case is one
     # timeout, not three.
+    def _apple():
+        return _apple_items(q, limit, bias_lat, bias_lon, timeout=3)
+
     def _nominatim():
         url = (
             "https://nominatim.openstreetmap.org/search?format=json"
@@ -1200,8 +1217,8 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
     # load, 2026-12-12 street test). Threads finish in background.
     from concurrent.futures import wait as _wait
 
-    pool = ThreadPoolExecutor(max_workers=3)
-    futures = [pool.submit(fn) for fn in (_nominatim, _photon, _fallback)]
+    pool = ThreadPoolExecutor(max_workers=4)
+    futures = [pool.submit(fn) for fn in (_apple, _nominatim, _photon, _fallback)]
     done, _pending = _wait(futures, timeout=_SEARCH_TIMEOUT + 1.5)
     for fut in done:
         try:
@@ -1279,6 +1296,8 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
             results = merged[:_MERGED_CAP]
     # Never cache an empty result: a transient upstream outage must
     # not poison this query until restart (same rule as geocode()).
+    for _r in results:
+        _r.pop("source", None)
     if results and len(_search_cache) < _CACHE_LIMIT:
         _search_cache[key] = results
     return results

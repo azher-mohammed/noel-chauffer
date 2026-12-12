@@ -1190,16 +1190,23 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
     from concurrent.futures import ThreadPoolExecutor
 
     data = []
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        futures = [pool.submit(fn) for fn in (_nominatim, _photon, _fallback)]
-        for fut in futures:
-            try:
-                items = fut.result(timeout=_SEARCH_TIMEOUT + 3)
-            except Exception as exc:
-                log.warning("place search provider failed for %r: %s", q, exc)
-                items = []
-            if items:
-                data.extend(items)
+    # Hard deadline: a slow provider must not hold suggestions
+    # hostage when another already answered (median was ~4s under
+    # load, 2026-12-12 street test). Threads finish in background.
+    from concurrent.futures import wait as _wait
+
+    pool = ThreadPoolExecutor(max_workers=3)
+    futures = [pool.submit(fn) for fn in (_nominatim, _photon, _fallback)]
+    done, _pending = _wait(futures, timeout=_SEARCH_TIMEOUT + 1.5)
+    for fut in done:
+        try:
+            items = fut.result()
+        except Exception as exc:
+            log.warning("place search provider failed for %r: %s", q, exc)
+            items = []
+        if items:
+            data.extend(items)
+    pool.shutdown(wait=False)
     for raw in data:
         parsed = _parse_place(raw)
         if not parsed:

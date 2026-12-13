@@ -50,6 +50,8 @@
        PaymentMethod id (pm_...) ever leaves the browser). */
     stripe: null,
     cardElement: null,
+    squareCard: null,
+    squarePayments: null,
     payMode: null,
     testModePaid: false,
     payInitForBooking: null,
@@ -1771,6 +1773,21 @@
     return stripeJsPromise;
   }
 
+  var squareJsPromise = null;
+  function loadSquareJs(url) {
+    if (window.Square) return Promise.resolve();
+    if (squareJsPromise) return squareJsPromise;
+    squareJsPromise = new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = url;
+      s.async = true;
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error("Square SDK failed to load")); };
+      document.head.appendChild(s);
+    });
+    return squareJsPromise;
+  }
+
   /* Fetch the publishable key, then show the right payment form.
      Runs at most once per booking; renderBooking calls it on every
      poll, so the guard below is what keeps it cheap. */
@@ -1788,12 +1805,17 @@
     $("pay-saved-list").innerHTML = "";
     show(loading);
     submit.disabled = true;
-    fetch("/api/stripe/publishable-key")
+    fetch("/api/payments/config")
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; });
       })
       .then(function (res) {
         if (!res.ok) throw new Error("publishable key request failed");
+        if (res.j && res.j.provider === "square" && res.j.configured === true) {
+          state.payMode = "square";
+          state.squareConfig = res.j;
+          return loadSquareJs(res.j.sdk_url).then(function () { return "square"; });
+        }
         if (res.j && res.j.configured === true && res.j.publishable_key) {
           state.payMode = "stripe";
           return loadStripeJs().then(function () { return res.j.publishable_key; });
@@ -1816,6 +1838,50 @@
       })
       .then(function (pk) {
         if (!pk) return;
+        if (pk === "square") {
+          if (!window.Square) {
+            hide(loading);
+            err.textContent = T("status.pay_start_failed", "Could not start the secure payment form. Please try again.");
+            return;
+          }
+          var cfg = state.squareConfig || {};
+          state.squarePayments = window.Square.payments(cfg.application_id, cfg.location_id);
+          return state.squarePayments.card().then(function (card) {
+            state.squareCard = card;
+            return card.attach("#pay-card-element");
+          }).then(function () {
+            hide(loading);
+            show($("pay-stripe-mode"));
+            /* Apple Pay (Square Web Payments SDK): shown only when
+               the device/browser supports it. Token goes through
+               the same /pay hold flow as card. */
+            try {
+              var total = (state.booking && state.booking.total) || "0.00";
+              var req = state.squarePayments.paymentRequest({
+                countryCode: "US", currencyCode: "USD",
+                total: { amount: String(Number(total).toFixed(2)), label: "Noel Chauffer" }
+              });
+              state.squarePayments.applePay(req).then(function (applePay) {
+                return applePay.attach("#pay-apple-pay").then(function () {
+                  show($("pay-apple-pay"));
+                  document.getElementById("pay-apple-pay").addEventListener("click", function () {
+                    applePay.tokenize().then(function (result) {
+                      if (result.status !== "OK") {
+                        err.textContent = (result.errors && result.errors[0] && result.errors[0].message) || "Apple Pay could not be completed.";
+                        return;
+                      }
+                      postPay({ source_id: result.token, save_card: false })
+                        .then(function (res) { return handlePayResponse(res, false); });
+                    });
+                  });
+                });
+              }).catch(function () { hide($("pay-apple-pay")); });
+            } catch (e) { hide($("pay-apple-pay")); }
+            show($("pay-save-card-row"));
+            submit.disabled = false;
+            loadSavedCards();
+          });
+        }
         if (!state.stripe) {
           try { state.stripe = window.Stripe(pk); } catch (e) { state.stripe = null; }
         }
@@ -2071,6 +2137,44 @@
     }
     if (state.payMode === "test") {
       submitTestPayment();
+      return;
+    }
+    if (state.payMode === "square") {
+      if (!state.squareCard) {
+        err.textContent = T("status.pay_loading_wait", "The secure payment form is still loading. Please wait a moment and try again.");
+        return;
+      }
+      var sbtn = $("pay-submit");
+      sbtn.disabled = true;
+      sbtn.textContent = T("status.processing", "Processing…");
+      var sSavedId = selectedSavedCardId();
+      if (sSavedId) {
+        postPay({ saved_card_id: parseInt(sSavedId, 10) })
+          .then(function (res) { return handlePayResponse(res, false); })
+          .catch(function () {
+            sbtn.disabled = false;
+            sbtn.textContent = T("status.pay", "Pay");
+            err.textContent = T("status.reach_payment", "Could not reach the payment service. Please try again.");
+          });
+        return;
+      }
+      state.squareCard.tokenize().then(function (result) {
+        if (result.status !== "OK") {
+          sbtn.disabled = false;
+          sbtn.textContent = T("status.pay", "Pay");
+          err.textContent = (result.errors && result.errors[0] && result.errors[0].message) ||
+            T("status.check_card", "Please check your card details and try again.");
+          return;
+        }
+        return postPay({
+          source_id: result.token,
+          save_card: $("pay-save-card").checked
+        }).then(function (res) { return handlePayResponse(res, false); });
+      }).catch(function () {
+        sbtn.disabled = false;
+        sbtn.textContent = T("status.pay", "Pay");
+        err.textContent = T("status.reach_payment", "Could not reach the payment service. Please try again.");
+      });
       return;
     }
     if (state.payMode !== "stripe") {

@@ -71,6 +71,16 @@ services:
         sync: false
       - key: STRIPE_PUBLISHABLE_KEY
         sync: false
+      # Square payments (owner 2026-12-13, Square only): sandbox
+      # first, then production values in Render dashboard only.
+      - key: SQUARE_ACCESS_TOKEN
+        sync: false
+      - key: SQUARE_APPLICATION_ID
+        sync: false
+      - key: SQUARE_LOCATION_ID
+        sync: false
+      - key: SQUARE_ENVIRONMENT
+        sync: false
       # Apple Maps Server API (owner 2026-12-12): secrets set in
       # Render dashboard only, never in code/chat.
       - key: APPLE_MAPS_KEY_ID

@@ -66,6 +66,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import geo as geo_module
+import square_payments
 import stripe_payments
 from car_models import (
     allowed_models,
@@ -2609,6 +2610,12 @@ class Payment(db.Model):
     # the authorized (held) amount; the captured amount can be lower
     # (final fare under the estimate) or equal.
     captured_amount = db.Column(Numeric(10, 2), nullable=True)
+    # Square (owner 2026-12-13): provider "square" rows store the
+    # Square payment/customer/card ids here; stripe rows leave NULL.
+    provider = db.Column(db.String(20), nullable=True)
+    square_payment_id = db.Column(db.String(80), nullable=True)
+    square_customer_id = db.Column(db.String(60), nullable=True)
+    square_card_id = db.Column(db.String(80), nullable=True)
     stripe_test_id = db.Column(db.String(60), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
@@ -2623,8 +2630,10 @@ class CustomerCard(db.Model):
     __tablename__ = "customer_cards"
     id = db.Column(db.Integer, primary_key=True)
     phone = db.Column(db.String(40), nullable=False, index=True)
-    stripe_customer_id = db.Column(db.String(60), nullable=False)
-    stripe_payment_method_id = db.Column(db.String(60), nullable=False, unique=True)
+    stripe_customer_id = db.Column(db.String(60), nullable=True)
+    stripe_payment_method_id = db.Column(db.String(60), nullable=True, unique=True)
+    square_customer_id = db.Column(db.String(60), nullable=True)
+    square_card_id = db.Column(db.String(80), nullable=True, unique=True)
     brand = db.Column(db.String(20), nullable=True)
     last4 = db.Column(db.String(4), nullable=True)
     exp_month = db.Column(db.Integer, nullable=True)
@@ -3158,6 +3167,10 @@ with app.app_context():
             "stripe_customer_id": "ALTER TABLE payments ADD COLUMN stripe_customer_id VARCHAR(60)",
             "stripe_payment_method_id": "ALTER TABLE payments ADD COLUMN stripe_payment_method_id VARCHAR(60)",
             "captured_amount": "ALTER TABLE payments ADD COLUMN captured_amount NUMERIC(10, 2)",
+            "provider": "ALTER TABLE payments ADD COLUMN provider VARCHAR(20)",
+            "square_payment_id": "ALTER TABLE payments ADD COLUMN square_payment_id VARCHAR(80)",
+            "square_customer_id": "ALTER TABLE payments ADD COLUMN square_customer_id VARCHAR(60)",
+            "square_card_id": "ALTER TABLE payments ADD COLUMN square_card_id VARCHAR(80)",
         }
         for _name, _ddl in _padds.items():
             if _name not in _pcols:
@@ -3169,6 +3182,14 @@ with app.app_context():
                 _conn.execute(
                     _sa_text("ALTER TABLE drivers ADD COLUMN stripe_connect_account_id VARCHAR(60)")
                 )
+        _ccols = [c["name"] for c in _sa_inspect(db.engine).get_columns("customer_cards")]
+        for _name, _ddl in {
+            "square_customer_id": "ALTER TABLE customer_cards ADD COLUMN square_customer_id VARCHAR(60)",
+            "square_card_id": "ALTER TABLE customer_cards ADD COLUMN square_card_id VARCHAR(80)",
+        }.items():
+            if _name not in _ccols:
+                with db.engine.begin() as _conn:
+                    _conn.execute(_sa_text(_ddl))
     except Exception as exc:  # logged, never fatal at startup
         log.warning("live-Stripe column check failed: %s", exc)
     # Same pattern for the driver document verification columns
@@ -4512,6 +4533,16 @@ def _serve_page(filename, label):
         f"</body></html>",
         200,
     )
+
+
+@app.route("/.well-known/apple-developer-merchantid-domain-association")
+def apple_pay_domain_association():
+    """Apple Pay domain verification (Square, owner 2026-12-13):
+    exact file Square issued, served as-is."""
+    return send_from_directory(
+        os.path.join(app.static_folder, ".well-known"),
+        "apple-developer-merchantid-domain-association",
+        mimetype="text/plain")
 
 
 @app.route("/robots.txt")
@@ -6010,6 +6041,7 @@ def _payment_view(payment):
         "last4": payment.last4,
         "brand": payment.brand,
         "stripe_payment_intent_id": payment.stripe_payment_intent_id,
+        "provider": getattr(payment, "provider", None),
         "captured_amount": num(payment.captured_amount),
     }
 
@@ -6093,6 +6125,136 @@ def _authorize_booking(booking, intent, customer_id, payment_method_id, save_car
             "saved_card": _saved_card_view(saved_card) if saved_card else None}
 
 
+def _payment_provider():
+    """Which live provider takes new bookings: Square when its
+    credentials are configured (owner 2026-12-13, Square only),
+    else Stripe when configured, else None = test mode."""
+    import os as _os
+    forced = (_os.environ.get("PAYMENT_PROVIDER") or "").strip().lower()
+    if forced == "square" and square_payments.square_configured():
+        return "square"
+    if forced == "stripe" and stripe_payments.stripe_configured():
+        return "stripe"
+    if square_payments.square_configured():
+        return "square"
+    if stripe_payments.stripe_configured():
+        return "stripe"
+    return None
+
+
+def _square_customer_for_phone(phone, name, email):
+    existing = (CustomerCard.query.filter_by(phone=str(phone))
+                .filter(CustomerCard.square_customer_id.isnot(None))
+                .order_by(CustomerCard.id.desc()).first())
+    if existing and existing.square_customer_id:
+        return existing.square_customer_id
+    return square_payments.create_customer(email, name, phone)["id"]
+
+
+def _authorize_booking_square(booking, hold, customer_id, card_id, card):
+    """Record an APPROVED Square hold, optionally remember the saved
+    card, send booking to drivers. Caller commits."""
+    payment = Payment(
+        booking_id=booking.id, amount=booking.fare_total,
+        status="authorized", test=False,
+        last4=(card or {}).get("last4"), brand=(card or {}).get("brand"),
+        provider="square", square_payment_id=hold["id"],
+        square_customer_id=customer_id, square_card_id=card_id,
+        stripe_test_id="")
+    db.session.add(payment)
+    saved_card = None
+    if card_id:
+        saved_card = CustomerCard.query.filter_by(
+            phone=str(booking.phone), square_card_id=card_id).first()
+        if saved_card is None:
+            saved_card = CustomerCard(
+                phone=str(booking.phone), square_customer_id=customer_id,
+                square_card_id=card_id, brand=(card or {}).get("brand"),
+                last4=(card or {}).get("last4"),
+                exp_month=(card or {}).get("exp_month"),
+                exp_year=(card or {}).get("exp_year"))
+            db.session.add(saved_card)
+    booking.status = "offered"
+    add_event(booking.id, "payment_received",
+              f"Payment of ${booking.fare_total} authorized for booking #{booking.id} "
+              f"(card ending {(card or {}).get('last4')}). Booking sent to drivers.")
+    _send_payment_confirmation_email(booking)
+    return {"payment": _payment_view(payment),
+            "booking": {"status": booking.status},
+            "saved_card": _saved_card_view(saved_card) if saved_card else None}
+
+
+def _settle_square(booking, payment, final_total):
+    if not square_payments.square_configured():
+        payment.status = "capture_shortfall"
+        add_event(booking.id, "payment_capture_failed",
+                  f"Booking #{booking.id}: ${final_total} could not be captured — "
+                  "card payments are not set up. Owner follow-up needed.")
+        return False, "Card payments are not set up yet."
+    final_cents = square_payments.to_cents(final_total)
+    authorized_cents = square_payments.to_cents(payment.amount)
+    try:
+        if final_cents <= authorized_cents:
+            captured = square_payments.capture_payment(
+                payment.square_payment_id,
+                amount_cents=(final_cents if final_cents != authorized_cents else None))
+            payment.status = "captured"
+            payment.captured_amount = square_payments.to_dollars(
+                captured["amount_captured_cents"] or final_cents)
+        else:
+            captured = square_payments.capture_payment(payment.square_payment_id)
+            payment.captured_amount = square_payments.to_dollars(
+                captured["amount_captured_cents"] or authorized_cents)
+            extra_cents = final_cents - authorized_cents
+            if not payment.square_card_id or not payment.square_customer_id:
+                payment.status = "capture_shortfall"
+                add_event(booking.id, "payment_capture_shortfall",
+                          f"Booking #{booking.id}: final fare ${final_total} was higher "
+                          f"than the ${payment.amount} hold and no saved card is on "
+                          "file for the difference. Owner follow-up needed.")
+                return False, "No saved card for the fare difference."
+            try:
+                square_payments.charge_saved_card(
+                    extra_cents, payment.square_card_id,
+                    payment.square_customer_id, booking.id)
+            except square_payments.SquarePaymentsError as exc:
+                payment.status = "capture_shortfall"
+                add_event(booking.id, "payment_capture_shortfall",
+                          f"Booking #{booking.id}: final fare ${final_total} was higher "
+                          f"than the ${payment.amount} hold; the extra "
+                          f"${square_payments.to_dollars(extra_cents)} could not be "
+                          f"charged ({exc.user_message}). Owner follow-up needed.")
+                return False, exc.user_message
+            payment.status = "captured"
+            payment.captured_amount = money(final_total)
+        add_event(booking.id, "payment_captured",
+                  f"Booking #{booking.id}: ${payment.captured_amount} captured "
+                  f"(final fare ${final_total}).")
+        return True, "captured"
+    except square_payments.SquarePaymentsError as exc:
+        payment.status = "capture_shortfall"
+        add_event(booking.id, "payment_capture_failed",
+                  f"Booking #{booking.id}: ${final_total} could not be captured "
+                  f"({exc.user_message}). Owner follow-up needed.")
+        return False, exc.user_message
+
+
+def _release_square(booking, payment):
+    if not square_payments.square_configured():
+        payment.status = "refund_pending"
+        return False, True
+    try:
+        if payment.status == "authorized":
+            square_payments.cancel_payment(payment.square_payment_id)
+        else:
+            square_payments.refund_payment(payment.square_payment_id)
+    except square_payments.SquarePaymentsError:
+        payment.status = "refund_pending"
+        return False, True
+    payment.status = "refunded"
+    return True, False
+
+
 def _settle_booking_payment(booking, final_total):
     """Capture the authorized hold: at ride end `final_total` is the
     invoice total (fare + waiting); for a no-show / late cancel it
@@ -6108,6 +6270,8 @@ def _settle_booking_payment(booking, final_total):
     if payment.test or payment.status == "succeeded":
         # Legacy test-mode rows: no real money ever moved.
         return True, "test payment"
+    if payment.provider == "square" or payment.square_payment_id:
+        return _settle_square(booking, payment, final_total)
     if not payment.stripe_payment_intent_id:
         return True, "no payment intent"
     if not stripe_payments.stripe_configured():
@@ -6171,6 +6335,8 @@ def _release_booking_payment(booking):
         return True, False
     if payment.status not in ("authorized", "captured"):
         return False, False
+    if payment.provider == "square" or payment.square_payment_id:
+        return _release_square(booking, payment)
     if not stripe_payments.stripe_configured():
         payment.status = "refund_pending"
         return False, True
@@ -6244,6 +6410,22 @@ def customer_signin():
     return jsonify({"signed_in": True, "email": email, "phone": phone})
 
 
+@app.route("/api/payments/config", methods=["GET"])
+def payments_config():
+    """Which provider the card form should use. Square first
+    (owner 2026-12-13); secret keys are never exposed."""
+    provider = _payment_provider()
+    if provider == "square":
+        cfg = square_payments.public_config()
+        return jsonify({"provider": "square", "configured": True,
+                        "test_mode": False, **cfg})
+    if provider == "stripe":
+        return jsonify({"provider": "stripe", "configured": True,
+                        "test_mode": False,
+                        "publishable_key": stripe_payments.get_publishable_key()})
+    return jsonify({"provider": None, "configured": False, "test_mode": True})
+
+
 @app.route("/api/stripe/publishable-key", methods=["GET"])
 def stripe_publishable_key():
     """The Stripe.js publishable key for the customer frontends.
@@ -6288,8 +6470,55 @@ def pay_booking(booking_id):
     # booking's own name, phone and email, collected at booking
     # time, are enough. Payment proceeds without any sign-in.
     data = request.get_json(silent=True) or {}
-    if not stripe_payments.stripe_configured():
-        # TEST MODE (no Stripe keys in Render). Live activation is
+    if _payment_provider() == "square":
+        if any(k in data for k in ("card_number", "card_exp", "card_cvc", "card_name")):
+            return err("Card details must be entered in the secure card form. "
+                       "Please reload the page and try again.")
+        saved_card_id = data.get("saved_card_id")
+        source_id = (data.get("source_id") or "").strip() or None
+        customer_id = None
+        card_id = None
+        card = {}
+        try:
+            if saved_card_id is not None:
+                try:
+                    saved = db.session.get(CustomerCard, int(saved_card_id))
+                except (TypeError, ValueError):
+                    saved = None
+                if not saved or saved.phone != str(booking.phone) or not saved.square_card_id:
+                    return err("Saved card not found.", 404)
+                source_id = saved.square_card_id
+                card_id = saved.square_card_id
+                customer_id = saved.square_customer_id
+                card = {"brand": saved.brand, "last4": saved.last4,
+                        "exp_month": saved.exp_month, "exp_year": saved.exp_year}
+            elif not source_id:
+                return err("source_id is required.")
+            else:
+                customer_id = _square_customer_for_phone(
+                    booking.phone, booking.customer_name, booking.email)
+                if data.get("save_card", True):
+                    # Save first (Cards API consumes the token), then
+                    # hold on the saved card so ride-end top-up works.
+                    card = square_payments.create_card(
+                        source_id, customer_id, booking.customer_name)
+                    card_id = card["id"]
+                    source_id = card_id
+            hold = square_payments.create_hold(
+                square_payments.to_cents(booking.fare_total), source_id,
+                booking.id, customer_id=customer_id,
+                verification_token=(data.get("verification_token") or None))
+        except square_payments.SquarePaymentsError as exc:
+            return err(exc.user_message, 502)
+        if hold["status"] != "APPROVED":
+            return err("Your card could not be authorized. Please try another card.", 502)
+        if not card.get("last4"):
+            card = hold.get("card") or card
+        payload = _authorize_booking_square(booking, hold, customer_id, card_id, card)
+        db.session.commit()
+        return jsonify(payload)
+    if _payment_provider() is None:
+        # TEST MODE (no live provider keys in Render). Live activation is
         # currently BLOCKED — the merchant Stripe account is
         # disabled (charges/payouts off) — so bookings must keep
         # working exactly as before this build: the pre-existing
@@ -6454,6 +6683,31 @@ def save_customer_card():
     Noel never sees the card number."""
     data = request.get_json(silent=True) or {}
     phone = (data.get("phone") or "").strip()
+    if _payment_provider() == "square":
+        source_id = (data.get("source_id") or "").strip()
+        if not phone:
+            return err("phone is required.")
+        if not source_id:
+            return err("source_id is required.")
+        try:
+            customer_id = _square_customer_for_phone(
+                phone, data.get("name"), data.get("email"))
+            attached = square_payments.create_card(
+                source_id, customer_id, data.get("name"))
+        except square_payments.SquarePaymentsError as exc:
+            return err(exc.user_message, 502)
+        existing = CustomerCard.query.filter_by(
+            phone=phone, square_card_id=attached["id"]).first()
+        if existing:
+            return jsonify({"card": _saved_card_view(existing)})
+        card = CustomerCard(
+            phone=phone, square_customer_id=customer_id,
+            square_card_id=attached["id"], brand=attached.get("brand"),
+            last4=attached.get("last4"), exp_month=attached.get("exp_month"),
+            exp_year=attached.get("exp_year"))
+        db.session.add(card)
+        db.session.commit()
+        return jsonify({"card": _saved_card_view(card)}), 201
     pm_id = (data.get("payment_method_id") or "").strip()
     if not phone:
         return err("phone is required.")
@@ -6488,7 +6742,12 @@ def delete_customer_card(card_id):
     card = db.session.get(CustomerCard, card_id)
     if not card or card.phone != phone:
         return err("Saved card not found.", 404)
-    if stripe_payments.stripe_configured():
+    if card.square_card_id and square_payments.square_configured():
+        try:
+            square_payments.disable_card(card.square_card_id)
+        except square_payments.SquarePaymentsError:
+            pass
+    if card.stripe_payment_method_id and stripe_payments.stripe_configured():
         try:
             stripe_payments.detach_payment_method(card.stripe_payment_method_id)
         except stripe_payments.StripePaymentsError:

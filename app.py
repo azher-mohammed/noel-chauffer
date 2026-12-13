@@ -56,7 +56,7 @@ from urllib.error import URLError
 from urllib.parse import quote_plus
 
 from cryptography.fernet import Fernet
-from flask import Flask, Response, jsonify, request, send_file, send_from_directory, session
+from flask import Flask, Response, jsonify, redirect, request, send_file, send_from_directory, session
 from flask_sqlalchemy import SQLAlchemy
 from PIL import Image, ImageOps
 from sqlalchemy import Numeric, func, or_
@@ -4450,6 +4450,47 @@ def recompute_booking_fare(booking, referral=None):
     # rides, $0.00 when a code was used but no discount applied.
     booking.referral_discount = result.get("referral_discount")
     return result
+
+
+# ------------------------------------------------------------ SEO round 2 --
+# Canonical-URL hygiene (2026-12-13 audit): trailing-slash variants of
+# public pages 404'd and the raw /static/*.html files served duplicate
+# 200 copies of every page. Both now 301 to the canonical route.
+# Static images also get a real cache lifetime (they were no-cache);
+# CSS/JS keep revalidation so deploys show up immediately.
+
+_STATIC_PAGE_REDIRECTS = {
+    "/static/index.html": "/",
+    "/static/customer-app.html": "/app",
+    "/static/robots.txt": "/robots.txt",
+    "/static/sitemap.xml": "/sitemap.xml",
+}
+
+
+@app.before_request
+def _canonical_redirects():
+    if request.method not in ("GET", "HEAD"):
+        return None
+    path = request.path
+    target = _STATIC_PAGE_REDIRECTS.get(path)
+    if target is None and path.startswith("/static/") and path.endswith(".html"):
+        rel = path[len("/static/"):-len(".html")]
+        if os.path.exists(os.path.join(app.static_folder, rel + ".html")):
+            target = "/" + rel
+    if target is None and len(path) > 1 and path.endswith("/") \
+            and not path.startswith(("/api/", "/static/")):
+        target = path.rstrip("/") or "/"
+    if target is not None and target != path:
+        qs = request.query_string.decode("utf-8", "ignore")
+        return redirect(target + ("?" + qs if qs else ""), code=301)
+    return None
+
+
+@app.after_request
+def _static_image_cache(resp):
+    if request.path.startswith("/static/img/") and resp.status_code == 200:
+        resp.headers["Cache-Control"] = "public, max-age=604800"
+    return resp
 
 
 @app.errorhandler(HTTPException)

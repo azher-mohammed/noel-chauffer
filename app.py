@@ -81,7 +81,7 @@ from car_models import (
 )
 from email_sender import SENT as EMAIL_SENT, send_email
 from flights import flight_info, normalize_flight_number
-from payouts import completion_date, week_bounds, week_for
+from payouts import completion_date, payout_amounts, week_bounds, week_for
 from translation import (
     CHAT_LANGUAGES,
     normalize_chat_language,
@@ -2319,6 +2319,13 @@ class Driver(db.Model):
     # ALTER below, and drivers registered before it existed read as
     # not onboarded.
     stripe_connect_account_id = db.Column(db.String(60), nullable=True)
+    # Mercury recipient id for automatic weekly driver payout (owner
+    # approved 2026-12-13). NULL until the driver becomes a Mercury
+    # recipient via Mercury's secure link, where the driver enters
+    # his own bank/tax details in Mercury. Noel-saved bank numbers
+    # are NEVER sent to Mercury and never printed anywhere; only
+    # this opaque recipient id is stored. Nullable + startup ALTER.
+    mercury_recipient_id = db.Column(db.String(60), nullable=True)
     token = db.Column(db.String(64), unique=True, nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
@@ -2669,6 +2676,45 @@ class InstantPayout(db.Model):
     # Comma-separated booking ids cashed out in this payout.
     booking_ids = db.Column(db.Text, nullable=False, default="")
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class PayoutRequest(db.Model):
+    """One prepared Mercury driver-payout request for one driver +
+    one payout week (owner approved 2026-12-13).
+
+    Prepared 1 business day before the week's due date (the Friday
+    before the Monday due date); the owner then approves in the
+    Mercury app and Mercury ACH pays the driver. Preparing a row
+    here moves NO money. Gross pay - bank charge = net pay: any
+    bank charge is deducted from the DRIVER's pay, never the
+    owner's (Mercury ACH currently charges $0).
+
+    No double pay: UNIQUE(driver_id, week_index) is the lock, and
+    idempotency_key is deterministic per driver+week so a Mercury
+    request created from this row can be safely retried with the
+    same key. A test row (is_test) is upgraded in place to the
+    real request when its prepare date arrives, never duplicated.
+    A new table, so create_all() creates it on the live database.
+    """
+    __tablename__ = "payout_requests"
+    id = db.Column(db.Integer, primary_key=True)
+    driver_id = db.Column(db.Integer, db.ForeignKey("drivers.id"), nullable=False)
+    week_index = db.Column(db.Integer, nullable=False)
+    gross_pay = db.Column(Numeric(10, 2), nullable=False)
+    bank_charge = db.Column(Numeric(10, 2), nullable=False, default=0)
+    net_pay = db.Column(Numeric(10, 2), nullable=False)
+    # test_awaiting_recipient | test_prepared | awaiting_recipient |
+    # prepared | awaiting_owner_approval | paid
+    status = db.Column(db.String(40), nullable=False)
+    is_test = db.Column(db.Boolean, nullable=False, default=False)
+    idempotency_key = db.Column(db.String(80), nullable=False, unique=True)
+    mercury_request_id = db.Column(db.String(80), nullable=True)
+    due_date = db.Column(db.Date, nullable=True)
+    prepare_date = db.Column(db.Date, nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+    __table_args__ = (db.UniqueConstraint("driver_id", "week_index"),)
 
 
 class ReferralCode(db.Model):
@@ -3192,6 +3238,7 @@ with app.app_context():
             "bank_name": "ALTER TABLE drivers ADD COLUMN bank_name VARCHAR(120)",
             "bank_holder_name": "ALTER TABLE drivers ADD COLUMN bank_holder_name VARCHAR(120)",
             "bank_updated_at": "ALTER TABLE drivers ADD COLUMN bank_updated_at TIMESTAMP WITH TIME ZONE",
+            "mercury_recipient_id": "ALTER TABLE drivers ADD COLUMN mercury_recipient_id VARCHAR(60)",
         }.items():
             if _name not in _dcols:
                 with db.engine.begin() as _conn:
@@ -4408,13 +4455,20 @@ def _week_summary(week, bookings):
     tax = sum((booking_tax(b) for b in bookings), Decimal("0.00"))
     profit = sum((booking_profit(b) for b in bookings), Decimal("0.00"))
     paid = bool(bookings) and all(b.payout_paid for b in bookings)
+    amounts = payout_amounts(total, _driver_payout_bank_fee())
     return {
         "index": week["index"],
         "start": week["start"].isoformat(),
         "end": week["end"].isoformat(),
         "due_date": week["due_date"].isoformat(),
+        "prepare_date": week["prepare_date"].isoformat(),
         "ride_count": len(bookings),
         "total_earnings": num(total),
+        # Gross pay - bank charge = net pay (bank charge comes out
+        # of the driver's pay, never the owner's; Mercury ACH $0).
+        "gross_pay": num(amounts["gross_pay"]),
+        "bank_charge": num(amounts["bank_charge"]),
+        "net_pay": num(amounts["net_pay"]),
         "total_fares": num(fares),
         "total_waiting": num(waiting),
         "total_tax": num(tax),
@@ -4438,6 +4492,120 @@ def _group_payout_weeks(bookings):
         w, members = groups[index]
         result.append((_week_summary(w, members), members))
     return result
+
+
+def _driver_payout_bank_fee():
+    """Bank charge per weekly payout, deducted from the DRIVER's
+    pay (owner rule 2026-12-13). Mercury ACH currently charges $0,
+    so the default is 0; set DRIVER_PAYOUT_BANK_FEE in the Render
+    environment if a charge ever applies. Read per call."""
+    try:
+        fee = Decimal(os.environ.get("DRIVER_PAYOUT_BANK_FEE", "0") or "0")
+    except Exception:
+        return Decimal("0.00")
+    return fee if fee > 0 else Decimal("0.00")
+
+
+def _payout_request_public(req):
+    if req is None:
+        return None
+    return {
+        "id": req.id,
+        "driver_id": req.driver_id,
+        "week_index": req.week_index,
+        "gross_pay": num(req.gross_pay),
+        "bank_charge": num(req.bank_charge),
+        "net_pay": num(req.net_pay),
+        "status": req.status,
+        "is_test": bool(req.is_test),
+        "idempotency_key": req.idempotency_key,
+        "mercury_request_id": req.mercury_request_id,
+        "due_date": req.due_date.isoformat() if req.due_date else None,
+        "prepare_date": req.prepare_date.isoformat() if req.prepare_date else None,
+    }
+
+
+def _attach_payout_request(summary, driver_id, requests_by_key):
+    """Overlay the frozen prepared-request amounts/status on a week
+    summary when a request row exists for that driver+week."""
+    req = requests_by_key.get((driver_id, summary["index"]))
+    summary["payout_request"] = _payout_request_public(req)
+    if req is not None:
+        summary["gross_pay"] = num(req.gross_pay)
+        summary["bank_charge"] = num(req.bank_charge)
+        summary["net_pay"] = num(req.net_pay)
+    return summary
+
+
+def _payout_requests_by_key():
+    return {(r.driver_id, r.week_index): r for r in PayoutRequest.query.all()}
+
+
+def _make_payout_request(driver, week, gross, is_test):
+    amounts = payout_amounts(gross, _driver_payout_bank_fee())
+    has_recipient = bool(getattr(driver, "mercury_recipient_id", None))
+    if is_test:
+        status = "test_prepared" if has_recipient else "test_awaiting_recipient"
+    else:
+        status = "prepared" if has_recipient else "awaiting_recipient"
+    return PayoutRequest(
+        driver_id=driver.id, week_index=week["index"],
+        gross_pay=amounts["gross_pay"], bank_charge=amounts["bank_charge"],
+        net_pay=amounts["net_pay"], status=status, is_test=is_test,
+        idempotency_key=f"noel-payout-{driver.id}-{week['index']}",
+        due_date=week["due_date"], prepare_date=week["prepare_date"])
+
+
+def prepare_payout_requests(today=None):
+    """Prepare Mercury payout requests whose prepare date (1
+    business day before due — the Friday before the Monday due
+    date) has arrived. Idempotent / no double pay: one row per
+    driver+week (unique lock); an existing real row is never
+    changed, an existing test row is upgraded in place. Rows with
+    no Mercury recipient wait as awaiting_recipient. This moves
+    NO money — the owner approves in the Mercury app."""
+    if today is None:
+        today = _today_ny()
+    bookings = Booking.query.filter_by(status="completed").all()
+    groups = {}
+    for b in _payout_eligible(bookings):
+        if b.payout_paid or b.accepted_driver_id is None:
+            continue
+        w = _booking_week(b)
+        groups.setdefault((b.accepted_driver_id, w["index"]), (w, []))[1].append(b)
+    drivers = {d.id: d for d in Driver.query.all()}
+    existing = _payout_requests_by_key()
+    prepared = []
+    for (driver_id, week_index), (week, members) in sorted(groups.items()):
+        if week["prepare_date"] > today:
+            continue
+        driver = drivers.get(driver_id)
+        if driver is None:
+            continue
+        gross = sum((money(b.driver_earnings) for b in members), Decimal("0.00"))
+        if gross <= 0:
+            continue
+        req = existing.get((driver_id, week_index))
+        if req is not None and not req.is_test:
+            continue  # already prepared — never prepare twice
+        if req is not None:  # upgrade the test row in place
+            fresh = _make_payout_request(driver, week, gross, is_test=False)
+            req.gross_pay, req.bank_charge, req.net_pay = (
+                fresh.gross_pay, fresh.bank_charge, fresh.net_pay)
+            req.status, req.is_test = fresh.status, False
+            req.due_date, req.prepare_date = week["due_date"], week["prepare_date"]
+            req.updated_at = utcnow()
+        else:
+            req = _make_payout_request(driver, week, gross, is_test=False)
+            db.session.add(req)
+        prepared.append(req)
+    if prepared:
+        try:
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            raise
+    return [_payout_request_public(r) for r in prepared]
 
 
 def recompute_booking_fare(booking, referral=None):
@@ -9054,10 +9222,13 @@ def driver_earnings():
     eligible = _payout_eligible(rides)
     # Earnings only for the driver: strip the owner maths breakdown
     # (fares/waiting/tax/profit) from each week summary.
-    weeks = [{k: v for k, v in summary.items()
-              if k not in ("total_fares", "total_waiting",
-                           "total_tax", "total_profit")}
-             for summary, _ in _group_payout_weeks(eligible)]
+    _reqs = _payout_requests_by_key()
+    weeks = []
+    for summary, _members in _group_payout_weeks(eligible):
+        _attach_payout_request(summary, driver.id, _reqs)
+        weeks.append({k: v for k, v in summary.items()
+                      if k not in ("total_fares", "total_waiting",
+                                   "total_tax", "total_profit")})
     total_earnings = sum((money(b.driver_earnings) for b in eligible),
                          Decimal("0.00"))
     ride_rows = []
@@ -10666,16 +10837,19 @@ def owner_payouts():
         w = _booking_week(b)
         groups.setdefault((b.accepted_driver_id, w["index"]), (w, []))[1].append(b)
     drivers = {d.id: d for d in Driver.query.all()}
+    _reqs = _payout_requests_by_key()
     result = []
     for (driver_id, _index), (w, members) in sorted(
             groups.items(), key=lambda kv: (-kv[0][1], kv[0][0] or 0)):
         driver = drivers.get(driver_id)
-        summary = _week_summary(w, members)
+        summary = _attach_payout_request(_week_summary(w, members), driver_id, _reqs)
         summary.update({
             "driver_id": driver_id,
             "driver_name": driver.name if driver else None,
             "driver_phone": driver.phone if driver else None,
             "payout_ready": _driver_payout_ready(driver) if driver else False,
+            "mercury_recipient_ready": bool(
+                driver and getattr(driver, "mercury_recipient_id", None)),
             **(bank_public(driver) if driver else {"bank_masked": "", "bank_name": None, "bank_holder_name": None}),
             "rides": [{
                 "id": b.id,
@@ -10732,6 +10906,11 @@ def owner_mark_payout_paid():
         if not b.payout_paid:
             b.payout_paid = True
             marked += 1
+    _req = PayoutRequest.query.filter_by(
+        driver_id=driver_id, week_index=week_index).first()
+    if _req is not None and not _req.is_test:
+        _req.status = "paid"
+        _req.updated_at = utcnow()
     db.session.commit()
     summary = _week_summary(week_bounds(week_index), members)
     summary.update({
@@ -10740,6 +10919,162 @@ def owner_mark_payout_paid():
         "marked": marked,
     })
     return jsonify({"payout": summary})
+
+
+@app.route("/api/owner/prepare-payout-requests", methods=["POST"])
+def prepare_payout_requests_endpoint():
+    """Prepare Mercury payout requests due for preparation (Friday
+    before the Monday due date). Called by the owner dashboard when
+    it loads (fire-and-forget), same pattern as pickup reminders /
+    expiry alerts. For fully automatic Friday firing without anyone
+    having the dashboard open, point a scheduler at this endpoint:
+
+      POST https://noelchauffer.com/api/owner/prepare-payout-requests
+      Authorization: Bearer <PAYOUT_CRON_SECRET>
+      Fridays (daily is safe — the check is idempotent)
+
+    with PAYOUT_CRON_SECRET set to the same value in Render's
+    environment. Auth: owner session OR that bearer secret; with
+    the secret unset, bearer auth is disabled. Preparing moves NO
+    money: a prepared request still needs a Mercury recipient and
+    the owner's approval in the Mercury app."""
+    cron_secret = os.environ.get("PAYOUT_CRON_SECRET", "")
+    auth = request.headers.get("Authorization", "")
+    bearer_ok = bool(cron_secret) and hmac.compare_digest(auth, "Bearer " + cron_secret)
+    if not bearer_ok:
+        error = require_owner()
+        if error:
+            return error
+    prepared = prepare_payout_requests()
+    return jsonify({"prepared": prepared, "count": len(prepared)})
+
+
+@app.route("/api/owner/payout-requests", methods=["GET"])
+def owner_payout_requests():
+    """Prepared Mercury payout requests, newest week first. Owner
+    PIN session required. Gross - bank charge = net on every row."""
+    error = require_owner()
+    if error:
+        return error
+    rows = (PayoutRequest.query
+            .order_by(PayoutRequest.week_index.desc(), PayoutRequest.driver_id)
+            .all())
+    drivers = {d.id: d for d in Driver.query.all()}
+    out = []
+    for r in rows:
+        row = _payout_request_public(r)
+        driver = drivers.get(r.driver_id)
+        row["driver_name"] = driver.name if driver else None
+        row["mercury_recipient_ready"] = bool(
+            driver and getattr(driver, "mercury_recipient_id", None))
+        out.append(row)
+    return jsonify({"payout_requests": out})
+
+
+@app.route("/api/owner/payout-requests/test", methods=["POST"])
+def owner_test_payout_request():
+    """Create ONLY a Noel-side test payout request (owner PIN
+    session). No money moves and nothing is sent to Mercury — a
+    real Mercury request needs the driver to be a Mercury recipient
+    first. Body: {"driver_id": int, "week_index": int}. If a row
+    already exists for that driver+week it is returned unchanged
+    (no double request); the test row is upgraded in place when
+    the real prepare date arrives."""
+    error = require_owner()
+    if error:
+        return error
+    data = request.get_json(silent=True) or {}
+    try:
+        driver_id = int(data["driver_id"])
+        week_index = int(data["week_index"])
+    except (KeyError, TypeError, ValueError):
+        return err("driver_id and week_index are required integers.")
+    driver = db.session.get(Driver, driver_id)
+    if not driver:
+        return err("Driver not found.", 404)
+    existing = PayoutRequest.query.filter_by(
+        driver_id=driver_id, week_index=week_index).first()
+    if existing is not None:
+        return jsonify({"payout_request": _payout_request_public(existing),
+                        "created": False, "test_only": True,
+                        "money_moved": False})
+    bookings = Booking.query.filter_by(
+        status="completed", accepted_driver_id=driver_id).all()
+    members = [b for b in _payout_eligible(bookings)
+               if _booking_week(b)["index"] == week_index]
+    gross = sum((money(b.driver_earnings) for b in members), Decimal("0.00"))
+    req = _make_payout_request(driver, week_bounds(week_index), gross, is_test=True)
+    db.session.add(req)
+    db.session.commit()
+    return jsonify({"payout_request": _payout_request_public(req),
+                    "created": True, "test_only": True,
+                    "money_moved": False})
+
+
+@app.route("/api/owner/drivers/<int:driver_id>/mercury-recipient", methods=["POST"])
+def owner_set_mercury_recipient(driver_id):
+    """Record a driver's Mercury recipient id after the driver has
+    become a Mercury recipient via Mercury's secure link (driver
+    enters his own bank/tax details in Mercury). Owner PIN session
+    required. Only the opaque recipient id is stored — bank numbers
+    are never accepted here."""
+    error = require_owner()
+    if error:
+        return error
+    data = request.get_json(silent=True) or {}
+    recipient_id = str(data.get("mercury_recipient_id") or "").strip()
+    if not recipient_id or len(recipient_id) > 60 or any(
+            c.isspace() for c in recipient_id):
+        return err("A valid mercury_recipient_id is required.")
+    driver = db.session.get(Driver, driver_id)
+    if not driver:
+        return err("Driver not found.", 404)
+    driver.mercury_recipient_id = recipient_id
+    # Waiting requests for this driver become prepared.
+    for req in PayoutRequest.query.filter_by(driver_id=driver_id).all():
+        if req.status == "awaiting_recipient":
+            req.status = "prepared"
+            req.updated_at = utcnow()
+        elif req.status == "test_awaiting_recipient":
+            req.status = "test_prepared"
+            req.updated_at = utcnow()
+    db.session.commit()
+    return jsonify({"driver_id": driver.id, "mercury_recipient_ready": True})
+
+
+@app.route("/api/owner/payout-requests/record-mercury", methods=["POST"])
+def owner_record_mercury_request():
+    """Record the Mercury request id once a Mercury payment request
+    has been created for a prepared row; it then waits for the
+    owner's approval in the Mercury app. Owner PIN session
+    required. This records only — it sends nothing to Mercury."""
+    error = require_owner()
+    if error:
+        return error
+    data = request.get_json(silent=True) or {}
+    try:
+        driver_id = int(data["driver_id"])
+        week_index = int(data["week_index"])
+    except (KeyError, TypeError, ValueError):
+        return err("driver_id and week_index are required integers.")
+    mercury_request_id = str(data.get("mercury_request_id") or "").strip()
+    if not mercury_request_id or len(mercury_request_id) > 80:
+        return err("mercury_request_id is required.")
+    req = PayoutRequest.query.filter_by(
+        driver_id=driver_id, week_index=week_index).first()
+    if req is None:
+        return err("No payout request for this driver and week.", 404)
+    if req.is_test:
+        return err("A test request cannot be sent to Mercury.", 409)
+    if req.mercury_request_id and req.mercury_request_id != mercury_request_id:
+        return err("This week already has a Mercury request — "
+                   "refusing a second one (no double pay).", 409)
+    req.mercury_request_id = mercury_request_id
+    if req.status in ("prepared", "awaiting_recipient"):
+        req.status = "awaiting_owner_approval"
+    req.updated_at = utcnow()
+    db.session.commit()
+    return jsonify({"payout_request": _payout_request_public(req)})
 
 
 @app.route("/api/owner/alerts", methods=["GET"])

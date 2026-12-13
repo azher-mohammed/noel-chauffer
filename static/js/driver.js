@@ -2927,8 +2927,11 @@
       card.innerHTML =
         '<div class="pw-top"><div class="pw-range">' + esc(fmtDay(w.start) + " – " + fmtDay(w.end)) + "</div>" +
         '<span class="pill ' + (paid ? "pill-ok" : "pill-warn") + '">' + (paid ? "Paid" : "Pending") + "</span></div>" +
-        '<div class="pw-meta">' + (count !== null ? count + " ride(s)" : "") +
-        (weekTotal !== null ? ' · <b class="gold-amount">' + money(weekTotal) + "</b>" : "") + "</div>";
+        '<div class="pw-meta">' + (count !== null ? count + " ride(s)" : "") + "</div>" +
+        '<div class="pw-meta">Gross pay ' + money(w.gross_pay) + "</div>" +
+        '<div class="pw-meta">− Bank charge ' + money(w.bank_charge) + "</div>" +
+        '<div class="pw-meta">= Net pay <b class="gold-amount">' + money(w.net_pay) + "</b></div>" +
+        (w.due_date ? '<div class="pw-meta">Due ' + esc(fmtDay(w.due_date)) + "</div>" : "");
       box.appendChild(card);
     });
   }

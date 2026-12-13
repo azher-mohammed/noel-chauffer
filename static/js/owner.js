@@ -301,6 +301,7 @@
     loadDocumentFlags();
     runExpiryAlerts();
     loadExpiringDocuments();
+    preparePayoutRequests();
   }
 
   function renderGreeting() {
@@ -356,6 +357,23 @@
       .then(function (r) { return r.json().catch(function () { return {}; }); })
       .then(function () { loadOutbox(); loadExpiringDocuments(); })
       .catch(function () { /* expiry alerts never break the dashboard */ });
+  }
+
+  /* Mercury payout preparation (owner approved 2026-12-13): when
+     the dashboard loads, prepare any payout request whose Friday
+     prepare date has arrived (fire-and-forget, silent). Preparing
+     moves no money — the owner approves in the Mercury app. The
+     check is idempotent (one request per driver + week). */
+  function preparePayoutRequests() {
+    fetch("/api/owner/prepare-payout-requests", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: "{}"
+    })
+      .then(function (r) { return r.json().catch(function () { return {}; }); })
+      .then(function (j) { if (j && j.count) loadPayouts(); })
+      .catch(function () { /* payout prep never breaks the dashboard */ });
   }
 
   /* ---------- Summary (all-time strip on Overview) ---------- */
@@ -1356,8 +1374,15 @@
             '<td class="num" data-label="Waiting">' + esc(money(pick(p, ["total_waiting", "waiting"]))) + "</td>" +
             '<td class="num" data-label="Tax">' + esc(money(pick(p, ["total_tax", "tax"]))) + "</td>" +
             '<td class="num" data-label="Owner profit">' + esc(money(pick(p, ["total_profit", "profit"]))) + "</td>" +
-            '<td class="num" data-label="Amount" style="font-weight:650">' +
-              esc(money(pick(p, ["total_earnings", "total", "amount"]))) + "</td>" +
+            '<td class="num" data-label="Amount">' +
+              '<div class="sub">Gross pay ' + esc(money(p.gross_pay)) + "</div>" +
+              '<div class="sub">− Bank charge ' + esc(money(p.bank_charge)) + "</div>" +
+              '<div style="font-weight:650">= Net pay ' + esc(money(p.net_pay)) + "</div>" +
+              (p.payout_request
+                ? '<div class="sub">' + esc(payoutRequestLabel(p)) + "</div>"
+                : (p.mercury_recipient_ready === false
+                    ? '<div class="sub" style="color:var(--amber)">Mercury recipient needed</div>' : "")) +
+              "</td>" +
             '<td data-label="Status"><span class="pill ' + (paid ? "paid" : "unpaid") + '">' +
               (paid ? "Paid" : "Unpaid") + "</span></td>" +
             '<td data-label=""><span class="feed-actions" style="margin:0;justify-content:flex-end">' +
@@ -1379,14 +1404,26 @@
       });
   }
 
+  function payoutRequestLabel(p) {
+    var r = p.payout_request || {};
+    if (r.is_test) return "Test request only — no money moved";
+    if (r.status === "awaiting_recipient") return "Request prepared — Mercury recipient needed";
+    if (r.status === "prepared") return "Request prepared — approve in Mercury app";
+    if (r.status === "awaiting_owner_approval") return "Mercury request sent — approve in Mercury app";
+    if (r.status === "paid") return "Paid";
+    return "Request: " + (r.status || "");
+  }
+
   function confirmMarkPayoutPaid(p, driverName) {
     var amount = money(pick(p, ["total_earnings", "total", "amount"]));
     openConfirm("Mark this payout as paid?",
       "<p>Driver: <b style=\"color:#fff\">" + esc(driverName) + "</b><br>" +
       "Week: " + esc(fmtDate(p.start)) + " – " + esc(fmtDate(p.end)) +
       " · due " + esc(fmtDate(p.due_date)) + "<br>" +
-      "Rides: " + esc(String(pick(p, ["ride_count", "rides"]) || 0)) +
-      " · Amount: <b style=\"color:#fff\">" + esc(amount) + "</b></p>" +
+      "Rides: " + esc(String(pick(p, ["ride_count", "rides"]) || 0)) + "<br>" +
+      "Gross pay: " + esc(money(p.gross_pay)) +
+      " − Bank charge: " + esc(money(p.bank_charge)) +
+      " = Net pay: <b style=\"color:#fff\">" + esc(money(p.net_pay)) + "</b></p>" +
       "<p style=\"margin-top:10px\">Only confirm after you have actually paid the driver. " +
       "This updates the records; it does not send money.</p>",
       "Yes, paid " + amount,

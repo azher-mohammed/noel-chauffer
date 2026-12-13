@@ -2515,4 +2515,19 @@
   document.querySelectorAll("#support-chat-chips button").forEach(function (chip) {
     chip.addEventListener("click", function () { handleQuestion(chip.getAttribute("data-q")); });
   });
+
+  /* Tracking deep link (owner 2026-12-13): /?booking=<id> reopens
+     the ride status panel — chauffeur, live map, chat — so a
+     customer (or the owner demoing) can come back to tracking
+     after closing the page. */
+  (function openBookingFromLink() {
+    var id = (new URLSearchParams(window.location.search).get("booking") || "").trim();
+    if (!/^\d+$/.test(id)) return;
+    fetch("/api/bookings/" + encodeURIComponent(id))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j.booking) startTracking(j.booking, null);
+      })
+      .catch(function () { /* bad link: homepage stays as-is */ });
+  })();
 })();

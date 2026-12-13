@@ -10478,6 +10478,65 @@ def owner_assign_booking(booking_id):
     return jsonify({"booking": _owner_booking_row(booking)})
 
 
+@app.route("/api/owner/bookings/<int:booking_id>/test-dispatch", methods=["POST"])
+def owner_test_dispatch(booking_id):
+    """Owner-only TEST ride (owner order 2026-12-13): dispatch a
+    booking with NO real payment so the owner can demo driver
+    accept + live tracking. Records a $0 test payment, assigns and
+    accepts as the named driver, and sets en_route with a location.
+    Never touches Square/Stripe; cancel afterwards via the normal
+    customer cancel (test row releases with no charge)."""
+    error = require_owner()
+    if error:
+        return error
+    booking = db.session.get(Booking, booking_id)
+    if not booking:
+        return err("Booking not found.", 404)
+    if booking.status not in ("awaiting_payment", "offered"):
+        return err("Only a booking waiting for payment/driver can be test-dispatched.", 409)
+    data = request.get_json(silent=True) or {}
+    driver = None
+    if data.get("driver_id") is not None:
+        try:
+            driver = db.session.get(Driver, int(data["driver_id"]))
+        except (TypeError, ValueError):
+            return err("driver_id must be an integer.")
+    else:
+        name = (data.get("driver_name") or "").strip()
+        if name:
+            driver = (Driver.query
+                      .filter(func.lower(Driver.name).like("%" + name.lower() + "%"))
+                      .first())
+    if not driver:
+        return err("Driver not found.", 404)
+    try:
+        lat = float(data.get("lat"))
+        lng = float(data.get("lng"))
+    except (TypeError, ValueError):
+        return err("lat and lng are required numbers.")
+    db.session.add(Payment(
+        booking_id=booking.id, amount=Decimal("0.00"),
+        status="succeeded", test=True, last4=None,
+        stripe_test_id="pi_test_" + secrets.token_hex(8)))
+    booking.assigned_driver_id = driver.id
+    booking.accepted_driver_id = driver.id
+    booking.status = "en_route"
+    booking.driver_lat = lat
+    booking.driver_lng = lng
+    add_event(booking.id, "payment_received",
+              f"TEST dispatch by owner for booking #{booking.id}: "
+              "no real payment taken.")
+    add_event(booking.id, "driver_accepted",
+              f"Driver {driver.name} accepted booking #{booking.id} (test).")
+    add_event(booking.id, "trip_en_route",
+              f"Driver {driver.name} is on the way to pickup for "
+              f"booking #{booking.id} (test).")
+    db.session.commit()
+    return jsonify({"booking": {"id": booking.id, "status": booking.status,
+                                 "driver": driver.name, "test": True},
+                    "tracking_url": f"/?booking={booking.id}"})
+
+
 @app.route("/api/owner/payouts", methods=["GET"])
 def owner_payouts():
     """Per-driver, per-week payout totals. Owner PIN session required.

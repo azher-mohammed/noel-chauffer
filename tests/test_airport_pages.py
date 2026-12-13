@@ -76,7 +76,7 @@ PAGES = {
     },
     "/newark-airport-transfers": {
         "file": "static/newark-airport-transfers.html",
-        "title": "Newark Airport Transfers — Luxury Chauffeur &amp; Black Car Service | Noel Chauffer",
+        "title": "Newark Airport Car Service — EWR Airport Transfers | Noel Chauffer",
         "canonical": "https://noelchauffer.com/newark-airport-transfers",
         "h1": "Newark Airport",
         "terminals": ["Terminal A", "Terminal B", "Terminal C"],

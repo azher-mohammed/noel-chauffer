@@ -113,8 +113,9 @@ class TestFooterAddressRemoved(unittest.TestCase):
 
 class TestAddressRemovedOutsideFooter(unittest.TestCase):
     def test_json_ld_street_address_removed(self):
-        # The whole LocalBusiness "address" object is gone from every
-        # service page; phone + email stay in the structured data.
+        # No street/home address in LocalBusiness (owner order).
+        # SEO 2026-12-12: city/state only, as already public in footer;
+        # phone + email stay in the structured data.
         import json
 
         for path in sorted(STATIC.rglob("*.html")):
@@ -133,7 +134,10 @@ class TestAddressRemovedOutsideFooter(unittest.TestCase):
                          if b.get("@type") == "LocalBusiness"]
                 self.assertEqual(len(local), 1)
                 local = local[0]
-                self.assertNotIn("address", local)
+                self.assertEqual(local["address"]["addressLocality"], "Valley Stream")
+                self.assertEqual(local["address"]["addressRegion"], "NY")
+                self.assertNotIn("streetAddress", local["address"])
+                self.assertNotIn("postalCode", local["address"])
                 self.assertEqual(local["telephone"], "+1-929-385-7597")
                 self.assertEqual(local["email"], "info@noelchauffer.com")
 

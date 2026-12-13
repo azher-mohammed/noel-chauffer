@@ -709,3 +709,15 @@ html[dir="rtl"] .noel-lang-search { text-align: right; }
 
 /* Master redesign 2026-12-11: exact photo logo in the header. */
 .wordmark-logo, .brand img { display: block; height: 34px; width: auto; }
+
+/* SEO 2026-12-12: "Book your ride" is the page h1 — same look as .screen h2. */
+.screen h1 {
+  font-family: Georgia, serif; font-weight: 400; font-size: 28px; color: var(--ink);
+  letter-spacing: 0.01em; margin: 4px 0 6px;
+}
+.screen h1::after {
+  content: ""; display: block; width: 44px; height: 3px;
+  background: var(--gold); border-radius: 2px; margin-top: 12px;
+}
+#ca-booking-card h1 { color: var(--ink); }
+#ca-booking-card h1::after { background: #1a1a1a; }

@@ -137,7 +137,7 @@ class TestHomepageCompanyFooter(unittest.TestCase):
         res = app_module.app.test_client().get("/our-company")
         self.assertEqual(res.status_code, 200)
         page = res.get_data(as_text=True)
-        self.assertIn("<h2>Our company</h2>", page)
+        self.assertIn("<h1>Our company</h1>", page)
         self.assertIn(
             "Noel Chauffer is a premium chauffeur service in the USA.",
             page,

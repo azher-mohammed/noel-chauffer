@@ -113,7 +113,7 @@ PAGES = {
         "Hourly",
     ),
     "/corporate-car-service": (
-        "Corporate Car Service — Business Chauffeur Service | Noel Chauffer",
+        "Corporate Chauffeur Service NYC — Business Car Service | Noel Chauffer",
         "Corporate",
     ),
     "/wedding-car-service": (
@@ -219,9 +219,11 @@ class SeoPagesTest(unittest.TestCase):
             self.assertIn("LocalBusiness", types, path)
             local = [b for b in jsonld_blocks(html) if b.get("@type") == "LocalBusiness"][0]
             self.assertEqual(local["telephone"], "+1-929-385-7597", path)
-            # Owner order 2026-11-23 ~02:52 EST: no home address anywhere,
-            # including the LocalBusiness structured data.
-            self.assertNotIn("address", local, path)
+            # Owner order 2026-11-23: no home/street address anywhere.
+            # SEO 2026-12-12: city/state only (already public in footer).
+            self.assertEqual(local["address"]["addressLocality"], "Valley Stream", path)
+            self.assertEqual(local["address"]["addressRegion"], "NY", path)
+            self.assertNotIn("streetAddress", local["address"], path)
             self.assertNotIn("180 Green Acres Road", json.dumps(local), path)
 
     # -- FAQPage JSON-LD matches the visible FAQ -----------------------------
@@ -337,6 +339,34 @@ class SeoPagesTest(unittest.TestCase):
         self.assertIn(
             "Enter your pickup and drop-off, date and time, choose your ride", faq
         )
+
+    # -- fresh SEO pass 2026-12-12 -------------------------------------------
+    def test_fresh_seo_2026_12_12(self):
+        # Every public page: og:image + twitter large card + exactly one h1
+        # + LocalBusiness with city/state only.
+        for path in ["/", "/driver", "/app", "/privacy", "/terms",
+                     "/jfk-airport-transfers", "/corporate-car-service",
+                     "/airport-pickups", "/contacts", "/our-company",
+                     "/frequently-asked-questions", "/experience",
+                     "/three-ways-to-ride", "/why-ride-with-noel-chauffer",
+                     "/cancellation-and-waiting", "/your-ride-history",
+                     "/your-rides-in-your-pocket"]:
+            html = self.client.get(path).get_data(as_text=True)
+            self.assertIn('<meta property="og:image" content="https://noelchauffer.com/static/img/airport.jpg">', html, path)
+            self.assertIn('<meta name="twitter:card" content="summary_large_image">', html, path)
+            self.assertIn('<meta name="twitter:image"', html, path)
+            self.assertIn('rel="icon"', html, path)
+            self.assertEqual(len(re.findall(r"<h1[\s>]", html)), 1, path)
+            types = [b.get("@type") for b in jsonld_blocks(html)]
+            self.assertIn("LocalBusiness", types, path)
+        home = self.client.get("/").get_data(as_text=True)
+        home_types = [b.get("@type") for b in jsonld_blocks(home)]
+        self.assertIn("WebSite", home_types)
+        self.assertIn("Organization", home_types)
+        sitemap = self.client.get("/sitemap.xml").get_data(as_text=True)
+        self.assertEqual(sitemap.count("<lastmod>2026-12-12</lastmod>"), 42)
+        robots = self.client.get("/robots.txt").get_data(as_text=True)
+        self.assertIn("Sitemap: https://noelchauffer.com/sitemap.xml", robots)
 
     def test_owner_still_noindexed(self):
         owner = self.client.get("/owner")

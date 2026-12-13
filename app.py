@@ -2306,6 +2306,12 @@ class Driver(db.Model):
     referred_by_driver_id = db.Column(db.Integer, nullable=True)
     bank_encrypted = db.Column(db.LargeBinary, nullable=True)
     bank_last4 = db.Column(db.String(4), nullable=True)
+    # Driver-changeable payout bank (owner 2026-12-13): display name /
+    # holder only; account+routing stay Fernet-encrypted above and are
+    # never returned or logged in full. Nullable + startup ALTER.
+    bank_name = db.Column(db.String(120), nullable=True)
+    bank_holder_name = db.Column(db.String(120), nullable=True)
+    bank_updated_at = db.Column(db.DateTime(timezone=True), nullable=True)
     # Stripe Connect Express account for driver payouts (owner
     # decision 2026-11-20, Uber-like instant payouts). NULL until
     # the driver finishes Stripe's hosted onboarding; the debit card
@@ -3182,6 +3188,14 @@ with app.app_context():
                 _conn.execute(
                     _sa_text("ALTER TABLE drivers ADD COLUMN stripe_connect_account_id VARCHAR(60)")
                 )
+        for _name, _ddl in {
+            "bank_name": "ALTER TABLE drivers ADD COLUMN bank_name VARCHAR(120)",
+            "bank_holder_name": "ALTER TABLE drivers ADD COLUMN bank_holder_name VARCHAR(120)",
+            "bank_updated_at": "ALTER TABLE drivers ADD COLUMN bank_updated_at TIMESTAMP WITH TIME ZONE",
+        }.items():
+            if _name not in _dcols:
+                with db.engine.begin() as _conn:
+                    _conn.execute(_sa_text(_ddl))
         _ccols = [c["name"] for c in _sa_inspect(db.engine).get_columns("customer_cards")]
         for _name, _ddl in {
             "square_customer_id": "ALTER TABLE customer_cards ADD COLUMN square_customer_id VARCHAR(60)",
@@ -3844,6 +3858,18 @@ def bank_masked(driver):
     if driver.bank_last4:
         return "••••" + driver.bank_last4
     return ""
+
+
+def bank_public(driver):
+    """Masked-only bank view for driver + owner. Never full numbers."""
+    updated = getattr(driver, "bank_updated_at", None)
+    return {
+        "bank_on_file": bool(driver.bank_last4),
+        "bank_masked": bank_masked(driver),
+        "bank_name": getattr(driver, "bank_name", None),
+        "bank_holder_name": getattr(driver, "bank_holder_name", None),
+        "bank_updated_at": updated.isoformat() if updated else None,
+    }
 
 
 def encrypt_bank(account_number, routing_number):
@@ -8134,7 +8160,7 @@ def driver_me():
         # as "approved". Display only — never blocks going online.
         "doc_review_statuses": {doc.doc_type: doc_review_status(doc)
                                 for doc in driver.documents},
-        "bank_masked": bank_masked(driver),
+        **bank_public(driver),
         "available": driver.available,
         "suspended_until": iso(driver_suspension_end(driver)),
         # Document expiry state (owner decision 2026-11-19): the
@@ -9523,8 +9549,7 @@ def _driver_payout_setup(driver):
         "connect_account": bool(account_id),
         "payouts_enabled": payouts_enabled,
         "details_submitted": details_submitted,
-        "bank_on_file": bank_on_file,
-        "bank_masked": bank_masked(driver),
+        **bank_public(driver),
         "debit_cards": debit_cards,
         "debit_card_linked": bool(debit_cards),
         "weekly_payout_available": bool(payouts_enabled or bank_on_file),
@@ -9571,6 +9596,44 @@ def driver_payout_setup_status():
     if error:
         return error
     return jsonify(_driver_payout_setup(driver))
+
+
+@app.route("/api/drivers/me/bank-account", methods=["GET", "POST", "PUT"])
+def driver_bank_account():
+    """Any signed-in driver can view (masked) / change payout bank.
+    Account+routing are Fernet-encrypted at rest; responses and logs
+    carry last-4 only, never the full numbers."""
+    driver, error = require_driver()
+    if error:
+        return error
+    if request.method == "GET":
+        return jsonify(bank_public(driver))
+    data = request.get_json(silent=True) or {}
+    bank_name = str(data.get("bank_name") or "").strip()
+    holder = str(data.get("account_holder_name") or data.get("bank_holder_name") or "").strip()
+    routing = str(data.get("routing_number") or data.get("bank_routing_number") or "").strip()
+    account = str(data.get("account_number") or data.get("bank_account_number") or "").strip()
+    confirm = str(data.get("confirm_account_number") or "").strip()
+    if not bank_name or len(bank_name) > 120:
+        return err("Please enter your bank name.")
+    if not holder or len(holder) > 120:
+        return err("Please enter the account holder name.")
+    routing_error = validate_routing_number(routing)
+    if routing_error:
+        return err(routing_error)
+    account_error = validate_bank_account_number(account)
+    if account_error:
+        return err(account_error)
+    if confirm != account:
+        return err("Account numbers do not match. Please check and try again.")
+    driver.bank_encrypted = encrypt_bank(account, routing)
+    driver.bank_last4 = account[-4:]
+    driver.bank_name = bank_name
+    driver.bank_holder_name = holder
+    driver.bank_updated_at = utcnow()
+    db.session.commit()
+    log.info("driver %s updated payout bank %s", driver.id, bank_masked(driver))
+    return jsonify({"bank": bank_public(driver), **bank_public(driver)})
 
 
 @app.route("/api/drivers/me/payout-setup", methods=["POST"])
@@ -10568,6 +10631,7 @@ def owner_payouts():
             "driver_name": driver.name if driver else None,
             "driver_phone": driver.phone if driver else None,
             "payout_ready": _driver_payout_ready(driver) if driver else False,
+            **(bank_public(driver) if driver else {"bank_masked": "", "bank_name": None, "bank_holder_name": None}),
             "rides": [{
                 "id": b.id,
                 "date": b.date,
@@ -11488,7 +11552,7 @@ def owner_drivers():
         "doc_review_statuses": {doc.doc_type: doc_review_status(doc)
                                 for doc in d.documents},
         "emergency_contact": getattr(d, "emergency_contact", None),
-        "bank_masked": bank_masked(d),
+        **bank_public(d),
     } for d in drivers])
 
 

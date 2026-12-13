@@ -630,6 +630,21 @@
       <div class="payout-line"><span class="payout-key">Weekly payout (free)</span><span id="payout-bank-line">—</span></div>
       <p class="form-note" id="payout-weekly-note"></p>
       <button class="btn-ghost" type="button" id="payout-setup-btn">Set up payouts</button>
+      <div class="section-title">Change bank account</div>
+      <p class="form-note">For your weekly payout. Only the last 4 digits are ever shown.</p>
+      <label for="bank-name">Bank name</label>
+      <input id="bank-name" type="text" autocomplete="off">
+      <label for="bank-holder">Account holder name</label>
+      <input id="bank-holder" type="text" autocomplete="off">
+      <label for="bank-routing">Routing number</label>
+      <input id="bank-routing" type="password" inputmode="numeric" autocomplete="off">
+      <label for="bank-account">Account number</label>
+      <input id="bank-account" type="password" inputmode="numeric" autocomplete="off">
+      <label for="bank-account-confirm">Confirm account number</label>
+      <input id="bank-account-confirm" type="password" inputmode="numeric" autocomplete="off">
+      <button class="btn-primary btn-gold" type="button" id="bank-save-btn">Save bank account</button>
+      <p class="form-error" id="bank-error" role="alert"></p>
+      <p class="form-note" id="bank-result" role="status"></p>
       <div class="payout-line"><span class="payout-key">Instant payout</span><span id="payout-debit-line">—</span></div>
       <p class="form-note">Instant cash-out is available where a debit card is linked. A fee applies — you confirm the amount before anything is sent.</p>
       <button class="btn-ghost" type="button" id="payout-link-card-btn">Link debit card</button>
@@ -751,7 +766,7 @@
   </div>
 </div>
 
-<script src="/static/js/driver.js"></script>
+<script src="/static/js/driver.js?v=20261213-bank1"></script>
 
 <!-- SEO content: visible, indexable information about driving with Noel Chauffer -->
 <section class="seo-drive" aria-label="Drive with Noel Chauffer">

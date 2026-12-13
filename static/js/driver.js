@@ -3009,7 +3009,7 @@
       return;
     }
     if (s.bank_on_file && s.bank_masked) {
-      bankEl.textContent = "Bank on file: " + s.bank_masked;
+      bankEl.textContent = "Bank on file: " + (s.bank_name ? s.bank_name + " " : "") + s.bank_masked;
     } else {
       bankEl.textContent = "No bank account on file — weekly payouts need one";
     }
@@ -3100,6 +3100,35 @@
         err.textContent = "Could not reach the payment service. Please try again.";
       });
   }
+
+  var bankSaveBtn = $("bank-save-btn");
+  if (bankSaveBtn) bankSaveBtn.addEventListener("click", function () {
+    var err = $("bank-error"), result = $("bank-result");
+    err.textContent = ""; result.textContent = "";
+    var account = $("bank-account").value.trim();
+    if (account !== $("bank-account-confirm").value.trim()) {
+      err.textContent = "Account numbers do not match. Please check and try again."; return;
+    }
+    bankSaveBtn.disabled = true;
+    fetch("/api/drivers/me/bank-account", {
+      method: "POST",
+      headers: Object.assign({"Content-Type": "application/json"}, authHeaders()),
+      body: JSON.stringify({
+        bank_name: $("bank-name").value.trim(),
+        account_holder_name: $("bank-holder").value.trim(),
+        routing_number: $("bank-routing").value.trim(),
+        account_number: account,
+        confirm_account_number: $("bank-account-confirm").value.trim()
+      })
+    }).then(function (r) { return r.json().catch(function(){return {};}).then(function(j){return {ok:r.ok,j:j};}); })
+      .then(function (res) {
+        bankSaveBtn.disabled = false;
+        if (!res.ok) { err.textContent = (res.j && (res.j.error || res.j.message)) || "Bank account could not be saved."; return; }
+        ["bank-routing","bank-account","bank-account-confirm"].forEach(function(id){ $(id).value = ""; });
+        result.textContent = "Bank account saved: " + (res.j.bank_masked || "");
+        loadPayoutSetup();
+      }).catch(function () { bankSaveBtn.disabled = false; err.textContent = "Could not save. Please try again."; });
+  });
 
   $("payout-setup-btn").addEventListener("click", function () {
     startStripeOnboarding("/api/drivers/me/payout-setup",

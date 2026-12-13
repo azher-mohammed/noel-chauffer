@@ -2197,7 +2197,8 @@
           "<div><span>Email</span>" + esc(d.email || "—") + "</div>" +
           "<div><span>City / State</span>" + esc(place || "—") + "</div>" +
           "<div><span>Plate</span>" + esc(d.plate || "—") + "</div>" +
-          "<div><span>Bank account</span>" + esc(maskBank(bank)) + "</div>" +
+          "<div><span>Bank account</span>" + esc((d.bank_name ? d.bank_name + " " : "") + maskBank(bank)) + "</div>" +
+          "<div><span>Bank holder</span>" + esc(d.bank_holder_name || "—") + "</div>" +
           "<div><span>Completed rides</span>" + esc(String(numOr(stats.completed_rides))) + "</div>" +
           "<div><span>Total earnings</span>" + esc(money(stats.total_earnings || 0)) + "</div>" +
           "<div><span>Paid</span>" + esc(money(stats.paid_amount || 0)) + "</div>" +

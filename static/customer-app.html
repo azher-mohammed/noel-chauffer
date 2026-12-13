@@ -24,7 +24,7 @@
 <meta name="twitter:image" content="https://noelchauffer.com/static/img/airport.jpg">
 <meta name="twitter:image:alt" content="Chauffeur holding a name sign beside a black sedan at an airport curb with luggage">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="/static/css/customer-app.css">
+<link rel="stylesheet" href="/static/css/customer-app.css?v=20261213-applepay2">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -426,7 +426,7 @@
                 <div id="ca-pay-saved-list"></div>
               </div>
             </div>
-            <div id="ca-pay-apple-pay" class="hidden" style="margin:12px 0"></div>
+            <button type="button" id="ca-pay-apple-pay" class="hidden apple-pay-btn" aria-label="Pay with Apple Pay"></button>
             <div class="field" id="ca-pay-new-card-field">
               <span class="field-label" data-i18n="status.card_details">Card details</span>
               <div id="ca-pay-card-element" class="stripe-card-element"></div>
@@ -519,6 +519,6 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/static/js/flight.js"></script>
 <script src="/static/js/i18n.js?v=20261213-square"></script>
-<script src="/static/js/customer-app.js?v=20261213-square"></script>
+<script src="/static/js/customer-app.js?v=20261213-applepay2"></script>
 </body>
 </html>

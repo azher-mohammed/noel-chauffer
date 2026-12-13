@@ -1747,10 +1747,10 @@
                 countryCode: "US", currencyCode: "USD",
                 total: { amount: String(Number(total).toFixed(2)), label: "Noel Chauffer" }
               });
-              show($("ca-pay-apple-pay"));
               state.squarePayments.applePay(req).then(function (applePay) {
-                return applePay.attach("#ca-pay-apple-pay").then(function () {
-                  document.getElementById("ca-pay-apple-pay").addEventListener("click", function () {
+                show($("ca-pay-apple-pay"));
+                document.getElementById("ca-pay-apple-pay").addEventListener("click", function (event) {
+                  event.preventDefault();
                     applePay.tokenize().then(function (result) {
                       if (result.status !== "OK") {
                         err.textContent = (result.errors && result.errors[0] && result.errors[0].message) || "Apple Pay could not be completed.";
@@ -1760,7 +1760,6 @@
                         .then(function (res) { return handlePayResponse(res, false); });
                     });
                   });
-                });
               }).catch(function () { hide($("ca-pay-apple-pay")); });
             } catch (e) { hide($("ca-pay-apple-pay")); }
             show($("ca-pay-save-card-row"));

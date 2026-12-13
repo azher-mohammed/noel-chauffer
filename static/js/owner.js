@@ -1025,6 +1025,55 @@
       panel.appendChild(assignBox);
     }
 
+    /* Test dispatch (owner order 2026-12-13): demo driver accept +
+       live tracking with NO real payment. One tap dispatches this
+       booking as driver Azher from JFK via the owner-only
+       test-dispatch endpoint (PIN session already required to be
+       here); afterwards the tracking link opens the customer view. */
+    if (b.status === "awaiting_payment" || b.status === "offered") {
+      var testBox = document.createElement("div");
+      testBox.className = "detail-section";
+      testBox.innerHTML = "<h4>Test dispatch (no payment)</h4>" +
+        '<p class="zero-note">Demo only: driver Azher accepts and ' +
+        "comes on the way from JFK so live tracking can be seen. " +
+        "No card is charged.</p>";
+      var testBtn = document.createElement("button");
+      testBtn.className = "btn sm";
+      testBtn.type = "button";
+      testBtn.textContent = "Test dispatch — driver Azher";
+      testBtn.addEventListener("click", function () {
+        testBtn.disabled = true;
+        testBtn.textContent = "Dispatching…";
+        api("/api/owner/bookings/" + encodeURIComponent(b.id) + "/test-dispatch",
+            { body: { driver_name: "Azher", lat: 40.6413, lng: -73.7781 } })
+          .then(function (res) {
+            if (res.ok) {
+              toast("Test dispatch done — driver Azher is on the way. No payment taken.");
+              loadBookings();
+              var url = (res.j && res.j.tracking_url) || ("/?booking=" + b.id);
+              var link = document.createElement("a");
+              link.href = url;
+              link.textContent = "Open live tracking";
+              link.className = "btn sm";
+              link.style.display = "inline-block";
+              link.style.marginLeft = "8px";
+              testBtn.replaceWith(link);
+            } else {
+              testBtn.disabled = false;
+              testBtn.textContent = "Test dispatch — driver Azher";
+              toast((res.j && res.j.error) || "Test dispatch failed.");
+            }
+          })
+          .catch(function () {
+            testBtn.disabled = false;
+            testBtn.textContent = "Test dispatch — driver Azher";
+            toast("Test dispatch failed.");
+          });
+      });
+      testBox.appendChild(testBtn);
+      panel.appendChild(testBox);
+    }
+
     /* Payments recorded for this booking. */
     if (Array.isArray(b.payments) && b.payments.length) {
       var payBox = document.createElement("div");

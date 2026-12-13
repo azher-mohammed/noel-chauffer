@@ -1121,6 +1121,44 @@ def _rank_places(results, lat, lon, query=""):
     return sorted(results, key=sort_key)
 
 
+def _free_provider_items(q, limit, bias_lat, bias_lon):
+    """Nominatim + Photon + ArcGIS/Census in parallel (Apple-empty
+    fallback only). Hard deadline _SEARCH_TIMEOUT + 0.5s: a slow
+    provider must not hold suggestions hostage. Never raises."""
+    def _nominatim():
+        url = (
+            "https://nominatim.openstreetmap.org/search?format=json"
+            "&addressdetails=1&countrycodes=us&limit=" + str(limit)
+            + "&viewbox=" + _bias_viewbox(bias_lat, bias_lon)
+            + "&q=" + urllib.parse.quote(q)
+        )
+        data = _http_get_json(url, timeout=_SEARCH_TIMEOUT)
+        return data if isinstance(data, list) else []
+
+    def _photon():
+        return _photon_items(q, limit, bias_lat, bias_lon, _SEARCH_TIMEOUT)
+
+    def _fallback():
+        return _fallback_items(q, limit, bias_lat, bias_lon, _SEARCH_TIMEOUT)
+
+    from concurrent.futures import ThreadPoolExecutor, wait as _wait
+
+    data = []
+    pool = ThreadPoolExecutor(max_workers=3)
+    futures = [pool.submit(fn) for fn in (_nominatim, _photon, _fallback)]
+    done, _pending = _wait(futures, timeout=_SEARCH_TIMEOUT + 0.5)
+    for fut in done:
+        try:
+            items = fut.result()
+        except Exception as exc:
+            log.warning("place search provider failed for %r: %s", q, exc)
+            items = []
+        if items:
+            data.extend(items)
+    pool.shutdown(wait=False)
+    return data
+
+
 def search_places(query: str, limit: int = 5, lat=None, lon=None):
     """USA-only address suggestions for booking-form autocomplete.
 
@@ -1185,50 +1223,24 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
             for item in snapshot_results
         ]
     results = []
-    # All providers in parallel (owner 2026-12-12: suggestions took
-    # 6-13s because Nominatim, Photon and ArcGIS timeouts stacked
-    # sequentially from Render). Merged + deduped + ranked below;
-    # each call keeps the short timeout, so worst case is one
-    # timeout, not three.
-    def _apple():
-        return _apple_items(q, limit, bias_lat, bias_lon, timeout=3)
-
-    def _nominatim():
-        url = (
-            "https://nominatim.openstreetmap.org/search?format=json"
-            "&addressdetails=1&countrycodes=us&limit=" + str(limit)
-            + "&viewbox=" + _bias_viewbox(bias_lat, bias_lon)
-            + "&q=" + urllib.parse.quote(q)
-        )
-        data = _http_get_json(url, timeout=_SEARCH_TIMEOUT)
-        return data if isinstance(data, list) else []
-
-    def _photon():
-        return _photon_items(q, limit, bias_lat, bias_lon, _SEARCH_TIMEOUT)
-
-    def _fallback():
-        return _fallback_items(q, limit, bias_lat, bias_lon, _SEARCH_TIMEOUT)
-
-    from concurrent.futures import ThreadPoolExecutor
-
-    data = []
-    # Hard deadline: a slow provider must not hold suggestions
-    # hostage when another already answered (median was ~4s under
-    # load, 2026-12-12 street test). Threads finish in background.
-    from concurrent.futures import wait as _wait
-
-    pool = ThreadPoolExecutor(max_workers=4)
-    futures = [pool.submit(fn) for fn in (_apple, _nominatim, _photon, _fallback)]
-    done, _pending = _wait(futures, timeout=_SEARCH_TIMEOUT + 1.5)
-    for fut in done:
-        try:
-            items = fut.result()
-        except Exception as exc:
-            log.warning("place search provider failed for %r: %s", q, exc)
-            items = []
-        if items:
-            data.extend(items)
-    pool.shutdown(wait=False)
+    # Apple FIRST and alone (owner 2026-12-13: "Maps taking like
+    # 30 sec"). The old fan-out ran Apple + Nominatim + Photon +
+    # ArcGIS/Census on every keystroke and waited for the slowest,
+    # so each search held a gunicorn thread ~3.5s; with only 2
+    # threads, typing queued searches behind each other and the
+    # last one answered after 10-30s (verified live: 8 parallel
+    # house searches took 5-14s, some connections dropped). Apple
+    # answers house addresses correctly in ~0.3-1s with its access
+    # token cached (apple_maps._access_token), so a good Apple
+    # answer returns immediately and the free providers only run
+    # when Apple is empty/unconfigured/failed.
+    try:
+        data = _apple_items(q, limit, bias_lat, bias_lon, timeout=2)
+    except Exception as exc:  # apple_items already fails soft
+        log.warning("place search Apple failed for %r: %s", q, exc)
+        data = []
+    if not data:
+        data = _free_provider_items(q, limit, bias_lat, bias_lon)
     for raw in data:
         parsed = _parse_place(raw)
         if not parsed:

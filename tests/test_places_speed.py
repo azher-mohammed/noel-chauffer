@@ -388,6 +388,29 @@ class TestSmartSnapshotMatch(SpeedTestCase):
         # short budget (2026-12-12 map fix).
         self.assertEqual(timeouts, [geo_module._SEARCH_TIMEOUT] * 4)
 
+    def test_apple_answer_skips_free_providers(self):
+        # Owner 2026-12-13 "Maps taking like 30 sec": a good Apple
+        # answer must return without fanning out to the slow free
+        # providers (that fan-out queued typing searches).
+        apple = [{
+            "display_name": "1854 Stone Ave, East Meadow, NY 11554, United States",
+            "lat": "40.7230207", "lon": "-73.5676042",
+            "class": None, "type": None, "source": "apple",
+            "address": {"house_number": "1854", "road": "1854 Stone Ave",
+                        "city": "East Meadow", "state": "NY",
+                        "postcode": "11554", "country": "United States",
+                        "country_code": "us"},
+        }]
+        geo_module._search_cache.clear()
+        with mock.patch.object(geo_module, "_apple_items",
+                               return_value=apple), \
+                mock.patch.object(
+                    geo_module, "_http_get_json",
+                    side_effect=AssertionError("free providers must not run")):
+            results = geo_module.search_places("1854 Stone Ave East Meadow")
+        self.assertEqual(len(results), 1)
+        self.assertIn("East Meadow", results[0]["display_name"])
+
 
 class TestSnapshotFallbackOnEmpty(SpeedTestCase):
     """search_places: when live search answers empty (the Render
@@ -596,7 +619,7 @@ class TestTilesAndDeploy(SpeedTestCase):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "render.yaml"), encoding="utf-8") as fh:
             text = fh.read()
-        self.assertIn("gunicorn app:app --workers 1 --threads 2", text)
+        self.assertIn("gunicorn app:app --workers 1 --threads 8", text)
         self.assertIn("NOEL_SEARCH_WARMUP", text)
 
 

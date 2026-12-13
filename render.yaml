@@ -30,12 +30,13 @@ services:
     runtime: python
     plan: starter
     buildCommand: pip install -r requirements.txt
-    # One gthread worker with 2 threads: a slow upstream call (Nominatim /
-    # OSRM, ~1s) in one thread no longer blocks page loads and the other
-    # autocomplete field. Threads share memory (free-tier friendly);
+    # One gthread worker with 8 threads (owner 2026-12-13: maps took
+    # ~30s while typing - 2 threads queued every keystroke search
+    # behind slow upstream calls). Threads are I/O-bound and share
+    # memory;
     # Flask-SQLAlchemy sessions are thread-local and the geo caches are
     # plain dicts, so no extra locking is needed. See geo.py keep-alive.
-    startCommand: gunicorn app:app --workers 1 --threads 2
+    startCommand: gunicorn app:app --workers 1 --threads 8 --timeout 60
     healthCheckPath: /
     # Persistent disk for driver document/profile photos (owner
     # decision 2026-11-25): photos are files here, served with long

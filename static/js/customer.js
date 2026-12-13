@@ -2379,14 +2379,13 @@
         maxBounds: [[18.9, -171.8], [71.4, -66.9]],
         maxBoundsViscosity: 1.0
       }).setView([lat, lng], 14);
-      /* CARTO dark basemap (free, no key): a proper CDN, so tiles load
-         without the OSM tile server's rate limits, and the dark tiles
-         match the site's black-and-gold luxury look. Markers, popups
-         and behaviour are unchanged. */
-      window.L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+      /* Esri World Street Map tiles (free, no API key): CARTO's
+         basemap now returns "API KEY REQUIRED" placeholder tiles, so
+         the tracking map showed the pin on a blank grid. Esri tiles
+         need no key and render streets/labels. Note tile order z/y/x. */
+      window.L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
         maxZoom: 19,
-        subdomains: "abcd",
-        attribution: "© OpenStreetMap contributors © CARTO"
+        attribution: "Tiles \u00a9 Esri \u2014 Esri, DeLorme, NAVTEQ"
       }).addTo(state.map);
       state.marker = window.L.marker([lat, lng]).addTo(state.map);
       state.marker.bindPopup("Your chauffeur").openPopup();

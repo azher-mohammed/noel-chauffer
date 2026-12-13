@@ -335,22 +335,35 @@ class PhotosOutOfDbCase(unittest.TestCase):
         self.assertIn("/api/owner/migrate-photos-to-disk", js)
         self.assertIn("documents_copied", js)
 
-    # -- disk failure never breaks registration ------------------------------
+    # -- unwritable disk dir falls back, never breaks registration ----------
+    # 2026-12-13 live: migration failed 28/28 because the configured
+    # /var/data/driver-photos was not writable (disk not attached).
+    # Now an unwritable configured dir falls back to a writable folder.
     def test_disk_failure_does_not_break_registration(self):
         blocker = os.path.join(_tmpdir, "blocker")
         with open(blocker, "wb") as fh:
             fh.write(b"not a directory")
+        fallback = os.path.join(_tmpdir, "fallback-photos")
         original = app_module.DRIVER_PHOTOS_DIR
         app_module.DRIVER_PHOTOS_DIR = os.path.join(blocker, "photos")
+        os.environ["DRIVER_PHOTOS_FALLBACK_DIR"] = fallback
         try:
             driver, _token = self.register(phone_suffix=7)
+            with app_module.app.app_context():
+                counts = app_module.migrate_photos_to_disk()
         finally:
             app_module.DRIVER_PHOTOS_DIR = original
+            os.environ.pop("DRIVER_PHOTOS_FALLBACK_DIR", None)
+        self.assertTrue(counts["using_fallback_dir"])
+        self.assertEqual(counts["disk_dir"], os.path.abspath(fallback))
+        self.assertEqual(counts["failed"], 0)
         row = self.driver_row(driver["id"])
-        self.assertIsNone(row.profile_photo_path)
+        self.assertTrue(row.profile_photo_path.startswith("profile/"))
+        self.assertTrue(os.path.isfile(
+            os.path.join(fallback, row.profile_photo_path)))
         self.assertEqual(row.profile_photo, self._profile_bytes)
         doc = self.doc_row(driver["id"], "dmv_license")
-        self.assertIsNone(doc.file_path)
+        self.assertTrue(doc.file_path.startswith("docs/"))
         self.assertTrue(doc.file)
 
     # -- owner drivers list stays metadata-only ------------------------------

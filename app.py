@@ -7344,6 +7344,48 @@ def decode_vin(vin):
 DRIVER_PHOTOS_DIR = os.environ.get("DRIVER_PHOTOS_DIR") or "/var/data/driver-photos"
 PHOTO_CACHE_MAX_AGE = 31536000  # 1 year; photo files are content-addressed, never change
 
+# 2026-12-13: the first live migration failed 28/28, copied 0 — the
+# configured disk dir was not writable (the Render disk declared in
+# render.yaml is apparently not attached to the live service, so
+# /var/data cannot be created). Resolve a writable base at runtime:
+# the configured dir first, then a fallback folder beside the app.
+# The fallback is ephemeral on Render, but BLOBs are never deleted
+# and serving falls back to them, so a redeploy only means running
+# the (idempotent) migration again — never data loss.
+_PHOTOS_BASE_CACHE = {}
+
+
+def _probe_writable_dir(path):
+    try:
+        os.makedirs(path, exist_ok=True)
+        probe = os.path.join(path, ".write-probe")
+        with open(probe, "wb") as fh:
+            fh.write(b"ok")
+        os.remove(probe)
+        return True
+    except Exception as exc:
+        log.warning("driver photos dir %s not writable: %s", path, exc)
+        return False
+
+
+def _photos_base_dir():
+    configured = os.path.abspath(DRIVER_PHOTOS_DIR)
+    cached = _PHOTOS_BASE_CACHE.get(configured)
+    if cached:
+        return cached
+    if _probe_writable_dir(configured):
+        _PHOTOS_BASE_CACHE[configured] = configured
+        return configured
+    fallback = os.path.abspath(
+        os.environ.get("DRIVER_PHOTOS_FALLBACK_DIR")
+        or os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "driver-photos-store"))
+    if _probe_writable_dir(fallback):
+        log.warning("driver photos using fallback dir %s", fallback)
+        _PHOTOS_BASE_CACHE[configured] = fallback
+        return fallback
+    return configured
+
 _PHOTO_EXT_BY_MIME = {
     "image/jpeg": ".jpg",
     "image/png": ".png",
@@ -7365,7 +7407,7 @@ def _disk_photo_abs_path(rel_path):
     parts = rel_path.replace("\\", "/").split("/")
     if ".." in parts or "" in parts:
         return None
-    base = os.path.abspath(DRIVER_PHOTOS_DIR)
+    base = _photos_base_dir()
     abs_path = os.path.abspath(os.path.join(base, rel_path))
     if os.path.commonpath([base, abs_path]) != base:
         return None
@@ -7450,8 +7492,11 @@ def migrate_photos_to_disk():
     POST /api/owner/migrate-photos-to-disk (or
     scripts/migrate_photos_to_disk.py) after Neon is reachable
     again — it cannot run while the transfer quota is exhausted."""
+    base = _photos_base_dir()
     counts = {"documents_copied": 0, "profiles_copied": 0,
-              "already_on_disk": 0, "failed": 0}
+              "already_on_disk": 0, "failed": 0,
+              "disk_dir": base,
+              "using_fallback_dir": base != os.path.abspath(DRIVER_PHOTOS_DIR)}
     for doc in DriverDocument.query.all():
         abs_path = _disk_photo_abs_path(doc.file_path) if doc.file_path else None
         if abs_path and os.path.isfile(abs_path):

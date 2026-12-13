@@ -1747,9 +1747,9 @@
                 countryCode: "US", currencyCode: "USD",
                 total: { amount: String(Number(total).toFixed(2)), label: "Noel Chauffer" }
               });
+              show($("ca-pay-apple-pay"));
               state.squarePayments.applePay(req).then(function (applePay) {
                 return applePay.attach("#ca-pay-apple-pay").then(function () {
-                  show($("ca-pay-apple-pay"));
                   document.getElementById("ca-pay-apple-pay").addEventListener("click", function () {
                     applePay.tokenize().then(function (result) {
                       if (result.status !== "OK") {

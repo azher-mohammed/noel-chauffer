@@ -2134,6 +2134,43 @@
       .catch(function () { /* cards show $0 / 0 until stats load */ });
   }
 
+  /* Move driver photos to disk (owner order 2026-12-13): one click
+     calls the existing PIN-gated migration endpoint and shows the
+     counts. Idempotent server-side; BLOBs are never deleted. */
+  (function () {
+    var btn = $("migrate-photos-btn");
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      var out = $("migrate-photos-result");
+      btn.disabled = true;
+      btn.textContent = "Moving photos…";
+      if (out) out.textContent = "";
+      api("/api/owner/migrate-photos-to-disk", { method: "POST", body: {} })
+        .then(function (res) {
+          btn.disabled = false;
+          btn.textContent = "Move driver photos to disk";
+          if (res.ok && res.j && res.j.migrated) {
+            var msg = "Done — documents copied: " + (res.j.documents_copied || 0) +
+              ", profiles copied: " + (res.j.profiles_copied || 0) +
+              ", already on disk: " + (res.j.already_on_disk || 0) +
+              ", failed: " + (res.j.failed || 0) + ".";
+            if (out) out.textContent = msg;
+            toast("Driver photos moved to disk.");
+          } else {
+            var err = (res.j && res.j.error) || "Could not move the photos.";
+            if (out) out.textContent = err;
+            toast(err);
+          }
+        })
+        .catch(function () {
+          btn.disabled = false;
+          btn.textContent = "Move driver photos to disk";
+          if (out) out.textContent = "Could not move the photos.";
+          toast("Could not move the photos.");
+        });
+    });
+  })();
+
   function loadDrivers() {
     api("/api/owner/drivers")
       .then(function (res) {

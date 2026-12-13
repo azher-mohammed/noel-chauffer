@@ -325,6 +325,16 @@ class PhotosOutOfDbCase(unittest.TestCase):
         self.assertEqual(body["documents_copied"], 6)
         self.assertEqual(body["profiles_copied"], 1)
 
+    def test_owner_dashboard_has_migrate_photos_button(self):
+        # Owner order 2026-12-13: the migration must be one click in
+        # the dashboard (Drivers tab), not a console fetch.
+        page = self.client.get("/owner").get_data(as_text=True)
+        self.assertIn('id="migrate-photos-btn"', page)
+        self.assertIn("Move driver photos to disk", page)
+        js = self.client.get("/static/js/owner.js").get_data(as_text=True)
+        self.assertIn("/api/owner/migrate-photos-to-disk", js)
+        self.assertIn("documents_copied", js)
+
     # -- disk failure never breaks registration ------------------------------
     def test_disk_failure_does_not_break_registration(self):
         blocker = os.path.join(_tmpdir, "blocker")

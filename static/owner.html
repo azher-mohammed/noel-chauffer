@@ -243,6 +243,13 @@
 
         <div class="drivers" id="drivers-list"><div class="empty">Loading…</div></div>
 
+        <div class="card sub-block" id="photos-disk-block">
+          <h3>Driver photos on disk</h3>
+          <p class="section-note">Copies driver document and profile photos from the database to the disk, so they stop using database transfer on every load. Nothing is deleted — the database keeps its copy. Safe to run again.</p>
+          <button type="button" class="btn" id="migrate-photos-btn">Move driver photos to disk</button>
+          <p class="section-note" id="migrate-photos-result" role="status"></p>
+        </div>
+
         <details class="sub-block card" id="expiry-block">
           <summary>Documents expiring soon <span class="count-badge zero" id="expiry-count">0</span></summary>
           <p class="section-note">Every driver document expiring within the next 10 days, plus expired ones — expired means that driver's registration is paused until they upload a new document. Read-only.</p>
@@ -454,6 +461,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="/static/js/owner.js?v=20261213-bank1"></script>
+<script src="/static/js/owner.js?v=20261213-photosdisk1"></script>
 </body>
 </html>

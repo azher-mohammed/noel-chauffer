@@ -2171,7 +2171,7 @@
       .catch(function () { /* cards show $0 / 0 until stats load */ });
   }
 
-  /* Move driver photos to disk (owner order 2026-12-13): one click
+  /* Move driver photos to Cloudflare (owner order 2026-12-14): one click
      calls the existing PIN-gated migration endpoint and shows the
      counts. Idempotent server-side; BLOBs are never deleted. */
   (function () {
@@ -2182,17 +2182,21 @@
       btn.disabled = true;
       btn.textContent = "Moving photos…";
       if (out) out.textContent = "";
-      api("/api/owner/migrate-photos-to-disk", { method: "POST", body: {} })
+      api("/api/owner/migrate-photos-to-r2", { method: "POST", body: {} })
         .then(function (res) {
           btn.disabled = false;
-          btn.textContent = "Move driver photos to disk";
-          if (res.ok && res.j && res.j.migrated) {
+          btn.textContent = "Move driver photos to Cloudflare";
+          if (res.ok && res.j && res.j.migrated && res.j.r2_configured === false) {
+            var notReady = "Cloudflare is not connected yet. Photos were not moved.";
+            if (out) out.textContent = notReady;
+            toast(notReady);
+          } else if (res.ok && res.j && res.j.migrated) {
             var msg = "Done — documents copied: " + (res.j.documents_copied || 0) +
               ", profiles copied: " + (res.j.profiles_copied || 0) +
-              ", already on disk: " + (res.j.already_on_disk || 0) +
+              ", already in Cloudflare: " + (res.j.already_in_r2 || 0) +
               ", failed: " + (res.j.failed || 0) + ".";
             if (out) out.textContent = msg;
-            toast("Driver photos moved to disk.");
+            toast("Driver photos moved to Cloudflare.");
           } else {
             var err = (res.j && res.j.error) || "Could not move the photos.";
             if (out) out.textContent = err;
@@ -2201,7 +2205,7 @@
         })
         .catch(function () {
           btn.disabled = false;
-          btn.textContent = "Move driver photos to disk";
+          btn.textContent = "Move driver photos to Cloudflare";
           if (out) out.textContent = "Could not move the photos.";
           toast("Could not move the photos.");
         });

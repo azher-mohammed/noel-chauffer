@@ -330,9 +330,9 @@ class PhotosOutOfDbCase(unittest.TestCase):
         # the dashboard (Drivers tab), not a console fetch.
         page = self.client.get("/owner").get_data(as_text=True)
         self.assertIn('id="migrate-photos-btn"', page)
-        self.assertIn("Move driver photos to disk", page)
+        self.assertIn("Move driver photos to Cloudflare", page)
         js = self.client.get("/static/js/owner.js").get_data(as_text=True)
-        self.assertIn("/api/owner/migrate-photos-to-disk", js)
+        self.assertIn("/api/owner/migrate-photos-to-r2", js)
         self.assertIn("documents_copied", js)
 
     # -- unwritable disk dir falls back, never breaks registration ----------

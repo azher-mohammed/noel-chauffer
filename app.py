@@ -7640,6 +7640,13 @@ def _r2_get(rel_path):
 
 
 def _r2_exists(rel_path):
+    """True only when head_object confirms the object is in R2.
+
+    A missing key can surface as 404/NoSuchKey, and bucket-scoped
+    Object tokens can surface it as 403/Unauthorized instead. Both
+    mean "not confirmed present": return False so migration still
+    attempts the put, and only a put error counts as failed. Head
+    errors must not pollute _R2_LAST_ERROR."""
     cfg = _r2_config()
     client = _r2_client()
     if cfg is None or client is None or not rel_path:
@@ -7647,7 +7654,14 @@ def _r2_exists(rel_path):
     try:
         client.head_object(Bucket=cfg["bucket"], Key=rel_path)
         return True
-    except Exception:
+    except Exception as exc:
+        resp = getattr(exc, "response", None) or {}
+        status = (resp.get("ResponseMetadata") or {}).get("HTTPStatusCode")
+        code = str((resp.get("Error") or {}).get("Code") or "")
+        if status in (403, 404) or code in (
+                "403", "404", "NoSuchKey", "NotFound", "Unauthorized",
+                "AccessDenied"):
+            return False
         return False
 
 # 2026-12-13: the first live migration failed 28/28, copied 0 — the

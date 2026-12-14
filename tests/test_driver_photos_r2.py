@@ -151,6 +151,32 @@ class R2Case(unittest.TestCase):
         self.assertEqual(second["already_in_r2"], 2)
         self.assertEqual(second["failed"], 0)
 
+    def test_migrate_head_403_missing_key_still_puts(self):
+        # Bucket-scoped Object tokens can return 403/Unauthorized from
+        # head_object for a missing key; migration must treat that as
+        # missing and attempt the put, not count it failed.
+        class Head403(FakeR2):
+            def head_object(self, Bucket, Key):
+                if (Bucket, Key) not in self.objects:
+                    err = RuntimeError("Unauthorized")
+                    err.response = {
+                        "Error": {"Code": "Unauthorized",
+                                  "Message": "Unauthorized"},
+                        "ResponseMetadata": {"HTTPStatusCode": 403}}
+                    raise err
+                return {}
+        self.fake = Head403()
+        with mock.patch.object(app_module, "_r2_client",
+                               return_value=self.fake):
+            self.seed()
+            with app_module.app.app_context():
+                counts = app_module.migrate_photos_to_r2()
+        self.assertEqual(counts["documents_copied"], 1)
+        self.assertEqual(counts["profiles_copied"], 1)
+        self.assertEqual(counts["failed"], 0)
+        self.assertEqual(counts["first_error"], "")
+        self.assertEqual(len(self.fake.objects), 2)
+
     def test_migrate_unconfigured_reports_not_configured(self):
         self.seed()
         for k in R2_ENV:

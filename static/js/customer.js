@@ -1393,6 +1393,36 @@
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
         .then(function (res) {
           if (!res.ok || !res.j.booking) {
+            /* Stale/deleted booking (rides cleared while choosing):
+               recreate it from the form payload + contact, then retry. */
+            if (res.status === 404 && state.classPayload && !booking._recreated) {
+              var payload = Object.assign({}, state.classPayload, {
+                customer_name: contactName, phone: contactPhone, email: contactEmail
+              });
+              fetch("/api/bookings", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+              })
+                .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+                .then(function (res2) {
+                  if (!res2.ok || !res2.j.booking) {
+                    btn.disabled = false;
+                    err.textContent = (res2.j && (res2.j.error || res2.j.message)) || T("class.details_save_failed", "Your details could not be saved. Please try again.");
+                    return;
+                  }
+                  booking = res2.j.booking;
+                  booking._recreated = true;
+                  state.classBooking = booking;
+                  state.classPayload = payload;
+                  saveContact(next);
+                })
+                .catch(function () {
+                  btn.disabled = false;
+                  err.textContent = T("status.reach_booking", "Could not reach the booking service. Please try again.");
+                });
+              return;
+            }
             btn.disabled = false;
             err.textContent = (res.j && (res.j.error || res.j.message)) || T("class.details_save_failed", "Your details could not be saved. Please try again.");
             return;
@@ -1460,6 +1490,7 @@
   });
 
   function sendBooking(payload) {
+    state.classPayload = payload;
     var err = $("booking-error");
     var btn = $("book-submit");
     btn.disabled = true;

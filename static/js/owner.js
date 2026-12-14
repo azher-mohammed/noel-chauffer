@@ -2194,7 +2194,8 @@
             var msg = "Done — documents copied: " + (res.j.documents_copied || 0) +
               ", profiles copied: " + (res.j.profiles_copied || 0) +
               ", already in Cloudflare: " + (res.j.already_in_r2 || 0) +
-              ", failed: " + (res.j.failed || 0) + ".";
+              ", failed: " + (res.j.failed || 0) + "." +
+              (res.j.first_error ? " Error: " + res.j.first_error : "");
             if (out) out.textContent = msg;
             toast("Driver photos moved to Cloudflare.");
           } else {

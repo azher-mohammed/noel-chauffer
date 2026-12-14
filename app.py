@@ -7546,15 +7546,25 @@ PHOTO_CACHE_MAX_AGE = 31536000  # 1 year; photo files are content-addressed, nev
 # the Render environment; nothing secret is in code. When the R2 vars
 # are unset the app behaves exactly as before (disk, then BLOB).
 _R2_CLIENT_CACHE = {}
+_R2_LAST_ERROR = {"detail": ""}
+
+
+def _r2_error_detail(exc):
+    """Safe error summary (code + message, no secrets) for owner UI."""
+    resp = getattr(exc, "response", None) or {}
+    err = resp.get("Error") or {}
+    code = err.get("Code") or type(exc).__name__
+    msg = (err.get("Message") or str(exc))[:300]
+    return ("%s: %s" % (code, msg)).strip()
 
 
 def _r2_config():
     cfg = {
-        "account_id": os.environ.get("R2_ACCOUNT_ID") or "",
-        "access_key_id": os.environ.get("R2_ACCESS_KEY_ID") or "",
-        "secret_access_key": os.environ.get("R2_SECRET_ACCESS_KEY") or "",
-        "bucket": os.environ.get("R2_BUCKET") or "",
-        "endpoint": os.environ.get("R2_ENDPOINT") or "",
+        "account_id": (os.environ.get("R2_ACCOUNT_ID") or "").strip().strip(chr(34)),
+        "access_key_id": (os.environ.get("R2_ACCESS_KEY_ID") or "").strip().strip(chr(34)),
+        "secret_access_key": (os.environ.get("R2_SECRET_ACCESS_KEY") or "").strip().strip(chr(34)),
+        "bucket": (os.environ.get("R2_BUCKET") or "").strip().strip(chr(34)),
+        "endpoint": (os.environ.get("R2_ENDPOINT") or "").strip().strip(chr(34)).rstrip("/"),
     }
     if not (cfg["access_key_id"] and cfg["secret_access_key"]
             and cfg["bucket"]
@@ -7586,9 +7596,12 @@ def _r2_client():
             aws_secret_access_key=cfg["secret_access_key"],
             region_name="auto",
             config=_BotoConfig(signature_version="s3v4",
-                               retries={"max_attempts": 2}))
+                               retries={"max_attempts": 2},
+                               request_checksum_calculation="when_required",
+                               response_checksum_validation="when_required"))
     except Exception as exc:
-        log.warning("R2 client unavailable: %s", exc)
+        _R2_LAST_ERROR["detail"] = _r2_error_detail(exc)
+        log.warning("R2 client unavailable: %s", _R2_LAST_ERROR["detail"])
         return None
     _R2_CLIENT_CACHE[key] = client
     return client
@@ -7606,7 +7619,8 @@ def _r2_put(rel_path, data, mime):
                           ContentType=mime or "application/octet-stream")
         return True
     except Exception as exc:
-        log.warning("R2 upload failed for %s: %s", rel_path, exc)
+        _R2_LAST_ERROR["detail"] = _r2_error_detail(exc)
+        log.warning("R2 upload failed for %s: %s", rel_path, _R2_LAST_ERROR["detail"])
         return False
 
 
@@ -7861,7 +7875,8 @@ def migrate_photos_to_r2():
     in Render."""
     counts = {"documents_copied": 0, "profiles_copied": 0,
               "already_in_r2": 0, "failed": 0,
-              "r2_configured": _r2_config() is not None}
+              "r2_configured": _r2_config() is not None, "first_error": ""}
+    _R2_LAST_ERROR["detail"] = ""
     if not counts["r2_configured"]:
         return counts
     for doc in DriverDocument.query.all():
@@ -7897,6 +7912,7 @@ def migrate_photos_to_r2():
             counts["profiles_copied"] += 1
         else:
             counts["failed"] += 1
+    counts["first_error"] = _R2_LAST_ERROR["detail"]
     db.session.commit()
     return counts
 

@@ -49,7 +49,7 @@ class PrivacyPolicyPageTest(unittest.TestCase):
         # Owner order 2026-11-23 ~02:52 EST: no home address anywhere.
         self.assertNotIn("180 Green Acres Road", html)
         self.assertNotIn("East Valley Stream", html)
-        self.assertIn("516-260-6920", html)
+        self.assertNotIn("516-260-6920", html)
         self.assertIn("info@noelchauffer.com", html)
         self.assertIn("What we collect from customers", html)
         self.assertIn("What we collect from drivers", html)

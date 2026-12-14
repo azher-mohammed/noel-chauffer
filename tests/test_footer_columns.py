@@ -163,7 +163,7 @@ class TestFooterColumns(unittest.TestCase):
         ).group(1)
         self.assertNotIn("180 Green Acres Road", footer)
         self.assertNotIn("East Valley Stream", footer)
-        self.assertIn("516-260-6920", INDEX)
+        self.assertNotIn("516-260-6920", INDEX)
         self.assertIn("info@noelchauffer.com", INDEX)
 
     def test_dropped_city_pages_still_live(self):

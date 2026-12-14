@@ -218,7 +218,7 @@ class SeoPagesTest(unittest.TestCase):
             types = [b.get("@type") for b in jsonld_blocks(html)]
             self.assertIn("LocalBusiness", types, path)
             local = [b for b in jsonld_blocks(html) if b.get("@type") == "LocalBusiness"][0]
-            self.assertEqual(local["telephone"], "+1-516-260-6920", path)
+            self.assertNotIn("telephone", local, path)
             # Owner order 2026-11-23: no home/street address anywhere.
             # SEO 2026-12-12: city/state only (already public in footer).
             self.assertEqual(local["address"]["addressLocality"], "Valley Stream", path)

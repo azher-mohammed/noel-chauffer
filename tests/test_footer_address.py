@@ -3,7 +3,7 @@
 
 - The home address "180 Green Acres Road, East Valley Stream, NY 11581"
   is OUT of every footer on the site (homepage + all section pages).
-- The phone number (516-260-6920) and email (info@noelchauffer.com)
+- The email (info@noelchauffer.com)
   STAY in the footer exactly as before.
 
 SUPERSEDED scope, owner order voice call 2026-11-23 ~02:52-02:54 EST
@@ -73,7 +73,7 @@ class TestFooterAddressRemoved(unittest.TestCase):
                 continue
             with self.subTest(page=str(path.relative_to(STATIC))):
                 footer = _footer_block(html)
-                self.assertIn("516-260-6920", footer)
+                self.assertNotIn("516-260-6920", footer)
                 self.assertIn("info@noelchauffer.com", footer)
 
     def test_contacts_page_live_has_no_address(self):
@@ -84,7 +84,7 @@ class TestFooterAddressRemoved(unittest.TestCase):
         self.assertNotIn("180 Green Acres", html)
         self.assertNotIn("East Valley Stream", html)
         self.assertNotIn("11581", html)
-        self.assertIn("516-260-6920", html)
+        self.assertNotIn("516-260-6920", html)
         self.assertIn("info@noelchauffer.com", html)
 
     def test_homepage_footer_live_has_no_address(self):
@@ -93,7 +93,7 @@ class TestFooterAddressRemoved(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         html = r.get_data(as_text=True)
         self.assertNotIn("180 Green Acres", _footer_block(html))
-        self.assertIn("516-260-6920", _footer_block(html))
+        self.assertNotIn("516-260-6920", _footer_block(html))
         self.assertIn("info@noelchauffer.com", _footer_block(html))
 
     def test_no_address_anywhere_live(self):
@@ -138,7 +138,7 @@ class TestAddressRemovedOutsideFooter(unittest.TestCase):
                 self.assertEqual(local["address"]["addressRegion"], "NY")
                 self.assertNotIn("streetAddress", local["address"])
                 self.assertNotIn("postalCode", local["address"])
-                self.assertEqual(local["telephone"], "+1-516-260-6920")
+                self.assertNotIn("telephone", local)
                 self.assertEqual(local["email"], "info@noelchauffer.com")
 
     def test_privacy_body_address_removed(self):
@@ -147,7 +147,7 @@ class TestAddressRemovedOutsideFooter(unittest.TestCase):
         html = (STATIC / "privacy.html").read_text()
         self.assertNotIn(ADDRESS, html)
         self.assertNotIn("180 Green Acres", html)
-        self.assertIn("516-260-6920", html)
+        self.assertNotIn("516-260-6920", html)
         self.assertIn("info@noelchauffer.com", html)
 
     def test_fares_unchanged(self):

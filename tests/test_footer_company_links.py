@@ -136,7 +136,7 @@ class TestFooterCompanyLinksEverywhere(unittest.TestCase):
         # stay in the footer exactly as before.
         self.assertNotIn("180 Green Acres Road", INDEX)
         self.assertNotIn("East Valley Stream", INDEX)
-        self.assertIn("516-260-6920", INDEX)
+        self.assertNotIn("516-260-6920", INDEX)
         self.assertIn("info@noelchauffer.com", INDEX)
 
 

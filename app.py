@@ -4749,20 +4749,6 @@ def sitemap_xml():
     return send_from_directory(app.static_folder, "sitemap.xml", mimetype="application/xml")
 
 
-@app.route("/delete-all-rides-status-20261214")
-def delete_all_rides_status():
-    # Temporary counts-only verification (no PII); remove after check.
-    from sqlalchemy import text as _text
-    counts = {}
-    for t in _DELETE_ALL_RIDES_TABLES:
-        counts[t] = db.session.execute(
-            _text(f'SELECT count(*) FROM "{t}"')).scalar()
-    counts["drivers"] = db.session.execute(
-        _text("SELECT count(*) FROM drivers")).scalar()
-    raw = _r2_get("backups/noel-delete-all-rides-2026-12-14-result.json")
-    result = json.loads(raw) if raw else None
-    return jsonify({"counts": counts, "result": result})
-
 
 @app.route("/")
 def home():

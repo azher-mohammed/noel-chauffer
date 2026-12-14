@@ -1761,7 +1761,31 @@
                     });
                   });
               }).catch(function () { hide($("ca-pay-apple-pay")); });
-            } catch (e) { hide($("ca-pay-apple-pay")); }
+              /* Google Pay (Square Web Payments SDK, owner
+                 2026-12-14): web only — iOS app uses Apple Pay.
+                 Shown only when browser/account supports it; token
+                 goes through the same /pay hold flow as card. */
+              var gReq = state.squarePayments.paymentRequest({
+                countryCode: "US", currencyCode: "USD",
+                total: { amount: String(Number(total).toFixed(2)), label: "Noel Chauffer" }
+              });
+              state.squarePayments.googlePay(gReq).then(function (googlePay) {
+                show($("ca-pay-google-pay"));
+                return googlePay.attach("#ca-pay-google-pay", { buttonColor: "black", buttonType: "long" }).then(function () {
+                  document.getElementById("ca-pay-google-pay").addEventListener("click", function (event) {
+                    event.preventDefault();
+                    googlePay.tokenize().then(function (result) {
+                      if (result.status !== "OK") {
+                        err.textContent = (result.errors && result.errors[0] && result.errors[0].message) || "Google Pay could not be completed.";
+                        return;
+                      }
+                      postPay({ source_id: result.token, save_card: false })
+                        .then(function (res) { return handlePayResponse(res, false); });
+                    });
+                  });
+                });
+              }).catch(function () { hide($("ca-pay-google-pay")); });
+            } catch (e) { hide($("ca-pay-apple-pay")); hide($("ca-pay-google-pay")); }
             show($("ca-pay-save-card-row"));
             submit.disabled = false;
             loadSavedCards();

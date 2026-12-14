@@ -1205,3 +1205,6 @@ html[dir="rtl"] .noel-lang-search { text-align: right; }
 /* Apple Pay button (Square: no attach(); own button, tokenize on click) */
 .apple-pay-btn { -webkit-appearance: -apple-pay-button; -apple-pay-button-type: buy; -apple-pay-button-style: black; display: block; width: 100%; height: 48px; margin: 12px 0; border: 0; border-radius: 8px; cursor: pointer; }
 .apple-pay-btn.hidden { display: none !important; }
+
+.google-pay-btn { display: block; width: 100%; min-height: 48px; margin: 12px 0; cursor: pointer; }
+.google-pay-btn.hidden { display: none !important; }

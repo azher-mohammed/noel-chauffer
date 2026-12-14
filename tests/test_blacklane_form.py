@@ -24,7 +24,7 @@ Rules pinned here (website + customer app, unless noted):
 4. Date picker: dark November-calendar popup, weekday header
    "Su Mo Tu We Th Fr Sa", past dates dimmed, struck through and
    unselectable, today first enabled, picking a date sets
-   "Tue, Nov 24" (no year). Server-side past blocking unchanged.
+   "11/24/2026" (USA MM/DD/YYYY). Server-side past blocking unchanged.
 5. Time picker: dropdown list, every 10 minutes, 12:00 AM-11:50 PM
    (144 options), 12-hour format, zero-padded hours, current value
    highlighted and auto-scrolled. The Time field is full width like
@@ -334,8 +334,8 @@ class BlacklaneFormCase(unittest.TestCase):
             self.assertIn('daysShort().map(function (d) { return d.slice(0, 2); })', js,
                           "weekday header derives 2-letter forms from the day names")
             self.assertIn('"November"', js)
-            self.assertIn('daysShort()[d.getDay()] + ", " + monthsShort()[d.getMonth()]',
-                          js, "picked date must read like 'Tue, Nov 24'")
+            self.assertIn('return p[1] + "/" + p[2] + "/" + p[0];',
+                          js, "picked date must read USA MM/DD/YYYY like '11/24/2026'")
             self.assertIn('cls += " past"', js)
             self.assertIn('(iso < today ? " disabled" : "")', js,
                           "past dates must be unselectable")
@@ -354,8 +354,8 @@ class BlacklaneFormCase(unittest.TestCase):
         for js in (self.js, self.app_js):
             self.assertIn("for (h = 0; h < 24; h++)", js)
             self.assertIn("for (m = 0; m < 60; m += 10)", js)
-            self.assertIn('String(hh).padStart(2, "0")', js,
-                          "hours must be zero-padded (07:10 AM)")
+            self.assertIn('label: hh + ":" + String(m).padStart(2, "0")', js,
+                          "USA h:mm AM/PM, no zero-padded hour (7:10 AM)")
             self.assertIn('"AM"', js)
             self.assertIn('"PM"', js)
             self.assertIn("scrollIntoView", js,

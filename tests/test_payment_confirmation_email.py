@@ -168,7 +168,7 @@ class PaymentConfirmationTestModeCase(_BaseCase):
         self.assertEqual(field_value(lines, "Pickup"), "JFK Airport")
         self.assertEqual(field_value(lines, "Drop-off"), "Times Square, New York")
         self.assertEqual(field_value(lines, "Date"),
-                         "Saturday, June 1, 2030 at 12:00 PM")
+                         "Saturday, 06/01/2030 at 12:00 PM")
         self.assertEqual(field_value(lines, "Class"), "Business Class")
         # The total is the booking's own fare_total (Blacklane
         # pricing at 18 mocked miles), not a hardcoded figure.
@@ -284,7 +284,7 @@ class PaymentConfirmationTestModeCase(_BaseCase):
         # by its gold NC span in the HTML).
         self.assertIn("JFK Airport", html)
         self.assertIn("Times Square, New York", html)
-        self.assertIn("Saturday, June 1, 2030 at 12:00 PM", html)
+        self.assertIn("Saturday, 06/01/2030 at 12:00 PM", html)
         self.assertIn(receipt_no, html)
         self.assertIn(
             '<span style="color:#D4AF37;font-weight:bold;">NC</span>-'

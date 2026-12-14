@@ -6,7 +6,7 @@ phone number, car model, pickup, every detail on its own line — so
 it is easy to read. The old email was one single paragraph:
 
     Noel Chauffer: your chauffeur is Azher mohammed (9293857597),
-    Tesla Model 3 (White), plate T100506C. Pickup 2026-11-21 at 18:00
+    Tesla Model 3 (White), plate T100506C. Pickup 11/21/2026 at 6:00 PM
     from Times Square, New York, 10036, United States.
 
 Rules pinned here:
@@ -157,7 +157,7 @@ class ChauffeurEmailCase(unittest.TestCase):
         self.assertEqual(field_value(lines, "Phone"), "9293857597")
         self.assertEqual(field_value(lines, "Car"), "Tesla Model 3 (White)")
         self.assertEqual(field_value(lines, "Plate"), "T100506C")
-        self.assertEqual(field_value(lines, "Pickup"), "2026-11-24 at 00:30")
+        self.assertEqual(field_value(lines, "Pickup"), "11/24/2026 at 12:30 AM")
         self.assertEqual(field_value(lines, "From"),
                          "John F. Kennedy International Airport, JFK Access Road, "
                          "Queens, Queens County, New York, 11430, United States")
@@ -174,7 +174,7 @@ class ChauffeurEmailCase(unittest.TestCase):
         expected = {
             "Chauffeur": "Azher Mohammed", "Phone": "9293857597",
             "Car": "Tesla Model 3 (White)", "Plate": "T100506C",
-            "Pickup": "2026-11-24 at 00:30",
+            "Pickup": "11/24/2026 at 12:30 AM",
             "From": ("John F. Kennedy International Airport, JFK Access Road, "
                      "Queens, Queens County, New York, 11430, United States"),
             "To": "Times Square, New York, 10036, United States",
@@ -203,7 +203,7 @@ class ChauffeurEmailCase(unittest.TestCase):
                              ("Phone", "9293857597"),
                              ("Car", "Tesla Model 3 (White)"),
                              ("Plate", "T100506C"),
-                             ("Pickup", "2026-11-24 at 00:30"),
+                             ("Pickup", "11/24/2026 at 12:30 AM"),
                              ("From", "JFK Airport, Queens, NY"),
                              ("To", "Times Square, New York, NY")):
             self.assertIn(label, html)
@@ -255,7 +255,7 @@ class ChauffeurEmailCase(unittest.TestCase):
         self.assertEqual(field_value(lines, "Phone"), "+15550000001")
         self.assertEqual(field_value(lines, "Car"), "Cadillac CT6 (Black)")
         self.assertEqual(field_value(lines, "Plate"), "T00001")
-        self.assertEqual(field_value(lines, "Pickup"), "2030-06-01 at 12:00")
+        self.assertEqual(field_value(lines, "Pickup"), "06/01/2030 at 12:00 PM")
         self.assertEqual(field_value(lines, "From"), "JFK Airport")
         self.assertEqual(field_value(lines, "To"), "Times Square, New York")
         # "To" is the last row, right after "From".

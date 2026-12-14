@@ -28,7 +28,7 @@
     /* Blacklane-style pickers (owner decision 2026-11-22): the date
        and time the customer picked in the custom calendar / time
        list, in server format (YYYY-MM-DD / HH:MM). The visible
-       inputs show "Tue, Nov 24" / "07:10 AM". */
+       inputs show "11/24/2026" / "7:10 AM" (USA format). */
     dateIso: "",
     timeValue: "",
     /* Passengers dropdown (owner, 2026-12-03): 1–6, like the
@@ -360,12 +360,30 @@
     if (b.is_return) return T("status.return_trip_label", "Return trip");
     return T("status.one_way_label", "One way");
   }
+  /* USA display formats (owner rule): every user-visible date is
+     MM/DD/YYYY and every time is h:mm AM/PM. API/DB values stay
+     ISO (YYYY-MM-DD / HH:MM) and are converted only for display. */
+  function usDate(s) {
+    if (!s) return "";
+    var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return String(s);
+    return m[2] + "/" + m[3] + "/" + m[1];
+  }
+  function usTime(s) {
+    if (!s) return "";
+    var m = String(s).match(/^(\d{1,2}):(\d{2})/);
+    if (!m) return String(s);
+    var h = parseInt(m[1], 10);
+    var ap = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+    return h + ":" + m[2] + " " + ap;
+  }
+  function usWhen(dateStr, timeStr) {
+    return [usDate(dateStr), usTime(timeStr)].filter(Boolean).join(" \u00b7 ");
+  }
   function whenLabel(b) {
     if (!b) return "";
-    var parts = [];
-    if (b.date) parts.push(b.date);
-    if (b.time) parts.push(b.time);
-    return parts.join(" · ");
+    return usWhen(b.date, b.time);
   }
   function statusLabel(status) {
     var map = {
@@ -467,20 +485,19 @@
   /* ---------- Blacklane-style date + time pickers ---------- */
   /* Date: a dark November-calendar popup (owner decision 2026-11-22).
      Past dates are dimmed, struck through and unselectable; today is
-     the first enabled date; picking a date sets "Tue, Nov 24" (no
-     year) and closes the picker. Time: a dropdown list, every 10
+     the first enabled date; picking a date sets "11/24/2026" (USA MM/DD/YYYY)
+     and closes the picker. Time: a dropdown list, every 10
      minutes, 12:00 AM–11:50 PM (144 options). The server still
      blocks past dates/times on submit, and the time field is full
      width like the Date field. */
   /* Language switcher: month/day names follow the site language
      (window.NOEL_CAL in i18n.js); English when i18n.js is absent. */
   function monthsFull() { var t = (window.NoelI18n && window.NoelI18n.cal) ? window.NoelI18n.cal("months_full") : null; return t || ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]; }
-  function monthsShort() { var t = (window.NoelI18n && window.NoelI18n.cal) ? window.NoelI18n.cal("months_short") : null; return t || ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]; }
   function daysShort() { var t = (window.NoelI18n && window.NoelI18n.cal) ? window.NoelI18n.cal("days_short") : null; return t || ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]; }
   function fmtDateDisplay(iso) {
+    /* USA format MM/DD/YYYY (e.g. 11/24/2026). */
     var p = iso.split("-");
-    var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
-    return daysShort()[d.getDay()] + ", " + monthsShort()[d.getMonth()] + " " + d.getDate();
+    return p[1] + "/" + p[2] + "/" + p[0];
   }
   function isoParts(iso) {
     var p = (iso || "").split("-");
@@ -535,8 +552,8 @@
   }
   function openDatePicker() { renderDatePicker(); show(datePicker); }
   function closeDatePicker() { hide(datePicker); }
-  /* 144 options: every 10 minutes across the full day, 12-hour
-     format with zero-padded hours ("07:10 AM"). */
+  /* 144 options: every 10 minutes across the full day, USA
+     12-hour format h:mm AM/PM ("7:10 AM"). */
   var TIME_OPTIONS = [];
   (function () {
     var h, m;
@@ -546,7 +563,7 @@
         var hh = h % 12; if (hh === 0) hh = 12;
         TIME_OPTIONS.push({
           value: String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0"),
-          label: String(hh).padStart(2, "0") + ":" + String(m).padStart(2, "0") + " " + ap
+          label: hh + ":" + String(m).padStart(2, "0") + " " + ap
         });
       }
     }
@@ -2006,7 +2023,7 @@
 
   function savedCardLabel(c) {
     var brand = c.brand ? String(c.brand).charAt(0).toUpperCase() + String(c.brand).slice(1) : "Card";
-    var exp = (c.exp_month && c.exp_year) ? " · Expires " + c.exp_month + "/" + c.exp_year : "";
+    var exp = (c.exp_month && c.exp_year) ? " · Expires " + String(c.exp_month).padStart(2, "0") + "/" + c.exp_year : "";
     return brand + " •••• " + (c.last4 || "••••") + exp;
   }
   /* Which saved card (if any) the customer picked; null = a new card. */

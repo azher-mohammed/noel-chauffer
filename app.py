@@ -3366,6 +3366,38 @@ def iso(dt):
     return dt.astimezone(timezone.utc).isoformat()
 
 
+# USA display formats (owner rule): every user-visible date is
+# MM/DD/YYYY and every time is h:mm AM/PM — homepage, customer app,
+# driver web, owner web, emails, notifications and SMS text. Stored
+# and API values stay ISO (YYYY-MM-DD / HH:MM); these helpers convert
+# only at display time and fall back to the raw value if unparseable.
+def us_date(value):
+    """date/datetime or 'YYYY-MM-DD...' string -> 'MM/DD/YYYY'."""
+    if value is None or value == "":
+        return ""
+    if isinstance(value, (date, datetime)):
+        return value.strftime("%m/%d/%Y")
+    text = str(value)
+    try:
+        return date.fromisoformat(text[:10]).strftime("%m/%d/%Y")
+    except ValueError:
+        return text
+
+
+def us_time(value):
+    """time/datetime or 'HH:MM' string -> 'h:mm AM/PM'."""
+    if value is None or value == "":
+        return ""
+    if isinstance(value, datetime):
+        return value.strftime("%I:%M %p").lstrip("0")
+    text = str(value)
+    try:
+        parsed = datetime.strptime(text[:5], "%H:%M")
+    except ValueError:
+        return text
+    return parsed.strftime("%I:%M %p").lstrip("0")
+
+
 def generate_referral_code() -> str:
     alphabet = string.ascii_uppercase + string.digits
     while True:
@@ -3694,7 +3726,7 @@ def suspension_message(driver):
     except Exception:
         shown = end
     return ("Your driver app is paused until "
-            + shown.strftime("%B %d, %Y at %I:%M %p")
+            + us_date(shown) + " at " + us_time(shown)
             + " (New York time). You will not get job offers until then.")
 
 
@@ -4228,7 +4260,8 @@ def pickup_reminder_body(booking):
     """Reminder text: pickup time + addresses ONLY. Never miles, fare,
     total, or any other money figure — the driver must never see them."""
     body = ("Noel Chauffer: your ride starts in about an hour. "
-            f"Pickup {booking.date} at {booking.time} from {booking.pickup}.")
+            f"Pickup {us_date(booking.date)} at {us_time(booking.time)} "
+            f"from {booking.pickup}.")
     if booking.ride_type != "hourly" and booking.dropoff:
         body += f" Drop-off: {booking.dropoff}."
     return body
@@ -4347,7 +4380,7 @@ def _due_pickup_reminder_for_driver(driver_id, now=None):
 def expiry_alert_body(driver, doc, days_left):
     """Alert text naming the document and its expiry date."""
     label = ALL_DOC_LABELS.get(doc.doc_type, doc.doc_type)
-    exp = doc.expires_on.strftime("%B %d, %Y")
+    exp = us_date(doc.expires_on)
     if days_left < 0:
         return (f"Noel Chauffer: your {label} expired on {exp}. Your "
                 "driver registration is paused — please upload a new, "
@@ -5286,7 +5319,8 @@ def booking_received_text(booking):
     email, not the text message)."""
     route_text = f"{booking.pickup} to {booking.dropoff}" if booking.dropoff else booking.pickup
     return (
-        f"Noel Chauffer: booking received for {booking.date} at {booking.time}, {route_text}. "
+        f"Noel Chauffer: booking received for {us_date(booking.date)} "
+        f"at {us_time(booking.time)}, {route_text}. "
         f"Your total is ${booking.fare_total}. Complete your card payment to confirm "
         "your ride — your chauffeur will be assigned right after payment, and we "
         "will message you the chauffeur's details once a driver accepts."
@@ -5316,8 +5350,8 @@ def _booking_received_rows(booking):
     if getattr(booking, "booking_code", None):
         rows.append(("Booking number", booking.booking_code))
     rows += [
-        ("Date", booking.date),
-        ("Time", booking.time),
+        ("Date", us_date(booking.date)),
+        ("Time", us_time(booking.time)),
         ("From", booking.pickup),
     ]
     if getattr(booking, "dropoff", None):
@@ -5496,15 +5530,14 @@ def booking_number_for(booking):
 
 
 def _format_pickup_datetime(booking):
-    """'Monday, November 23, 2026 at 12:00 PM' from the booking's
-    stored YYYY-MM-DD date and HH:MM time; falls back to the raw
-    values when they do not parse."""
+    """'Monday, 11/23/2026 at 12:00 PM' (USA format) from the
+    booking's stored YYYY-MM-DD date and HH:MM time."""
     try:
         dt = datetime.strptime(f"{booking.date} {booking.time}", "%Y-%m-%d %H:%M")
     except (ValueError, TypeError):
-        return f"{booking.date} at {booking.time}"
-    return (dt.strftime("%A, %B ") + str(dt.day) +
-            dt.strftime(", %Y at ") + dt.strftime("%I:%M %p").lstrip("0"))
+        return f"{us_date(booking.date)} at {us_time(booking.time)}"
+    return (dt.strftime("%A, ") + us_date(dt) +
+            " at " + us_time(dt))
 
 
 def _payment_confirmation_rows(booking, test=False, payment=None):
@@ -5651,7 +5684,7 @@ def _chauffeur_assigned_rows(driver, booking):
         ("Phone", driver.phone),
         ("Car", f"{driver.car_model} ({driver.car_colour})"),
         ("Plate", driver.plate),
-        ("Pickup", f"{booking.date} at {booking.time}"),
+        ("Pickup", f"{us_date(booking.date)} at {us_time(booking.time)}"),
         ("From", booking.pickup),
     ]
     if getattr(booking, "dropoff", None):
@@ -6042,7 +6075,7 @@ def create_booking():
         add_event(return_booking.id, "booking_received",
                   f"Return leg of round-trip booking #{booking.id}: "
                   f"{return_booking.pickup} to {return_booking.dropoff} "
-                  f"on {return_date} at {return_time}.")
+                  f"on {us_date(return_date)} at {us_time(return_time)}.")
 
     if referral_row is not None:
         referral_row.used_count += 1
@@ -6063,7 +6096,8 @@ def create_booking():
                            email_body=booking_received_email_text(booking),
                            email_html=booking_received_email_html(booking))
     add_event(booking.id, "booking_received",
-              f"New booking #{booking.id}: {route_text} on {booking.date} at {booking.time} "
+              f"New booking #{booking.id}: {route_text} on {us_date(booking.date)} "
+              f"at {us_time(booking.time)} "
               f"({booking.customer_name}, {booking.phone}).")
     db.session.commit()
 
@@ -9188,7 +9222,8 @@ def driver_accept(booking_id):
         booking,
         f"Noel Chauffer: your chauffeur is {driver.name} ({driver.phone}), "
         f"{driver.car_model} ({driver.car_colour}), plate {driver.plate}. "
-        f"Pickup {booking.date} at {booking.time} from {booking.pickup}.",
+        f"Pickup {us_date(booking.date)} at {us_time(booking.time)} "
+        f"from {booking.pickup}.",
         email_body=chauffeur_assigned_text(driver, booking),
         email_html=chauffeur_assigned_html(driver, booking),
     )
@@ -9711,7 +9746,7 @@ def driver_earnings_statement():
                      "payout_status"])
     for b in members:
         writer.writerow([
-            completion_date(b.completed_at, b.created_at).isoformat(),
+            us_date(completion_date(b.completed_at, b.created_at)),
             b.id,
             f"{b.pickup} to {b.dropoff}" if b.dropoff else b.pickup,
             f"{money(b.driver_earnings):.2f}",
@@ -9878,7 +9913,8 @@ def driver_notifications():
             "id": f"pickup-{b.id}",
             "type": "pickup_reminder",
             "title": "Pickup coming up",
-            "message": (f"Pickup {b.date} at {b.time} from {b.pickup}."
+            "message": (f"Pickup {us_date(b.date)} at {us_time(b.time)} "
+                        f"from {b.pickup}."
                         + (f" Drop-off: {b.dropoff}." if b.dropoff else "")),
             "booking_id": b.id,
             "date": b.date,
@@ -9895,7 +9931,7 @@ def driver_notifications():
             "type": "document_expired",
             "title": f"{label} expired",
             "message": (f"Your {label} expired on "
-                        f"{doc.expires_on.isoformat()}. Upload a new, "
+                        f"{us_date(doc.expires_on)}. Upload a new, "
                         "valid document to reactivate your registration."),
             "doc_type": doc.doc_type,
             "expires_on": doc.expires_on.isoformat(),
@@ -9908,7 +9944,7 @@ def driver_notifications():
             "type": "document_expiring",
             "title": f"{label} expiring soon",
             "message": (f"Your {label} expires on "
-                        f"{doc.expires_on.isoformat()} "
+                        f"{us_date(doc.expires_on)} "
                         f"({days_left} day{'s' if days_left != 1 else ''} "
                         "left)."),
             "doc_type": doc.doc_type,
@@ -9961,9 +9997,9 @@ def driver_notifications():
             "message": (f"Your payout of ${amount:.2f} for "
                         f"{len(members)} ride"
                         f"{'s' if len(members) != 1 else ''} "
-                        f"({w['start'].isoformat()} to "
-                        f"{w['end'].isoformat()}) is due "
-                        f"{due.isoformat()}."),
+                        f"({us_date(w['start'])} to "
+                        f"{us_date(w['end'])}) is due "
+                        f"{us_date(due)}."),
             "week_index": week_index,
             "due_date": due.isoformat(),
             "amount": num(amount),
@@ -10812,9 +10848,9 @@ def owner_payout_statement():
     writer = csv.writer(output)
     writer.writerow(["driver_name", driver.name])
     writer.writerow(["driver_id", driver.id])
-    writer.writerow(["week_start", week["start"].isoformat()])
-    writer.writerow(["week_end", week["end"].isoformat()])
-    writer.writerow(["due_date", week["due_date"].isoformat()])
+    writer.writerow(["week_start", us_date(week["start"])])
+    writer.writerow(["week_end", us_date(week["end"])])
+    writer.writerow(["due_date", us_date(week["due_date"])])
     writer.writerow(["booking_id", "completed_date", "route",
                      "earnings", "payout_paid"])
     total = Decimal("0.00")
@@ -10823,7 +10859,7 @@ def owner_payout_statement():
         total += earnings
         writer.writerow([
             b.id,
-            completion_date(b.completed_at, b.created_at).isoformat(),
+            us_date(completion_date(b.completed_at, b.created_at)),
             f"{b.pickup} to {b.dropoff}" if b.dropoff else b.pickup,
             f"{earnings:.2f}",
             "true" if b.payout_paid else "false",
@@ -11689,10 +11725,10 @@ def format_daily_summary_email(summary):
     """Short plain-text email for the owner (Roman Urdu/English mix,
     like his other owner mail). Returns (subject, body)."""
     day = date.fromisoformat(summary["date"])
-    subject = "Noel Chauffer — daily summary, " + day.strftime("%b %d, %Y")
+    subject = "Noel Chauffer — daily summary, " + us_date(day)
     lines = [
         "Assalam-o-Alaikum Azher bhai — kal ka hisaab "
-        f"({day.strftime('%b %d, %Y')}):",
+        f"({us_date(day)}):",
         "",
         f"Rides completed: {summary['rides_completed']}",
         f"Gross collected: ${summary['gross']:.2f}",
@@ -11709,7 +11745,7 @@ def format_daily_summary_email(summary):
     for doc in summary["documents_expiring_soon"]:
         left = doc["days_left"]
         when = "expired" if left < 0 else (f"{left} din baaqi" if left != 1 else "1 din baaqi")
-        lines.append(f"- {doc['driver_name']} — {doc['label']}, expires {doc['expires_on']} ({when})")
+        lines.append(f"- {doc['driver_name']} — {doc['label']}, expires {us_date(doc['expires_on'])} ({when})")
     lines.append("")
     lines.append(f"Emergency cancels: {summary['emergency_cancels_count']}")
     for c in summary["emergency_cancels"]:
@@ -11718,7 +11754,7 @@ def format_daily_summary_email(summary):
     lines.append(f"Active / upcoming rides: {summary['active_rides_count']}")
     for r in summary["active_rides"][:20]:
         driver = f", driver {r['driver_name']}" if r["driver_name"] else ""
-        lines.append(f"- #{r['id']} — {r['route']}, {r['date']} {r['time']}, {r['status']}{driver}")
+        lines.append(f"- #{r['id']} — {r['route']}, {us_date(r['date'])} {us_time(r['time'])}, {r['status']}{driver}")
     if summary["active_rides_count"] > 20:
         lines.append(f"  ...aur {summary['active_rides_count'] - 20} rides")
     lines.append("")
@@ -11983,9 +12019,9 @@ def owner_notifications():
                       else f"{label} expiring soon"),
             "message": (
                 f"{driver.name}'s {label} "
-                + (f"expired on {doc.expires_on.isoformat()}."
+                + (f"expired on {us_date(doc.expires_on)}."
                    if expired else
-                   f"expires on {doc.expires_on.isoformat()} "
+                   f"expires on {us_date(doc.expires_on)} "
                    f"({days_left} day{'s' if days_left != 1 else ''} left).")),
             "driver_id": driver.id,
         })
@@ -12022,8 +12058,8 @@ def owner_notifications():
                       else "Driver payout due soon"),
             "message": (f"{name} is owed ${amount:.2f} for "
                         f"{len(members)} ride{'s' if len(members) != 1 else ''} "
-                        f"({w['start'].isoformat()} to "
-                        f"{w['end'].isoformat()}), due {due.isoformat()}."),
+                        f"({us_date(w['start'])} to "
+                        f"{us_date(w['end'])}), due {us_date(due)}."),
             "driver_id": driver_id,
             "week_index": week_index,
         })

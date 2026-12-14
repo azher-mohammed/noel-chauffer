@@ -51,12 +51,30 @@
     if (b.is_return) return T("status.return_trip_label", "Return trip");
     return T("status.one_way_label", "One way");
   }
+  /* USA display formats (owner rule): every user-visible date is
+     MM/DD/YYYY and every time is h:mm AM/PM. API/DB values stay
+     ISO (YYYY-MM-DD / HH:MM) and are converted only for display. */
+  function usDate(s) {
+    if (!s) return "";
+    var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return String(s);
+    return m[2] + "/" + m[3] + "/" + m[1];
+  }
+  function usTime(s) {
+    if (!s) return "";
+    var m = String(s).match(/^(\d{1,2}):(\d{2})/);
+    if (!m) return String(s);
+    var h = parseInt(m[1], 10);
+    var ap = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+    return h + ":" + m[2] + " " + ap;
+  }
+  function usWhen(dateStr, timeStr) {
+    return [usDate(dateStr), usTime(timeStr)].filter(Boolean).join(" \u00b7 ");
+  }
   function whenLabel(b) {
     if (!b) return "";
-    var parts = [];
-    if (b.date) parts.push(b.date);
-    if (b.time) parts.push(b.time);
-    return parts.join(" \u00b7 ");
+    return usWhen(b.date, b.time);
   }
   function statusLabel(status) {
     var map = {

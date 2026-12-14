@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-US">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -238,7 +238,7 @@
               <input id="bk-date" name="date" type="text" required readonly autocomplete="off" placeholder="Select a date" data-i18n-ph="form.select_date">
               <!-- Blacklane-style calendar (owner decision 2026-11-22):
                    dark popup, past dates dimmed and struck through,
-                   today first enabled, sets "Tue, Nov 24". Built by
+                   today first enabled, sets "11/24/2026" (USA MM/DD/YYYY). Built by
                    customer.js; the server still blocks past dates. -->
               <div class="date-picker hidden" id="bk-date-picker" role="dialog" aria-label="Choose a date" data-i18n-aria="form.choose_date"></div>
             </div>
@@ -862,6 +862,6 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/static/js/flight.js"></script>
-<script src="/static/js/customer.js?v=20261213-maptiles1"></script>
+<script src="/static/js/customer.js?v=20261214-usdates"></script>
 </body>
 </html>

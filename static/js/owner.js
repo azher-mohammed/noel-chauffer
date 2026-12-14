@@ -48,8 +48,17 @@
     if (digits.length <= 4) return "••••" + digits;
     return "••••" + digits.slice(-4);
   }
+  function fmtTime(s) {
+    if (!s) return "";
+    var m = String(s).match(/^(\d{1,2}):(\d{2})/);
+    if (!m) return String(s);
+    var h = parseInt(m[1], 10);
+    var ap = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+    return h + ":" + m[2] + " " + ap;
+  }
   function whenLabel(b) {
-    return [fmtDate(b.date), b.time].filter(Boolean).join(" · ");
+    return [fmtDate(b.date), fmtTime(b.time)].filter(Boolean).join(" · ");
   }
   /* USA style: "2026-12-10" -> "12/10/2026" (parsed by hand, no
      timezone shift). Anything else is returned as-is. */
@@ -60,14 +69,16 @@
     return m[2] + "/" + m[3] + "/" + m[1];
   }
   function fmtDateShort(s) {
-    if (!s) return "";
-    var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (!m) return String(s);
-    return m[2] + "/" + m[3];
+    /* USA rule: full MM/DD/YYYY everywhere, even chart labels. */
+    return fmtDate(s);
   }
   /* ISO timestamp -> "12/10/2026 · 9:30 AM" in the viewer's timezone. */
   function fmtWhen(s) {
     if (!s) return "";
+    /* Date-only values: format as-is, no timezone day shift. */
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(s))) return fmtDate(s);
+    /* Bare HH:MM values: USA h:mm AM/PM. */
+    if (/^\d{1,2}:\d{2}/.test(String(s))) return fmtTime(s);
     var d = new Date(s);
     if (isNaN(d.getTime())) return String(s);
     var mm = d.getMonth() + 1, dd = d.getDate();
@@ -308,7 +319,8 @@
     $("overview-greeting").innerHTML = esc(word) + ', <span class="gold">Azher</span>';
     var days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     $("overview-date").textContent = days[now.getDay()] + ", " +
-      MONTHS[now.getMonth()] + " " + now.getDate() + ", " + now.getFullYear() +
+      String(now.getMonth() + 1).padStart(2, "0") + "/" +
+      String(now.getDate()).padStart(2, "0") + "/" + now.getFullYear() +
       " · Noel Chauffer at a glance";
   }
 

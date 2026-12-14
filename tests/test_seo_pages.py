@@ -5,7 +5,7 @@ of all 8 companies in the competitor audit, on our website).
 6 route pages, 4 service pages, a guides hub and 4 guides. Each page
 follows the JFK/LGA airport-page pattern (keyword title, meta
 description, canonical, Service + LocalBusiness + FAQPage JSON-LD,
-internal links, "Last updated: 20 November 2026") with Noel's own
+internal links, "Last updated: 11/20/2026") with Noel's own
 text — no copied text, no copied prices.
 
 These tests pin:
@@ -214,7 +214,7 @@ class SeoPagesTest(unittest.TestCase):
                 html,
                 path,
             )
-            self.assertIn("Last updated: 20 November 2026", html, path)
+            self.assertIn("Last updated: 11/20/2026", html, path)
             types = [b.get("@type") for b in jsonld_blocks(html)]
             self.assertIn("LocalBusiness", types, path)
             local = [b for b in jsonld_blocks(html) if b.get("@type") == "LocalBusiness"][0]

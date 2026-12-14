@@ -297,8 +297,8 @@ class PickupReminderCase(unittest.TestCase):
         self.assertEqual(len(outbox), 2)
         row = self.booking_row(booking["id"])
         for _channel, _recipient, body in outbox:
-            self.assertIn(booking["date"], body)
-            self.assertIn(booking["time"], body)
+            self.assertIn(app_module.us_date(booking["date"]), body)
+            self.assertIn(app_module.us_time(booking["time"]), body)
             self.assertIn("JFK Airport", body)
             self.assertIn("Times Square, New York", body)
             # No money, no distance, ever.

@@ -8,7 +8,7 @@ step, every detail on its own line, like the payment receipt
 (2026-11-23) and the chauffeur-assigned email (2026-11-23/24).
 The old email was one single paragraph:
 
-    Noel Chauffer: booking received for 2026-11-26 at 00:20, John F.
+    Noel Chauffer: booking received for 11/26/2026 at 12:20 AM, John F.
     Kennedy International Airport, JFK Access Road, Queens, Queens
     County, New York, 11430, United States to Central Terminal
     Drive, Queens, Queens County, New York, 11371, United States.
@@ -170,8 +170,8 @@ class BookingEmailCase(unittest.TestCase):
         # The booking number is the very first row, above Date.
         self.assertEqual(lines[2], "Booking number: NC-118705")
         self.assertEqual(field_value(lines, "Booking number"), "NC-118705")
-        self.assertEqual(field_value(lines, "Date"), "2026-11-26")
-        self.assertEqual(field_value(lines, "Time"), "00:20")
+        self.assertEqual(field_value(lines, "Date"), "11/26/2026")
+        self.assertEqual(field_value(lines, "Time"), "12:20 AM")
         self.assertEqual(field_value(lines, "From"),
                          "John F. Kennedy International Airport, JFK Access Road, "
                          "Queens, Queens County, New York, 11430, United States")
@@ -199,7 +199,7 @@ class BookingEmailCase(unittest.TestCase):
         # same character position.
         expected = {
             "Booking number": "NC-118705",
-            "Date": "2026-11-26", "Time": "00:20",
+            "Date": "11/26/2026", "Time": "12:20 AM",
             "From": ("John F. Kennedy International Airport, JFK Access Road, "
                      "Queens, Queens County, New York, 11430, United States"),
             "To": ("Central Terminal Drive, Queens, Queens County, "
@@ -219,8 +219,8 @@ class BookingEmailCase(unittest.TestCase):
         self.assertIn('<span style="color:#D4AF37;">Chauffeur</span>', html)
         self.assertIn("Your booking has been received.", html)
         for label, value in (("Booking number", "NC-118705"),
-                             ("Date", "2026-11-26"),
-                             ("Time", "00:20"),
+                             ("Date", "11/26/2026"),
+                             ("Time", "12:20 AM"),
                              ("From", "John F. Kennedy International Airport"),
                              ("To", "Central Terminal Drive"),
                              ("Class", "Business Class"),
@@ -269,7 +269,7 @@ class BookingEmailCase(unittest.TestCase):
         sms = sms_rows[0].body
         # The SMS keeps the old one-paragraph text.
         self.assertTrue(sms.startswith(
-            "Noel Chauffer: booking received for 2030-06-01 at 12:00, "
+            "Noel Chauffer: booking received for 06/01/2030 at 12:00 PM, "
             "JFK Airport to Times Square, New York."))
         self.assertIn("Complete your card payment to confirm your ride", sms)
         sms_total = re.search(r"Your total is (\$[0-9]+\.[0-9]{2})", sms).group(1)
@@ -282,8 +282,8 @@ class BookingEmailCase(unittest.TestCase):
         # The booking number is the very first row, above Date.
         self.assertEqual(lines[2].split(":", 1)[0], "Booking number")
         self.assertRegex(field_value(lines, "Booking number"), r"^NC-\d{6}$")
-        self.assertEqual(field_value(lines, "Date"), "2030-06-01")
-        self.assertEqual(field_value(lines, "Time"), "12:00")
+        self.assertEqual(field_value(lines, "Date"), "06/01/2030")
+        self.assertEqual(field_value(lines, "Time"), "12:00 PM")
         self.assertEqual(field_value(lines, "From"), "JFK Airport")
         self.assertEqual(field_value(lines, "To"), "Times Square, New York")
         self.assertEqual(field_value(lines, "Class"), "Business Class")
@@ -317,7 +317,7 @@ class BookingEmailCase(unittest.TestCase):
         sms_rows = self.outbox_rows(booking_id, channel="sms")
         self.assertEqual(len(sms_rows), 1)
         self.assertTrue(sms_rows[0].body.startswith(
-            "Noel Chauffer: booking received for 2030-06-01 at 12:00, "
+            "Noel Chauffer: booking received for 06/01/2030 at 12:00 PM, "
             "JFK Airport."))
 
     # -- subject and sender ---------------------------------------------------
@@ -340,7 +340,7 @@ class BookingEmailCase(unittest.TestCase):
         message — the rebuild only changed the email."""
         text = app_module.booking_received_text(one_way_booking())
         self.assertTrue(text.startswith(
-            "Noel Chauffer: booking received for 2026-11-26 at 00:20, "
+            "Noel Chauffer: booking received for 11/26/2026 at 12:20 AM, "
             "John F. Kennedy International Airport, JFK Access Road, "
             "Queens, Queens County, New York, 11430, United States to "
             "Central Terminal Drive, Queens, Queens County, New York, "

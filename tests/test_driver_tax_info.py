@@ -3,8 +3,8 @@
 Owner decision (2026-11-20, voice call): "dikhane wala" — an info page
 like Uber's driver-app tax page, NOT a fillable form. The page shows:
 
-- 1099 tax forms available by January 31, 2027
-- State filing deadline April 15, 2027
+- 1099 tax forms available by 01/31/2027
+- State filing deadline 04/15/2027
 - 1099-K and/or 1099-NEC, each explained in one plain line
 - IRS 1099-NEC threshold $2,000 for tax year 2026 (raised from $600)
 - The logged-in driver's own total earnings for 2026 (read-only)
@@ -248,8 +248,8 @@ class TaxInfoPageCase(unittest.TestCase):
         html = read("static/driver.html")
         self.assertIn('id="screen-tax"', html)
         self.assertIn("Tax info", html)
-        self.assertIn("January 31, 2027", html)
-        self.assertIn("April 15, 2027", html)
+        self.assertIn("01/31/2027", html)
+        self.assertIn("04/15/2027", html)
         self.assertIn("$2,000", html)
         self.assertIn("1099-NEC", html)
         self.assertIn("1099-K", html)

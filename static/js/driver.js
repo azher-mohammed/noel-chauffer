@@ -1636,10 +1636,7 @@
     var banner = $("suspension-banner");
     var end = suspensionEnd();
     if (!end) { hide(banner); return; }
-    var when = end.toLocaleString(undefined, {
-      month: "long", day: "numeric", year: "numeric",
-      hour: "numeric", minute: "2-digit"
-    });
+    var when = usDateTimeObj(end);
     banner.textContent = "Your driver app is paused until " + when + ". You will not get job offers until then.";
     show(banner);
   }
@@ -1674,12 +1671,12 @@
     if (expired.length) {
       banner.classList.add("expired");
       text = "Your registration is paused — your " +
-        expired.map(function (x) { return x.label + " (expired " + x.expires_on + ")"; }).join(", ") +
+        expired.map(function (x) { return x.label + " (expired " + usDate(x.expires_on) + ")"; }).join(", ") +
         " expired. Upload a new, valid document to reactivate it.";
     } else {
       text = "Your " +
         expiring.map(function (x) {
-          return x.label + " expires " + x.expires_on +
+          return x.label + " expires " + usDate(x.expires_on) +
             (x.days_left === 0 ? " (today)" : x.days_left === 1 ? " (tomorrow)" : " (in " + x.days_left + " days)");
         }).join(", ") +
         ". Upload a new document soon so your registration stays active.";
@@ -1929,7 +1926,7 @@
     var card = document.createElement("div");
     card.className = "offer";
     var route = routeHtml(o.pickup, o.dropoff);
-    var when = [o.date, o.time].filter(Boolean).join(" · ");
+    var when = usWhen(o.date, o.time);
     var cls = classLabelFor(o);
     if (cls) when += (when ? " · " : "") + cls;
     if (o.ride_type === "hourly") when += (when ? " · " : "") + "By the hour" + (o.hours ? " · " + o.hours + " hour(s)" : "");
@@ -2011,7 +2008,7 @@
       var card = document.createElement("div");
       card.className = "offer";
       var route = routeHtml(o.pickup, o.dropoff);
-      var when = [o.date, o.time].filter(Boolean).join(" · ");
+      var when = usWhen(o.date, o.time);
       var cls = classLabelFor(o);
       if (cls) when += (when ? " · " : "") + cls;
       if (o.ride_type === "hourly") when += (when ? " · " : "") + "By the hour" + (o.hours ? " · " + o.hours + " hour(s)" : "");
@@ -2193,7 +2190,7 @@
     if (!t) return;
     var route = routeHtml(t.pickup, t.dropoff);
     $("trip-route").innerHTML = route;
-    var when = [t.date, t.time].filter(Boolean).join(" · ");
+    var when = usWhen(t.date, t.time);
     var cls = classLabelFor(t);
     if (cls) when += (when ? " · " : "") + cls;
     if (t.ride_type === "hourly") when += (when ? " · " : "") + "By the hour" + (t.hours ? " · " + t.hours + " hour(s)" : "");
@@ -2456,7 +2453,7 @@
         var rem = j && j.reminder;
         if (!rem || !state.trip || rem.booking_id !== state.trip.id) { hide(banner); state.reminderChimedBookingId = null; return; }
         var wasHidden = banner.classList.contains("hidden");
-        var text = "Your ride starts in about an hour — pickup " + rem.date + " at " + rem.time + " from " + rem.pickup;
+        var text = "Your ride starts in about an hour — pickup " + usDate(rem.date) + " at " + usTime(rem.time) + " from " + rem.pickup;
         if (rem.ride_type !== "hourly" && rem.dropoff) text += " to " + rem.dropoff;
         text += ".";
         banner.textContent = text;
@@ -2905,14 +2902,35 @@
   }
 
   /* ---------- Earnings ---------- */
-  function fmtDay(isoDate) {
-    /* Format a YYYY-MM-DD date without timezone shifting. */
-    var parts = String(isoDate || "").split("-");
-    if (parts.length !== 3) return String(isoDate || "");
-    var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    var m = parseInt(parts[1], 10);
-    if (!m || m < 1 || m > 12) return String(isoDate);
-    return months[m - 1] + " " + parseInt(parts[2], 10) + ", " + parts[0];
+  /* USA display formats (owner rule): every user-visible date is
+     MM/DD/YYYY and every time is h:mm AM/PM. API/DB values stay
+     ISO (YYYY-MM-DD / HH:MM) and are converted only for display. */
+  function usDate(s) {
+    if (!s) return "";
+    var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return String(s);
+    return m[2] + "/" + m[3] + "/" + m[1];
+  }
+  function usTime(s) {
+    if (!s) return "";
+    var m = String(s).match(/^(\d{1,2}):(\d{2})/);
+    if (!m) return String(s);
+    var h = parseInt(m[1], 10);
+    var ap = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+    return h + ":" + m[2] + " " + ap;
+  }
+  function usWhen(dateStr, timeStr) {
+    return [usDate(dateStr), usTime(timeStr)].filter(Boolean).join(" \u00b7 ");
+  }
+  function fmtDay(isoDate) { return usDate(isoDate); }
+  function usDateTimeObj(d) {
+    var mm = String(d.getMonth() + 1).padStart(2, "0");
+    var dd = String(d.getDate()).padStart(2, "0");
+    var h = d.getHours(), min = String(d.getMinutes()).padStart(2, "0");
+    var ap = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+    return mm + "/" + dd + "/" + d.getFullYear() + " at " + h + ":" + min + " " + ap;
   }
   function renderPayoutWeeks(weeks) {
     var box = $("payout-weeks");
@@ -2957,7 +2975,7 @@
             route = esc(r.pickup || "");
             if (r.dropoff) route += " → " + esc(r.dropoff);
           }
-          var meta = [r.date, r.time].filter(Boolean).join(" · ");
+          var meta = usWhen(r.date, r.time);
           var rcls = classLabelFor(r);
           if (rcls) meta += (meta ? " · " : "") + rcls;
           if (r.payout_status === "paid" || r.payout_paid === true) {
@@ -3031,7 +3049,7 @@
     if (s.debit_card_linked && card) {
       var brand = card.brand ? String(card.brand).charAt(0).toUpperCase() + String(card.brand).slice(1) : "Debit card";
       debitEl.textContent = "Linked: " + brand + " •••• " + (card.last4 || "••••") +
-        ((card.exp_month && card.exp_year) ? " (expires " + card.exp_month + "/" + card.exp_year + ")" : "");
+        ((card.exp_month && card.exp_year) ? " (expires " + String(card.exp_month).padStart(2, "0") + "/" + card.exp_year + ")" : "");
     } else if (s.debit_card_linked) {
       debitEl.textContent = "Debit card linked.";
     } else {
@@ -3272,9 +3290,9 @@
       if (done && expDate) {
         var expEl = document.createElement("div");
         expEl.className = "doc-expiry" + (isExpired ? " expired" : (expiring ? " soon" : ""));
-        expEl.textContent = isExpired ? ("Expired " + expDate)
-          : (expiring ? ("Expires " + expDate + " — in " + expiring.days_left + (expiring.days_left === 1 ? " day" : " days"))
-                      : ("Expires " + expDate));
+        expEl.textContent = isExpired ? ("Expired " + usDate(expDate))
+          : (expiring ? ("Expires " + usDate(expDate) + " — in " + expiring.days_left + (expiring.days_left === 1 ? " day" : " days"))
+                      : ("Expires " + usDate(expDate)));
         box.appendChild(expEl);
       }
       if (true) {
@@ -3596,7 +3614,7 @@
     set("stat-completed", String(completed !== null ? completed : list.length));
   }
   function rideSummaryCard(o, tag, actionHtml) {
-    var when = [o.date, o.time].filter(Boolean).join(" · ");
+    var when = usWhen(o.date, o.time);
     var cls = classLabelFor(o);
     if (cls) when += (when ? " · " : "") + cls;
     var earn = pickNumber(o, ["earnings", "driver_earnings"]);
@@ -3655,7 +3673,7 @@
   });
   function completedRideCard(r) {
     var route = r.route || ((r.pickup || "") + (r.dropoff ? " → " + r.dropoff : ""));
-    var meta = [rideDay(r), r.time, classLabelFor(r)].filter(Boolean).join(" · ");
+    var meta = [usDate(rideDay(r)), usTime(r.time), classLabelFor(r)].filter(Boolean).join(" · ");
     return '<div class="offer"><div class="offer-top"><span class="offer-id">#' + esc(r.id || "") + '</span>' +
       '<span class="pill pill-ok">Completed</span></div>' +
       '<div class="route"><div class="route-leg">' + esc(route) + "</div></div>" +
@@ -3664,7 +3682,7 @@
   }
   function cancelledRideCard(r) {
     var route = r.route || ((r.pickup || "") + (r.dropoff ? " → " + r.dropoff : ""));
-    var meta = [rideDay(r), r.time, classLabelFor(r)].filter(Boolean).join(" · ");
+    var meta = [usDate(rideDay(r)), usTime(r.time), classLabelFor(r)].filter(Boolean).join(" · ");
     var who = r.cancelled_by ? "Cancelled by " + r.cancelled_by : "Cancelled";
     return '<div class="offer"><div class="offer-top"><span class="offer-id">#' + esc(r.id || r.booking_id || "") + '</span>' +
       '<span class="pill pill-bad">' + esc(who) + "</span></div>" +
@@ -3839,17 +3857,17 @@
     (state.offers || []).forEach(function (o) {
       items.push({ title: "New ride request",
         body: [o.pickup, o.dropoff].filter(Boolean).join(" → ") +
-          (o.date ? " · " + o.date + (o.time ? " " + o.time : "") : ""),
+          (o.date ? " · " + usDate(o.date) + (o.time ? " " + usTime(o.time) : "") : ""),
         kind: "warn", screen: "rides" });
     });
     (d.expired_docs || []).forEach(function (x) {
       items.push({ title: "Document expired",
-        body: x.label + " expired " + x.expires_on + ". Upload a new document to go online again.",
+        body: x.label + " expired " + usDate(x.expires_on) + ". Upload a new document to go online again.",
         kind: "bad", screen: "documents" });
     });
     (d.expiring_docs || []).forEach(function (x) {
       items.push({ title: "Document expiring soon",
-        body: x.label + " expires " + x.expires_on + " (in " + x.days_left + " days).",
+        body: x.label + " expires " + usDate(x.expires_on) + " (in " + x.days_left + " days).",
         kind: "warn", screen: "documents" });
     });
     if (suspensionEnd()) {

@@ -71,14 +71,35 @@
     }
     return null;
   }
-  function fmtDay(isoDate) {
-    /* Format a YYYY-MM-DD date without timezone shifting. */
-    var parts = String(isoDate || "").split("-");
-    if (parts.length !== 3) return String(isoDate || "");
-    var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    var m = parseInt(parts[1], 10);
-    if (!m || m < 1 || m > 12) return String(isoDate);
-    return months[m - 1] + " " + parseInt(parts[2], 10) + ", " + parts[0];
+  /* USA display formats (owner rule): every user-visible date is
+     MM/DD/YYYY and every time is h:mm AM/PM. API/DB values stay
+     ISO (YYYY-MM-DD / HH:MM) and are converted only for display. */
+  function usDate(s) {
+    if (!s) return "";
+    var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return String(s);
+    return m[2] + "/" + m[3] + "/" + m[1];
+  }
+  function usTime(s) {
+    if (!s) return "";
+    var m = String(s).match(/^(\d{1,2}):(\d{2})/);
+    if (!m) return String(s);
+    var h = parseInt(m[1], 10);
+    var ap = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+    return h + ":" + m[2] + " " + ap;
+  }
+  function usWhen(dateStr, timeStr) {
+    return [usDate(dateStr), usTime(timeStr)].filter(Boolean).join(" \u00b7 ");
+  }
+  function fmtDay(isoDate) { return usDate(isoDate); }
+  function usDateTimeObj(d) {
+    var mm = String(d.getMonth() + 1).padStart(2, "0");
+    var dd = String(d.getDate()).padStart(2, "0");
+    var h = d.getHours(), min = String(d.getMinutes()).padStart(2, "0");
+    var ap = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+    return mm + "/" + dd + "/" + d.getFullYear() + " at " + h + ":" + min + " " + ap;
   }
   function classLabelFor(obj) {
     if (!obj) return "";
@@ -310,10 +331,7 @@
     var banner = $("dd-suspension");
     var end = suspensionEnd();
     if (!end) { hide(banner); return; }
-    var when = end.toLocaleString(undefined, {
-      month: "long", day: "numeric", year: "numeric",
-      hour: "numeric", minute: "2-digit"
-    });
+    var when = usDateTimeObj(end);
     banner.textContent = "Your driver app is paused until " + when + ". You will not get job offers until then.";
     show(banner);
   }
@@ -332,12 +350,12 @@
     if (expired.length) {
       banner.classList.add("expired");
       text = "Your driving is paused — your " +
-        expired.map(function (x) { return x.label + " (expired " + x.expires_on + ")"; }).join(", ") +
+        expired.map(function (x) { return x.label + " (expired " + usDate(x.expires_on) + ")"; }).join(", ") +
         " expired. Upload a new, valid one in the driver app to start again.";
     } else {
       text = "Your " +
         expiring.map(function (x) {
-          return x.label + " expires " + x.expires_on +
+          return x.label + " expires " + usDate(x.expires_on) +
             (x.days_left === 0 ? " (today)" : x.days_left === 1 ? " (tomorrow)" : " (in " + x.days_left + " days)");
         }).join(", ") +
         ". Upload a new one soon in the driver app so you keep getting jobs.";
@@ -457,7 +475,7 @@
       var card = document.createElement("div");
       card.className = "offer";
       var route = routeHtml(o.pickup, o.dropoff);
-      var when = [o.date, o.time].filter(Boolean).join(" · ");
+      var when = usWhen(o.date, o.time);
       var cls = classLabelFor(o);
       if (cls) when += (when ? " · " : "") + cls;
       if (o.ride_type === "hourly") when += (when ? " · " : "") + "By the hour" + (o.hours ? " · " + o.hours + " hour(s)" : "");
@@ -509,7 +527,7 @@
     var card = $("dd-trip-card");
     if (!b || !b.id) { hide(card); return; }
     $("dd-trip-route").innerHTML = routeHtml(b.pickup, b.dropoff);
-    var when = [b.date, b.time].filter(Boolean).join(" · ");
+    var when = usWhen(b.date, b.time);
     var cls = classLabelFor(b);
     if (cls) when += (when ? " · " : "") + cls;
     if (b.ride_type === "hourly") when += (when ? " · " : "") + "By the hour" + (b.hours ? " · " + b.hours + " hour(s)" : "");
@@ -574,7 +592,7 @@
             route = esc(r.pickup || "");
             if (r.dropoff) route += " → " + esc(r.dropoff);
           }
-          var meta = [r.date, r.time].filter(Boolean).join(" · ");
+          var meta = usWhen(r.date, r.time);
           var rcls = classLabelFor(r);
           if (rcls) meta += (meta ? " · " : "") + rcls;
           if (r.payout_status === "paid" || r.payout_paid === true) {

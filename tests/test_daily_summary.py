@@ -248,7 +248,7 @@ class DailySummaryCase(unittest.TestCase):
         self.make_driver("Mail Driver", self.yesterday)
         subject, body = app_module.format_daily_summary_email(self.summary())
         self.assertIn("daily summary", subject)
-        self.assertIn(self.yesterday.strftime("%b %d, %Y"), subject)
+        self.assertIn(self.yesterday.strftime("%m/%d/%Y"), subject)
         self.assertIn("Rides completed: 1", body)
         self.assertIn("Gross collected: $162.00", body)
         self.assertIn("Profit: $90.00", body)

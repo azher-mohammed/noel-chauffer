@@ -51,31 +51,28 @@
   function whenLabel(b) {
     return [fmtDate(b.date), b.time].filter(Boolean).join(" · ");
   }
-  /* "2026-12-10" -> "Dec 10, 2026" (parsed by hand, no timezone shift).
-     Anything else is returned as-is. */
-  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  /* USA style: "2026-12-10" -> "12/10/2026" (parsed by hand, no
+     timezone shift). Anything else is returned as-is. */
   function fmtDate(s) {
     if (!s) return "";
     var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (!m) return String(s);
-    var mon = MONTHS[Number(m[2]) - 1];
-    if (!mon) return String(s);
-    return mon + " " + Number(m[3]) + ", " + m[1];
+    return m[2] + "/" + m[3] + "/" + m[1];
   }
   function fmtDateShort(s) {
     if (!s) return "";
     var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (!m) return String(s);
-    var mon = MONTHS[Number(m[2]) - 1];
-    return mon ? mon + " " + Number(m[3]) : String(s);
+    return m[2] + "/" + m[3];
   }
-  /* ISO timestamp -> "Dec 10, 2026 · 9:30 AM" in the viewer's timezone. */
+  /* ISO timestamp -> "12/10/2026 · 9:30 AM" in the viewer's timezone. */
   function fmtWhen(s) {
     if (!s) return "";
     var d = new Date(s);
     if (isNaN(d.getTime())) return String(s);
-    var date = MONTHS[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear();
+    var mm = d.getMonth() + 1, dd = d.getDate();
+    var date = (mm < 10 ? "0" : "") + mm + "/" + (dd < 10 ? "0" : "") + dd +
+               "/" + d.getFullYear();
     var h = d.getHours(), min = d.getMinutes();
     var ampm = h >= 12 ? "PM" : "AM";
     h = h % 12 || 12;

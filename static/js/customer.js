@@ -21,6 +21,10 @@
     mapReady: false,
     pickupPlace: null,
     dropoffPlace: null,
+    returnPickupPlace: null,
+    returnDropoffPlace: null,
+    returnPickupManual: false,
+    returnDropoffManual: false,
     /* Blacklane-style pickers (owner decision 2026-11-22): the date
        and time the customer picked in the custom calendar / time
        list, in server format (YYYY-MM-DD / HH:MM). The visible
@@ -381,6 +385,24 @@
     return map[status] || String(status || "");
   }
 
+  /* Round trip return addresses (owner 2026-12-14): return pickup
+     follows the outward drop-off and return destination follows
+     the outward pickup automatically, until the customer edits a
+     return field themselves — then that field stays as they set it. */
+  function syncReturnAddresses() {
+    if (state.rideType !== "round_trip") return;
+    if (!state.returnPickupManual) {
+      state.returnPickupPlace = state.dropoffPlace;
+      if ($("bk-return-pickup")) $("bk-return-pickup").value = $("bk-dropoff") ? $("bk-dropoff").value : "";
+      setFieldError("bk-return-pickup", "bk-return-pickup-error", false);
+    }
+    if (!state.returnDropoffManual) {
+      state.returnDropoffPlace = state.pickupPlace;
+      if ($("bk-return-dropoff")) $("bk-return-dropoff").value = $("bk-pickup") ? $("bk-pickup").value : "";
+      setFieldError("bk-return-dropoff", "bk-return-dropoff-error", false);
+    }
+  }
+
   /* ---------- Ride-type tabs ---------- */
   var tabs = document.querySelectorAll(".ride-tab");
   tabs.forEach(function (tab) {
@@ -402,6 +424,7 @@
         hide($("hourly-class-step"));
         hide($("field-contact"));
         show($("field-return"));
+        syncReturnAddresses();
       } else if (state.rideType === "hourly") {
         hide($("field-return"));
         hide($("field-dropoff"));
@@ -637,6 +660,10 @@
   function clearBookingPlaces() {
     state.pickupPlace = null;
     state.dropoffPlace = null;
+    state.returnPickupPlace = null;
+    state.returnDropoffPlace = null;
+    state.returnPickupManual = false;
+    state.returnDropoffManual = false;
     state.flightNumber = null;
     state.flightResolved = false;
     state.pendingPayload = null;
@@ -697,6 +724,10 @@
     hide($("field-return"));
     if ($("bk-return-date")) $("bk-return-date").value = "";
     if ($("bk-return-time")) $("bk-return-time").value = "";
+    if ($("bk-return-pickup")) $("bk-return-pickup").value = "";
+    if ($("bk-return-dropoff")) $("bk-return-dropoff").value = "";
+    setFieldError("bk-return-pickup", "bk-return-pickup-error", false);
+    setFieldError("bk-return-dropoff", "bk-return-dropoff-error", false);
     clearBookingPlaces();
   }
 
@@ -738,17 +769,25 @@
       input.removeAttribute("aria-activedescendant");
     }
     function clearStored() {
-      if (kind === "pickup") { state.pickupPlace = null; } else { state.dropoffPlace = null; }
+      if (kind === "pickup") { state.pickupPlace = null; }
+      else if (kind === "dropoff") { state.dropoffPlace = null; }
+      else if (kind === "return_pickup") { state.returnPickupPlace = null; state.returnPickupManual = true; }
+      else if (kind === "return_dropoff") { state.returnDropoffPlace = null; state.returnDropoffManual = true; }
       /* Editing an address re-arms the flight-number step, so a changed
          airport address is asked about again on the next submit. */
       state.flightResolved = false;
       updateFlightField();
-      setFieldError(input.id, input.id === "bk-pickup" ? "bk-pickup-error" : "bk-dropoff-error", false);
+      setFieldError(input.id, input.id + "-error", false);
+      if (kind === "pickup" || kind === "dropoff") syncReturnAddresses();
     }
     function choose(item) {
       input.value = item.display_name;
-      if (kind === "pickup") { state.pickupPlace = item; } else { state.dropoffPlace = item; }
-      setFieldError(input.id, input.id === "bk-pickup" ? "bk-pickup-error" : "bk-dropoff-error", false);
+      if (kind === "pickup") { state.pickupPlace = item; }
+      else if (kind === "dropoff") { state.dropoffPlace = item; }
+      else if (kind === "return_pickup") { state.returnPickupPlace = item; state.returnPickupManual = true; }
+      else if (kind === "return_dropoff") { state.returnDropoffPlace = item; state.returnDropoffManual = true; }
+      setFieldError(input.id, input.id + "-error", false);
+      if (kind === "pickup" || kind === "dropoff") syncReturnAddresses();
       updateFlightField();
       closeList();
     }
@@ -873,6 +912,8 @@
 
   attachPlaces("bk-pickup", "bk-pickup-list", "pickup");
   attachPlaces("bk-dropoff", "bk-dropoff-list", "dropoff");
+  attachPlaces("bk-return-pickup", "bk-return-pickup-list", "return_pickup");
+  attachPlaces("bk-return-dropoff", "bk-return-dropoff-list", "return_dropoff");
 
   /* Past dates and times cannot be booked (owner decision
      2026-11-20). All comparisons use America/New_York, the service
@@ -930,6 +971,8 @@
       if (state.rideType === "round_trip") {
         payload.return_date = $("bk-return-date").value;
         payload.return_time = $("bk-return-time").value;
+        payload.return_pickup = $("bk-return-pickup").value.trim();
+        payload.return_dropoff = $("bk-return-dropoff").value.trim();
       }
       var ref = $("bk-referral").value.trim();
       if (ref) payload.referral_code = ref;
@@ -957,6 +1000,14 @@
       payload.dropoff_lat = state.dropoffPlace.lat;
       payload.dropoff_lng = state.dropoffPlace.lon;
     }
+    if (state.rideType === "round_trip" && state.returnPickupPlace && isFinite(state.returnPickupPlace.lat) && isFinite(state.returnPickupPlace.lon)) {
+      payload.return_pickup_lat = state.returnPickupPlace.lat;
+      payload.return_pickup_lng = state.returnPickupPlace.lon;
+    }
+    if (state.rideType === "round_trip" && state.returnDropoffPlace && isFinite(state.returnDropoffPlace.lat) && isFinite(state.returnDropoffPlace.lon)) {
+      payload.return_dropoff_lat = state.returnDropoffPlace.lat;
+      payload.return_dropoff_lng = state.returnDropoffPlace.lon;
+    }
     /* Flight number from the in-form field (Blacklane-style, owner
        order 2026-11-22): the field only shows for airport picks, so
        it is sent only when filled in. */
@@ -972,6 +1023,12 @@
     setFieldError("bk-dropoff", "bk-dropoff-error", (state.rideType === "one_way" || state.rideType === "round_trip") && !dropoffPicked);
     if (!pickupPicked) { $("bk-pickup").focus(); return; }
     if (!dropoffPicked) { $("bk-dropoff").focus(); return; }
+    if (state.rideType === "round_trip") {
+      setFieldError("bk-return-pickup", "bk-return-pickup-error", !state.returnPickupPlace);
+      setFieldError("bk-return-dropoff", "bk-return-dropoff-error", !state.returnDropoffPlace);
+      if (!state.returnPickupPlace) { $("bk-return-pickup").focus(); return; }
+      if (!state.returnDropoffPlace) { $("bk-return-dropoff").focus(); return; }
+    }
     if (!payload.date || !payload.time) {
       err.textContent = T("form.choose_date_time", "Please choose a date and time.");
       return;

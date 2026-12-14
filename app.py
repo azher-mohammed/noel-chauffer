@@ -5775,6 +5775,12 @@ def create_booking():
         if (return_date, return_time) <= (data["date"], data["time"]):
             return err("Return pickup must be after your first ride.")
         ride_type = "one_way"
+    # Return addresses (owner 2026-12-14): the form auto-fills
+    # return pickup = outward drop-off and return destination =
+    # outward pickup; a manually edited return address is sent
+    # explicitly and respected. Absent = swapped outward route.
+    return_pickup = (data.get("return_pickup") or "").strip() or None
+    return_dropoff = (data.get("return_dropoff") or "").strip() or None
     if ride_type == "hourly":
         for field in ("customer_name", "phone", "email"):
             if not data.get(field):
@@ -5960,46 +5966,64 @@ def create_booking():
     db.session.flush()  # booking.id needed for the referral code + outbox
 
     if is_round_trip:
-        # Return leg: swapped route, same miles/passengers/class,
-        # toll + fare recomputed for the return direction, no
-        # referral discount on the return leg. The return toll
-        # follows the same rules as the outward leg (owner
-        # 2026-12-12): fetch the swapped route so its geometry can
-        # be tested for tolled crossings (e.g. the Hudson crossing
-        # is tolled eastbound only, the Midtown Tunnel both ways),
-        # and a return leg going TO New Jersey keeps the $16.79.
+        # Return leg: auto-swapped route unless the customer
+        # manually edited the return addresses (owner 2026-12-14).
+        # Miles/toll/fare recomputed for the actual return route,
+        # no referral discount on the return leg.
+        ret_pickup = return_pickup or booking.dropoff
+        ret_dropoff = return_dropoff or booking.pickup
+        ret_pickup_coords = _payload_coords(data, "return_pickup") or dropoff_coords
+        ret_dropoff_coords = _payload_coords(data, "return_dropoff") or pickup_coords
+        ret_miles = booking.miles
+        if (ret_pickup, ret_dropoff) != (booking.dropoff, booking.pickup):
+            rgeo = {}
+            if _payload_coords(data, "return_pickup") is not None:
+                rgeo["pickup_coords"] = ret_pickup_coords
+            if _payload_coords(data, "return_dropoff") is not None:
+                rgeo["dropoff_coords"] = ret_dropoff_coords
+            rm, rpc, rdc = geo_module.distance_miles(ret_pickup, ret_dropoff, **rgeo)
+            if rm is None:
+                db.session.rollback()
+                return err("We couldn't find one of the return addresses you entered. "
+                           "Please pick the return pickup and destination from the "
+                           "address suggestions and try again.")
+            ret_miles = Decimal(str(rm))
+            ret_pickup_coords = rpc or ret_pickup_coords
+            ret_dropoff_coords = rdc or ret_dropoff_coords
         return_geometry = None
-        if pickup_coords and dropoff_coords:
+        if ret_pickup_coords and ret_dropoff_coords:
             geo_module.route_miles(
-                dropoff_coords[0], dropoff_coords[1],
-                pickup_coords[0], pickup_coords[1])
+                ret_pickup_coords[0], ret_pickup_coords[1],
+                ret_dropoff_coords[0], ret_dropoff_coords[1])
             return_geometry = geo_module.route_geometry(
-                dropoff_coords[0], dropoff_coords[1],
-                pickup_coords[0], pickup_coords[1])
+                ret_pickup_coords[0], ret_pickup_coords[1],
+                ret_dropoff_coords[0], ret_dropoff_coords[1])
         return_toll = estimate_upfront_toll(
             return_geometry,
-            geo_module.geocode_state(booking.dropoff)
-            or (geo_module.snapshot_coords(booking.dropoff)[1] or {}).get("state"),
-            geo_module.geocode_state(booking.pickup)
-            or (geo_module.snapshot_coords(booking.pickup)[1] or {}).get("state"),
-            booking.dropoff, booking.pickup)
+            geo_module.geocode_state(ret_pickup)
+            or (geo_module.snapshot_coords(ret_pickup)[1] or {}).get("state"),
+            geo_module.geocode_state(ret_dropoff)
+            or (geo_module.snapshot_coords(ret_dropoff)[1] or {}).get("state"),
+            ret_pickup, ret_dropoff)
         if pricing_mode() == "blacklane":
             return_result = compute_blacklane_one_way(
-                booking.miles, "sedan", booking.dropoff, booking.pickup,
-                pickup_details=geo_module.geocode_address(booking.dropoff),
-                dropoff_details=geo_module.geocode_address(booking.pickup),
+                ret_miles, "sedan", ret_pickup, ret_dropoff,
+                pickup_details=geo_module.geocode_address(ret_pickup),
+                dropoff_details=geo_module.geocode_address(ret_dropoff),
                 toll=return_toll, referral=False)
         else:
             return_result = compute_one_way(
-                booking.miles, toll=return_toll,
+                ret_miles, toll=return_toll,
                 vehicle_class="sedan", referral=False)
         return_booking = Booking(
             customer_name=booking.customer_name, phone=booking.phone,
-            email=booking.email, pickup=booking.dropoff,
-            dropoff=booking.pickup,
-            pickup_lat=booking.dropoff_lat, pickup_lng=booking.dropoff_lng,
-            dropoff_lat=booking.pickup_lat, dropoff_lng=booking.pickup_lng,
-            miles=booking.miles, date=return_date, time=return_time,
+            email=booking.email, pickup=ret_pickup,
+            dropoff=ret_dropoff,
+            pickup_lat=ret_pickup_coords[0] if ret_pickup_coords else None,
+            pickup_lng=ret_pickup_coords[1] if ret_pickup_coords else None,
+            dropoff_lat=ret_dropoff_coords[0] if ret_dropoff_coords else None,
+            dropoff_lng=ret_dropoff_coords[1] if ret_dropoff_coords else None,
+            miles=ret_miles, date=return_date, time=return_time,
             passengers=booking.passengers, ride_type="one_way",
             is_return=True, toll=return_toll, vehicle_class="sedan",
             status="awaiting_payment",

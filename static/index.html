@@ -264,7 +264,20 @@
                shown only when the Round trip tab is picked. The
                return leg is booked as a paired second one-way ride
                from the drop-off address back to the pickup. -->
-          <div class="field-row hidden" id="field-return">
+          <div class="hidden" id="field-return">
+            <div class="field field-places">
+              <label for="bk-return-pickup">Return pickup address</label>
+              <input id="bk-return-pickup" name="return_pickup" type="text" autocomplete="off" placeholder="Street address, airport, or hotel" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="bk-return-pickup-list">
+              <ul class="places-list hidden" id="bk-return-pickup-list" role="listbox" aria-label="Return pickup address suggestions"></ul>
+              <p class="field-error hidden" id="bk-return-pickup-error" role="alert">This field is required</p>
+            </div>
+            <div class="field field-places">
+              <label for="bk-return-dropoff">Return destination</label>
+              <input id="bk-return-dropoff" name="return_dropoff" type="text" autocomplete="off" placeholder="Where are you going?" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="bk-return-dropoff-list">
+              <ul class="places-list hidden" id="bk-return-dropoff-list" role="listbox" aria-label="Return destination suggestions"></ul>
+              <p class="field-error hidden" id="bk-return-dropoff-error" role="alert">This field is required</p>
+            </div>
+            <div class="field-row">
             <div class="field field-date">
               <label for="bk-return-date">Return date</label>
               <input id="bk-return-date" name="return_date" type="date" autocomplete="off">
@@ -272,6 +285,7 @@
             <div class="field field-time">
               <label for="bk-return-time">Return pickup time</label>
               <input id="bk-return-time" name="return_time" type="time" autocomplete="off">
+            </div>
             </div>
           </div>
           <!-- Passengers dropdown (owner, 2026-12-03): the 1–6

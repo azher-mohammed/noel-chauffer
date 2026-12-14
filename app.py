@@ -7931,6 +7931,39 @@ def migrate_photos_to_r2():
     return counts
 
 
+_R2_AUTO_MIGRATE_STARTED = False
+
+
+def start_r2_auto_migrate():
+    """Owner approved 2026-12-14: auto-migrate photos to R2 once per
+    process, in a background daemon thread, no PIN needed. Idempotent
+    (head check skips objects already in R2), BLOBs retained, never
+    blocks startup/requests, logs counts/error. Only runs when
+    NOEL_R2_AUTO_MIGRATE=1 (render.yaml) and R2 is configured."""
+    global _R2_AUTO_MIGRATE_STARTED
+    if _R2_AUTO_MIGRATE_STARTED:
+        return False
+    if os.environ.get("NOEL_R2_AUTO_MIGRATE") != "1":
+        return False
+    if _r2_config() is None:
+        log.info("R2 auto-migrate skipped: R2 not configured")
+        return False
+    _R2_AUTO_MIGRATE_STARTED = True
+
+    def _run():
+        try:
+            with app.app_context():
+                counts = migrate_photos_to_r2()
+            log.info("R2 auto-migrate done: %s", counts)
+        except Exception:
+            log.warning("R2 auto-migrate failed", exc_info=True)
+
+    import threading
+    threading.Thread(target=_run, name="r2-auto-migrate",
+                     daemon=True).start()
+    return True
+
+
 def _validate_upload(storage, allowed_exts, field_name):
     """Return (bytes, mime, original_name) or an error response tuple."""
     data = storage.read()
@@ -12394,6 +12427,11 @@ if os.environ.get("NOEL_SEARCH_WARMUP") == "1":
         geo_module.start_popular_places_refresh()
     except Exception:
         app.logger.warning("places warm-up failed to start", exc_info=True)
+
+try:
+    start_r2_auto_migrate()
+except Exception:
+    app.logger.warning("R2 auto-migrate failed to start", exc_info=True)
 
 
 if __name__ == "__main__":

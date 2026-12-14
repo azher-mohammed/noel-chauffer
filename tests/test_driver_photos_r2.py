@@ -198,6 +198,30 @@ class R2Case(unittest.TestCase):
         self.assertTrue(body["r2_configured"])
         self.assertEqual(body["documents_copied"], 1)
 
+    def test_auto_migrate_once_no_pin(self):
+        self.seed()
+        app_module._R2_AUTO_MIGRATE_STARTED = False
+        try:
+            with mock.patch.dict(os.environ,
+                                 {"NOEL_R2_AUTO_MIGRATE": "1"}):
+                self.assertTrue(app_module.start_r2_auto_migrate())
+                # second call is a no-op (once per process)
+                self.assertFalse(app_module.start_r2_auto_migrate())
+            import time
+            for _ in range(100):
+                if len(self.fake.objects) >= 2:
+                    break
+                time.sleep(0.05)
+            self.assertEqual(len(self.fake.objects), 2)
+        finally:
+            app_module._R2_AUTO_MIGRATE_STARTED = False
+
+    def test_auto_migrate_off_by_default(self):
+        app_module._R2_AUTO_MIGRATE_STARTED = False
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("NOEL_R2_AUTO_MIGRATE", None)
+            self.assertFalse(app_module.start_r2_auto_migrate())
+
     def test_render_yaml_r2_free_no_disk(self):
         with open(os.path.join(REPO_DIR, "render.yaml"), encoding="utf-8") as fh:
             text = fh.read()

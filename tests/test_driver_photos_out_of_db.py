@@ -380,17 +380,15 @@ class PhotosOutOfDbCase(unittest.TestCase):
             "inspection", "vehicle_permit"})
         self.assertNotIn("profile_photo", rows[0])
 
-    # -- render.yaml declares the disk ----------------------------------------
-    def test_render_yaml_declares_photo_disk(self):
+    # -- render.yaml: R2 storage, Free plan, no disk (2026-12-14) ------------
+    def test_render_yaml_declares_r2_no_disk(self):
         with open(os.path.join(REPO_DIR, "render.yaml"),
                   encoding="utf-8") as fh:
             text = fh.read()
-        self.assertIn("plan: starter", text)
-        self.assertIn("disk:", text)
-        self.assertIn("name: driver-photos", text)
-        self.assertIn("mountPath: /var/data/driver-photos", text)
-        self.assertIn("sizeGB: 1", text)
-        self.assertIn("DRIVER_PHOTOS_DIR", text)
+        self.assertIn("plan: free", text)
+        self.assertNotIn("\n    disk:", text)
+        self.assertNotIn("DRIVER_PHOTOS_DIR", text)
+        self.assertIn("R2_BUCKET", text)
 
 
 if __name__ == "__main__":

@@ -7512,6 +7512,106 @@ def decode_vin(vin):
 DRIVER_PHOTOS_DIR = os.environ.get("DRIVER_PHOTOS_DIR") or "/var/data/driver-photos"
 PHOTO_CACHE_MAX_AGE = 31536000  # 1 year; photo files are content-addressed, never change
 
+# --- Cloudflare R2 photo storage (owner approved 2026-12-14) --------------
+# R2 is the permanent home for driver document/profile photos: the
+# Render service runs on the Free plan (no persistent disk available),
+# so disk files are ephemeral and re-serving DB BLOBs burned Neon's
+# transfer allowance. R2 (S3-compatible, free egress) is tried FIRST
+# for reads and writes; the local disk and then the DB BLOB remain
+# fallbacks, and BLOBs are never deleted. Credentials come only from
+# the Render environment; nothing secret is in code. When the R2 vars
+# are unset the app behaves exactly as before (disk, then BLOB).
+_R2_CLIENT_CACHE = {}
+
+
+def _r2_config():
+    cfg = {
+        "account_id": os.environ.get("R2_ACCOUNT_ID") or "",
+        "access_key_id": os.environ.get("R2_ACCESS_KEY_ID") or "",
+        "secret_access_key": os.environ.get("R2_SECRET_ACCESS_KEY") or "",
+        "bucket": os.environ.get("R2_BUCKET") or "",
+        "endpoint": os.environ.get("R2_ENDPOINT") or "",
+    }
+    if not (cfg["access_key_id"] and cfg["secret_access_key"]
+            and cfg["bucket"]
+            and (cfg["account_id"] or cfg["endpoint"])):
+        return None
+    if not cfg["endpoint"]:
+        cfg["endpoint"] = ("https://%s.r2.cloudflarestorage.com"
+                           % cfg["account_id"])
+    return cfg
+
+
+def _r2_client():
+    """Lazy boto3 S3 client for R2, or None when R2 is not configured
+    (or boto3 is unavailable). Cached per config so tests can swap
+    env vars; never raises."""
+    cfg = _r2_config()
+    if cfg is None:
+        return None
+    key = (cfg["endpoint"], cfg["access_key_id"], cfg["bucket"])
+    cached = _R2_CLIENT_CACHE.get(key)
+    if cached is not None:
+        return cached
+    try:
+        import boto3
+        from botocore.config import Config as _BotoConfig
+        client = boto3.client(
+            "s3", endpoint_url=cfg["endpoint"],
+            aws_access_key_id=cfg["access_key_id"],
+            aws_secret_access_key=cfg["secret_access_key"],
+            region_name="auto",
+            config=_BotoConfig(signature_version="s3v4",
+                               retries={"max_attempts": 2}))
+    except Exception as exc:
+        log.warning("R2 client unavailable: %s", exc)
+        return None
+    _R2_CLIENT_CACHE[key] = client
+    return client
+
+
+def _r2_put(rel_path, data, mime):
+    """Upload photo bytes to R2 under the content-addressed key.
+    Returns True on success; never raises."""
+    cfg = _r2_config()
+    client = _r2_client()
+    if cfg is None or client is None:
+        return False
+    try:
+        client.put_object(Bucket=cfg["bucket"], Key=rel_path, Body=data,
+                          ContentType=mime or "application/octet-stream")
+        return True
+    except Exception as exc:
+        log.warning("R2 upload failed for %s: %s", rel_path, exc)
+        return False
+
+
+def _r2_get(rel_path):
+    """Photo bytes from R2, or None when unconfigured/missing/error.
+    Never raises."""
+    cfg = _r2_config()
+    client = _r2_client()
+    if cfg is None or client is None or not rel_path:
+        return None
+    try:
+        obj = client.get_object(Bucket=cfg["bucket"], Key=rel_path)
+        return obj["Body"].read()
+    except Exception as exc:
+        log.warning("R2 download failed for %s: %s", rel_path, exc)
+        return None
+
+
+def _r2_exists(rel_path):
+    cfg = _r2_config()
+    client = _r2_client()
+    if cfg is None or client is None or not rel_path:
+        return False
+    try:
+        client.head_object(Bucket=cfg["bucket"], Key=rel_path)
+        return True
+    except Exception:
+        return False
+
 # 2026-12-13: the first live migration failed 28/28, copied 0 — the
 # configured disk dir was not writable (the Render disk declared in
 # render.yaml is apparently not attached to the live service, so
@@ -7595,6 +7695,10 @@ def save_photo_to_disk(subdir, data, mime, original_name=""):
         if ext not in _PHOTO_ALLOWED_EXTS:
             ext = ".bin"
         rel_path = subdir + "/" + hashlib.sha256(data).hexdigest() + ext
+        # R2 first (permanent, owner approved 2026-12-14); the same
+        # content-addressed key doubles as the disk relative path.
+        if _r2_put(rel_path, data, mime):
+            return rel_path
         abs_path = _disk_photo_abs_path(rel_path)
         if abs_path is None:
             return None
@@ -7621,6 +7725,19 @@ def _serve_photo(rel_path, blob, mime, etag_hash):
     file hash, so a repeat load answers 304 without re-sending the
     bytes."""
     if rel_path:
+        r2_bytes = _r2_get(rel_path)
+        if r2_bytes:
+            if not etag_hash:
+                etag_hash = hashlib.sha256(r2_bytes).hexdigest()
+            etag = '"%s"' % etag_hash
+            inm = request.headers.get("If-None-Match", "")
+            if etag in inm or inm.strip() == "*":
+                return Response(status=304)
+            resp = Response(r2_bytes, mimetype=mime or "image/jpeg")
+            resp.headers["Cache-Control"] = (
+                "public, max-age=31536000, immutable")
+            resp.headers["ETag"] = etag
+            return resp
         abs_path = _disk_photo_abs_path(rel_path)
         if abs_path and os.path.isfile(abs_path):
             try:
@@ -7692,6 +7809,64 @@ def migrate_photos_to_disk():
             "profile", driver.profile_photo,
             driver.profile_photo_mime or "image/jpeg")
         if rel_path:
+            driver.profile_photo_path = rel_path
+            driver.profile_photo_hash = hashlib.sha256(
+                driver.profile_photo).hexdigest()
+            counts["profiles_copied"] += 1
+        else:
+            counts["failed"] += 1
+    db.session.commit()
+    return counts
+
+
+def _photo_rel_path(subdir, data, mime, original_name=""):
+    ext = _PHOTO_EXT_BY_MIME.get((mime or "").lower())
+    if ext is None:
+        ext = os.path.splitext(original_name or "")[1].lower()
+    if ext not in _PHOTO_ALLOWED_EXTS:
+        ext = ".bin"
+    return subdir + "/" + hashlib.sha256(data).hexdigest() + ext
+
+
+def migrate_photos_to_r2():
+    """Copy every stored driver photo BLOB to Cloudflare R2 and
+    record its content-addressed key on the row. Idempotent: objects
+    already in R2 are skipped (head check), so re-running is a no-op.
+    BLOBs are NEVER deleted. Returns counts; the owner runs this via
+    POST /api/owner/migrate-photos-to-r2 once the R2 env vars are set
+    in Render."""
+    counts = {"documents_copied": 0, "profiles_copied": 0,
+              "already_in_r2": 0, "failed": 0,
+              "r2_configured": _r2_config() is not None}
+    if not counts["r2_configured"]:
+        return counts
+    for doc in DriverDocument.query.all():
+        if not doc.file:
+            counts["failed"] += 1
+            continue
+        rel_path = doc.file_path or _photo_rel_path(
+            "docs", doc.file, doc.mime, doc.original_name or "")
+        if _r2_exists(rel_path):
+            doc.file_path = rel_path
+            counts["already_in_r2"] += 1
+            continue
+        if _r2_put(rel_path, doc.file, doc.mime):
+            doc.file_path = rel_path
+            counts["documents_copied"] += 1
+        else:
+            counts["failed"] += 1
+    for driver in Driver.query.all():
+        if not driver.profile_photo:
+            continue
+        rel_path = driver.profile_photo_path or _photo_rel_path(
+            "profile", driver.profile_photo,
+            driver.profile_photo_mime or "image/jpeg")
+        if _r2_exists(rel_path):
+            driver.profile_photo_path = rel_path
+            counts["already_in_r2"] += 1
+            continue
+        if _r2_put(rel_path, driver.profile_photo,
+                   driver.profile_photo_mime or "image/jpeg"):
             driver.profile_photo_path = rel_path
             driver.profile_photo_hash = hashlib.sha256(
                 driver.profile_photo).hexdigest()
@@ -12137,6 +12312,19 @@ def owner_migrate_photos_to_disk():
         return error
     counts = migrate_photos_to_disk()
     log.info("owner migrated driver photos to disk: %s", counts)
+    return jsonify({"migrated": True, **counts})
+
+
+@app.route("/api/owner/migrate-photos-to-r2", methods=["POST"])
+def owner_migrate_photos_to_r2():
+    """One-time copy of the stored photo BLOBs to Cloudflare R2
+    (owner approved 2026-12-14). Idempotent, BLOBs never deleted,
+    PIN-session gated like every other owner endpoint."""
+    error = require_owner()
+    if error:
+        return error
+    counts = migrate_photos_to_r2()
+    log.info("owner migrated driver photos to R2: %s", counts)
     return jsonify({"migrated": True, **counts})
 
 

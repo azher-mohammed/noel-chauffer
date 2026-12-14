@@ -54,6 +54,10 @@ services:
         sync: false
       - key: NOEL_R2_AUTO_MIGRATE
         value: "1"
+      # One-time owner-confirmed delete of all rides/chats
+      # 2026-12-14 (backup to R2 first). Remove after verified.
+      - key: NOEL_DELETE_ALL_RIDES_20261214
+        value: "1"
       - key: NOEL_SEARCH_WARMUP
         value: "1"
       - key: OWNER_PIN

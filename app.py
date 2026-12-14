@@ -7964,6 +7964,71 @@ def start_r2_auto_migrate():
     return True
 
 
+_DELETE_ALL_RIDES_TABLES = [
+    "chat_messages", "booking_exclusions", "payments", "referral_codes",
+    "outbox_messages", "booking_events", "emergency_cancels",
+    "driver_referral_credits", "instant_payouts", "payout_requests",
+    "bookings",
+]
+_DELETE_ALL_RIDES_STARTED = False
+
+
+def delete_all_rides_once():
+    """Owner confirmed 2026-12-14: delete ALL rides/bookings (every
+    status), ride chat messages and related earnings/payout rows.
+    Backs those tables up to private R2 first; aborts if backup
+    fails. Keeps drivers, documents, settings, customer cards."""
+    from sqlalchemy import text as _text
+    backup = {}
+    for t in _DELETE_ALL_RIDES_TABLES:
+        rows = db.session.execute(_text(f'SELECT * FROM "{t}"')).mappings()
+        backup[t] = [dict(r) for r in rows]
+    payload = json.dumps(backup, default=str).encode()
+    key = "backups/noel-before-delete-all-rides-2026-12-14.json"
+    if not _r2_put(key, payload, "application/json"):
+        raise RuntimeError("R2 backup failed, aborting delete: "
+                           + _R2_LAST_ERROR["detail"])
+    counts = {t: len(backup[t]) for t in _DELETE_ALL_RIDES_TABLES}
+    db.session.execute(_text(
+        "UPDATE driver_support_tickets SET booking_id=NULL "
+        "WHERE booking_id IS NOT NULL"))
+    for t in _DELETE_ALL_RIDES_TABLES:
+        db.session.execute(_text(f'DELETE FROM "{t}"'))
+    db.session.commit()
+    after = {}
+    for t in _DELETE_ALL_RIDES_TABLES:
+        after[t] = db.session.execute(
+            _text(f'SELECT count(*) FROM "{t}"')).scalar()
+    drivers = db.session.execute(_text("SELECT count(*) FROM drivers")).scalar()
+    result = {"backup_r2_key": key, "backup_bytes": len(payload),
+              "before": counts, "after": after, "drivers_kept": drivers}
+    _r2_put("backups/noel-delete-all-rides-2026-12-14-result.json",
+            json.dumps(result).encode(), "application/json")
+    return result
+
+
+def start_delete_all_rides():
+    global _DELETE_ALL_RIDES_STARTED
+    if _DELETE_ALL_RIDES_STARTED:
+        return False
+    if os.environ.get("NOEL_DELETE_ALL_RIDES_20261214") != "1":
+        return False
+    _DELETE_ALL_RIDES_STARTED = True
+
+    def _run():
+        try:
+            with app.app_context():
+                result = delete_all_rides_once()
+            log.info("DELETE ALL RIDES done: %s", result)
+        except Exception:
+            log.warning("DELETE ALL RIDES failed", exc_info=True)
+
+    import threading
+    threading.Thread(target=_run, name="delete-all-rides",
+                     daemon=True).start()
+    return True
+
+
 def _validate_upload(storage, allowed_exts, field_name):
     """Return (bytes, mime, original_name) or an error response tuple."""
     data = storage.read()
@@ -12432,6 +12497,11 @@ try:
     start_r2_auto_migrate()
 except Exception:
     app.logger.warning("R2 auto-migrate failed to start", exc_info=True)
+
+try:
+    start_delete_all_rides()
+except Exception:
+    app.logger.warning("delete-all-rides failed to start", exc_info=True)
 
 
 if __name__ == "__main__":

@@ -864,7 +864,7 @@
       var mySeq = ++seq;
       if (controller) controller.abort();
       controller = new AbortController();
-      var url = "/api/places/search?q=" + encodeURIComponent(query) + "&limit=10";
+      var url = "/api/places/search?q=" + encodeURIComponent(query) + "&limit=12";
       if (userLocation) {
         url += "&lat=" + userLocation.lat + "&lon=" + userLocation.lon;
       }

@@ -1201,11 +1201,29 @@ def search_places(query: str, limit: int = 5, lat=None, lon=None):
         limit = int(limit)
     except (TypeError, ValueError):
         limit = 5
-    limit = max(1, min(10, limit))
+    limit = max(1, min(12, limit))
     bias_lat, bias_lon = _bias_coords(lat, lon)
     key = _search_cache_key(q, limit, bias_lat, bias_lon)
     if key in _search_cache:
         return [dict(item, address=dict(item["address"])) for item in _search_cache[key]]
+    # Exact airport snapshot (owner 2026-12-14): snapshot is seeded
+    # under limit=5, but booking form asks limit=12 so terminals show.
+    # Without this, exact "JFK" fell through to Apple (airport only)
+    # and terminals disappeared in drop-off. Snapshot already has
+    # airport + Terminal 1/4/5/7/8 Arrivals/Departures (LGA/EWR too).
+    load_places_snapshot()
+    exact = _SNAPSHOT_RESULTS.get(q.strip().lower())
+    if exact and any(item.get("airport") for item in exact):
+        out = []
+        for item in exact:
+            copied = dict(item, address=dict(item.get("address") or {}))
+            if "kind" not in copied:
+                name = (copied.get("display_name") or "").lower()
+                copied["kind"] = ("airport" if copied.get("airport")
+                                  else "terminal" if "terminal" in name
+                                  else "address")
+            out.append(copied)
+        return out[:max(limit, len(out))]
     # Smart snapshot match: a query naming a snapshot place ("JFK
     # Airport", "JFK Terminal 1 Arrivals") answers from the snapshot
     # with zero upstream calls. The snapshot entries already contain

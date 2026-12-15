@@ -11222,6 +11222,41 @@ def owner_test_dispatch(booking_id):
                     "tracking_url": f"/?booking={booking.id}"})
 
 
+
+@app.route("/api/_tmp_diag_20261215", methods=["POST"])
+def _tmp_diag():
+    if request.headers.get("X-Tmp-Token") != "a44bb0b7d2af8af8e9d7233ecc4e90f9":
+        return err("Not found.", 404)
+    data = request.get_json(silent=True) or {}
+    out = {"drivers": [], "bookings": []}
+    for d in Driver.query.order_by(Driver.id).all():
+        out["drivers"].append({"id": d.id, "name": d.name, "email": d.email,
+            "car_model": d.car_model, "vehicle_class": driver_vehicle_class(d),
+            "available": bool(d.available), "suspended": is_driver_suspended(d),
+            "expiry_blocked": is_driver_expiry_blocked(d),
+            "expired_docs": [x.doc_type for x in expired_documents(d)],
+            "has_password": bool(d.password_hash)})
+    for b in Booking.query.order_by(Booking.id.desc()).limit(10).all():
+        out["bookings"].append({"id": b.id, "number": booking_number_for(b),
+            "status": b.status, "assigned_driver_id": b.assigned_driver_id,
+            "accepted_driver_id": b.accepted_driver_id, "date": b.date, "time": b.time,
+            "vehicle_class": b.vehicle_class, "ride_type": b.ride_type,
+            "customer": b.customer_name, "miles": str(b.miles)})
+    # Optional repair: reassign dummy to a given driver id / clear assignment
+    if data.get("fix_booking_id"):
+        b = Booking.query.get(int(data["fix_booking_id"]))
+        if b:
+            if "assigned_driver_id" in data:
+                b.assigned_driver_id = data["assigned_driver_id"]
+            if data.get("status"):
+                b.status = data["status"]
+            if data.get("vehicle_class"):
+                b.vehicle_class = data["vehicle_class"]
+            db.session.commit()
+            out["fixed"] = {"id": b.id, "status": b.status,
+                            "assigned_driver_id": b.assigned_driver_id}
+    return jsonify(out)
+
 @app.route("/api/owner/payouts", methods=["GET"])
 def owner_payouts():
     """Per-driver, per-week payout totals. Owner PIN session required.

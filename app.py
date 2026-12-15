@@ -2888,6 +2888,31 @@ class DriverSupportTicket(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
 
+
+def _ensure_support_schema():
+    """Create/repair support_messages if the live DB is missing the
+    table or any triage column. Idempotent; safe on Postgres/SQLite."""
+    from sqlalchemy import inspect as _sa_inspect
+    from sqlalchemy import text as _sa_text
+
+    SupportMessage.__table__.create(bind=db.engine, checkfirst=True)
+    DriverSupportTicket.__table__.create(bind=db.engine, checkfirst=True)
+    cols = {c["name"] for c in _sa_inspect(db.engine).get_columns("support_messages")}
+    adds = {
+        "text": "ALTER TABLE support_messages ADD COLUMN text TEXT",
+        "flagged": "ALTER TABLE support_messages ADD COLUMN flagged BOOLEAN DEFAULT FALSE",
+        "created_at": "ALTER TABLE support_messages ADD COLUMN created_at TIMESTAMP WITH TIME ZONE",
+        "read_at": "ALTER TABLE support_messages ADD COLUMN read_at TIMESTAMP WITH TIME ZONE",
+        "reply_text": "ALTER TABLE support_messages ADD COLUMN reply_text TEXT",
+        "replied_at": "ALTER TABLE support_messages ADD COLUMN replied_at TIMESTAMP WITH TIME ZONE",
+        "category": "ALTER TABLE support_messages ADD COLUMN category VARCHAR(30)",
+    }
+    for name, ddl in adds.items():
+        if name not in cols:
+            with db.engine.begin() as conn:
+                conn.execute(_sa_text(ddl))
+    db.session.remove()
+
 with app.app_context():
     db.create_all()
     # create_all() never alters an existing table, so add the
@@ -3298,27 +3323,15 @@ with app.app_context():
                 )
     except Exception as exc:  # logged, never fatal at startup
         log.warning("return-trip flag column check failed: %s", exc)
-    # Same pattern for the support inbox triage columns (owner
-    # dashboard Phase 2, 2026-12-10). All nullable, so messages
-    # stored before this existed keep reading as unread/unreplied
-    # with a derived category.
+    # Support inbox schema repair (owner screenshot 2026-12-14:
+    # Customer Support returned a 500). create_all() above does not
+    # alter an existing table, and a missing table/column must never
+    # break the owner inbox. Repair it here at startup; the owner
+    # endpoints also call _ensure_support_schema() and retry once.
     try:
-        from sqlalchemy import inspect as _sa_inspect
-        from sqlalchemy import text as _sa_text
-
-        _scols = [c["name"] for c in _sa_inspect(db.engine).get_columns("support_messages")]
-        _sadds = {
-            "read_at": "ALTER TABLE support_messages ADD COLUMN read_at TIMESTAMP WITH TIME ZONE",
-            "reply_text": "ALTER TABLE support_messages ADD COLUMN reply_text TEXT",
-            "replied_at": "ALTER TABLE support_messages ADD COLUMN replied_at TIMESTAMP WITH TIME ZONE",
-            "category": "ALTER TABLE support_messages ADD COLUMN category VARCHAR(30)",
-        }
-        for _name, _ddl in _sadds.items():
-            if _name not in _scols:
-                with db.engine.begin() as _conn:
-                    _conn.execute(_sa_text(_ddl))
+        _ensure_support_schema()
     except Exception as exc:  # logged, never fatal at startup
-        log.warning("support triage column check failed: %s", exc)
+        log.warning("support schema check failed: %s", exc)
     # Same pattern for the driver portal redesign columns
     # (2026-12-10): the driver's emergency contact and the document
     # review status. Both nullable; review_status carries DEFAULT
@@ -11817,7 +11830,12 @@ def owner_support_messages():
     error = require_owner()
     if error:
         return error
-    messages = (SupportMessage.query.order_by(SupportMessage.id.desc()).limit(200).all())
+    try:
+        messages = (SupportMessage.query.order_by(SupportMessage.id.desc()).limit(200).all())
+    except Exception:
+        db.session.rollback()
+        _ensure_support_schema()
+        messages = (SupportMessage.query.order_by(SupportMessage.id.desc()).limit(200).all())
     return jsonify([_owner_support_row(m) for m in messages])
 
 
@@ -11987,6 +12005,11 @@ def owner_notifications():
     error = require_owner()
     if error:
         return error
+    try:
+        _ensure_support_schema()
+    except Exception as exc:
+        log.warning("notifications support schema repair failed: %s", exc)
+        db.session.rollback()
     today = _today_ny()
     items = []  # (priority_rank, sort_dt, row); rank 0 = urgent
 
@@ -12065,8 +12088,11 @@ def owner_notifications():
         })
 
     # Unread support messages: flagged = urgent.
-    unread = (SupportMessage.query.filter(SupportMessage.read_at.is_(None))
-              .order_by(SupportMessage.id.desc()).all())
+    try:
+        unread = (SupportMessage.query.filter(SupportMessage.read_at.is_(None))
+                  .order_by(SupportMessage.id.desc()).all())
+    except Exception:
+        db.session.rollback(); unread = []
     for m in unread:
         add("urgent" if m.flagged else "normal", m.created_at, {
             "id": f"support-{m.id}",
@@ -12079,9 +12105,12 @@ def owner_notifications():
 
     # Unread driver support tickets (portal redesign 2026-12-10):
     # emergency alerts are urgent, other tickets normal.
-    unread_tickets = (DriverSupportTicket.query
-                      .filter(DriverSupportTicket.read_at.is_(None))
-                      .order_by(DriverSupportTicket.id.desc()).all())
+    try:
+        unread_tickets = (DriverSupportTicket.query
+                          .filter(DriverSupportTicket.read_at.is_(None))
+                          .order_by(DriverSupportTicket.id.desc()).all())
+    except Exception:
+        db.session.rollback(); unread_tickets = []
     for t in unread_tickets:
         driver = db.session.get(Driver, t.driver_id)
         name = (driver.name if driver

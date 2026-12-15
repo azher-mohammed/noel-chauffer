@@ -2530,7 +2530,13 @@
   function supportHandleQuestion(q) {
     if (!q) return;
     supportAddMsg("user", q);
-    setTimeout(function () { supportAddMsg("bot", supportAnswer(q)); }, 350);
+    fetch("/api/support-chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: q, booking_id: state.bookingId || null })
+    }).then(function (r) { return r.json(); })
+      .then(function (j) { supportAddMsg("bot", (j && j.answer) || supportAnswer(q)); })
+      .catch(function () { supportAddMsg("bot", supportAnswer(q)); });
   }
   /* Typed messages also reach the owner (owner dashboard, "Support
      messages"), so a problem or lost item is actually seen.
@@ -2552,7 +2558,6 @@
     var q = input.value.trim();
     input.value = "";
     supportHandleQuestion(q);
-    supportReportToOwner(q);
   });
   document.querySelectorAll("#ca-support-chips button").forEach(function (chip) {
     chip.addEventListener("click", function () { supportHandleQuestion(chip.getAttribute("data-q")); });

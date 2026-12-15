@@ -2610,7 +2610,16 @@
   function handleQuestion(q) {
     if (!q) return;
     addMsg("user", q);
-    setTimeout(function () { addMsg("bot", answer(q)); }, 350);
+    /* Ride-aware assistant (2026-12-15): server answers from the
+       real booking (driver status/location, pickup time, ride
+       details, company). Scripted answer is the offline fallback. */
+    fetch("/api/support-chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: q, booking_id: state.bookingId || null })
+    }).then(function (r) { return r.json(); })
+      .then(function (j) { addMsg("bot", (j && j.answer) || answer(q)); })
+      .catch(function () { addMsg("bot", answer(q)); });
   }
   /* Typed messages also reach the owner (owner dashboard, "Support
      messages"), so a problem or lost item is actually seen — the
@@ -2638,7 +2647,6 @@
     var q = input.value.trim();
     input.value = "";
     handleQuestion(q);
-    reportToOwner(q);
   });
   document.querySelectorAll("#support-chat-chips button").forEach(function (chip) {
     chip.addEventListener("click", function () { handleQuestion(chip.getAttribute("data-q")); });

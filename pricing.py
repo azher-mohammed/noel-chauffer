@@ -437,10 +437,6 @@ def compute_hourly(hours, vehicle_class="sedan") -> dict:
     driver_rate = HOURLY_DRIVER_RATES[vehicle_class]
     total = money(rate * hours)
     driver_earnings = money(driver_rate * hours)
-    # TEMPORARY $10 TEST FARE (owner 2026-12-15): revert this block.
-    rate = Decimal("10.00")
-    total = Decimal("10.00")
-    driver_earnings = Decimal("0.00")
     return {
         "hours": hours,
         "hourly_rate": rate,

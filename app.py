@@ -8012,71 +8012,6 @@ def start_r2_auto_migrate():
     return True
 
 
-_DELETE_ALL_RIDES_TABLES = [
-    "chat_messages", "booking_exclusions", "payments", "referral_codes",
-    "outbox_messages", "booking_events", "emergency_cancels",
-    "driver_referral_credits", "instant_payouts", "payout_requests",
-    "bookings",
-]
-_DELETE_ALL_RIDES_STARTED = False
-
-
-def delete_all_rides_once():
-    """Owner confirmed 2026-12-14: delete ALL rides/bookings (every
-    status), ride chat messages and related earnings/payout rows.
-    Backs those tables up to private R2 first; aborts if backup
-    fails. Keeps drivers, documents, settings, customer cards."""
-    from sqlalchemy import text as _text
-    backup = {}
-    for t in _DELETE_ALL_RIDES_TABLES:
-        rows = db.session.execute(_text(f'SELECT * FROM "{t}"')).mappings()
-        backup[t] = [dict(r) for r in rows]
-    payload = json.dumps(backup, default=str).encode()
-    key = "backups/noel-before-delete-all-rides-2026-12-14.json"
-    if not _r2_put(key, payload, "application/json"):
-        raise RuntimeError("R2 backup failed, aborting delete: "
-                           + _R2_LAST_ERROR["detail"])
-    counts = {t: len(backup[t]) for t in _DELETE_ALL_RIDES_TABLES}
-    db.session.execute(_text(
-        "UPDATE driver_support_tickets SET booking_id=NULL "
-        "WHERE booking_id IS NOT NULL"))
-    for t in _DELETE_ALL_RIDES_TABLES:
-        db.session.execute(_text(f'DELETE FROM "{t}"'))
-    db.session.commit()
-    after = {}
-    for t in _DELETE_ALL_RIDES_TABLES:
-        after[t] = db.session.execute(
-            _text(f'SELECT count(*) FROM "{t}"')).scalar()
-    drivers = db.session.execute(_text("SELECT count(*) FROM drivers")).scalar()
-    result = {"backup_r2_key": key, "backup_bytes": len(payload),
-              "before": counts, "after": after, "drivers_kept": drivers}
-    _r2_put("backups/noel-delete-all-rides-2026-12-14-result.json",
-            json.dumps(result).encode(), "application/json")
-    return result
-
-
-def start_delete_all_rides():
-    global _DELETE_ALL_RIDES_STARTED
-    if _DELETE_ALL_RIDES_STARTED:
-        return False
-    if os.environ.get("NOEL_DELETE_ALL_RIDES_20261214") != "1":
-        return False
-    _DELETE_ALL_RIDES_STARTED = True
-
-    def _run():
-        try:
-            with app.app_context():
-                result = delete_all_rides_once()
-            log.info("DELETE ALL RIDES done: %s", result)
-        except Exception:
-            log.warning("DELETE ALL RIDES failed", exc_info=True)
-
-    import threading
-    threading.Thread(target=_run, name="delete-all-rides",
-                     daemon=True).start()
-    return True
-
-
 def _validate_upload(storage, allowed_exts, field_name):
     """Return (bytes, mime, original_name) or an error response tuple."""
     data = storage.read()
@@ -9139,6 +9074,7 @@ def driver_offers():
         # show it on its own line. Fare/miles/total stay hidden.
         offers.append({
             "booking_id": b.id,
+            "booking_number": booking_number_for(b),
             "pickup": b.pickup,
             "dropoff": b.dropoff,
             "date": b.date,
@@ -9184,6 +9120,7 @@ def driver_next_jobs():
             .all())
     return jsonify([{
         "booking_id": b.id,
+        "booking_number": booking_number_for(b),
         "pickup": b.pickup,
         "dropoff": b.dropoff,
         "date": b.date,
@@ -11242,6 +11179,26 @@ def _tmp_diag():
             "accepted_driver_id": b.accepted_driver_id, "date": b.date, "time": b.time,
             "vehicle_class": b.vehicle_class, "ride_type": b.ride_type,
             "customer": b.customer_name, "miles": str(b.miles)})
+    if data.get("create_dummy"):
+        from zoneinfo import ZoneInfo
+        driver = Driver.query.filter_by(email="m.azherahmed1@gmail.com").first()
+        pickup_dt = datetime.now(ZoneInfo("America/New_York")) + timedelta(hours=2)
+        booking = Booking(customer_name="Dummy Test", phone="555-0100", email="dummy@example.com",
+            pickup="350 5th Ave, New York, NY 10118, United States",
+            dropoff="360 5th Ave, New York, NY 10001, United States",
+            date=pickup_dt.strftime("%Y-%m-%d"), time=pickup_dt.strftime("%H:%M"),
+            passengers=1, ride_type="one_way", toll=Decimal("0.00"), miles=Decimal("0.10"),
+            vehicle_class="sedan", status="offered", assigned_driver_id=driver.id,
+            fare_total=Decimal("0.00"), driver_earnings=Decimal("80.00"),
+            gratuity=Decimal("0.00"), booking_fee=Decimal("0.00"),
+            fare=Decimal("0.00"), tax=Decimal("0.00"))
+        db.session.add(booking); db.session.flush()
+        _ensure_booking_code(booking)
+        db.session.add(Payment(booking_id=booking.id, amount=Decimal("0.00"), status="succeeded", test=True, last4=None, stripe_test_id="pi_test_" + secrets.token_hex(8)))
+        add_event(booking.id, "booking_assigned", f"Dummy test booking assigned to {driver.name}.")
+        db.session.commit()
+        out["created"] = {"id": booking.id, "number": booking_number_for(booking),
+                          "driver_id": driver.id, "date": booking.date, "time": booking.time}
     # Optional repair: reassign dummy to a given driver id / clear assignment
     if data.get("fix_booking_id"):
         b = Booking.query.get(int(data["fix_booking_id"]))
@@ -12628,10 +12585,11 @@ try:
 except Exception:
     app.logger.warning("R2 auto-migrate failed to start", exc_info=True)
 
-try:
-    start_delete_all_rides()
-except Exception:
-    app.logger.warning("delete-all-rides failed to start", exc_info=True)
+# NOTE 2026-12-15: the one-time delete-all-rides startup hook was
+# REMOVED. Its Render env flag was still set, so every deploy/restart
+# deleted every booking (dummy NC-580868 and the $10 test ride vanished,
+# driver app showed "Booking not found" / no offers). Do not re-add a
+# startup delete; the 2026-12-14 cleanup is done and backed up in R2.
 
 
 if __name__ == "__main__":

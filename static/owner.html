@@ -383,6 +383,16 @@
           <div class="sub">Typed messages from the 'Chat with us' box on the website — sent before booking, no booking needed. Flagged messages mention a problem or a lost item and need your attention first.</div>
         </div></div>
 
+        <div class="card" id="owner-chatbot-card">
+          <h2 class="section-title" style="margin-top:0">Owner chatbot — ask about a ride</h2>
+          <p class="section-note">Type a booking number like NC-123456 and ask: where is the driver, pickup time, customer, payment, cancel or edit. Or ask &quot;today rides&quot;.</p>
+          <form id="owner-chatbot-form">
+            <textarea id="owner-chatbot-input" rows="2" maxlength="500" placeholder="e.g. Where is the driver? NC-123456" aria-label="Ask the owner chatbot" style="width:100%"></textarea>
+            <div class="feed-actions"><button type="submit" class="btn sm" id="owner-chatbot-ask">Ask chatbot</button></div>
+          </form>
+          <div class="body" id="owner-chatbot-answer" style="white-space:pre-wrap;margin-top:10px"></div>
+        </div>
+
         <div class="toolbar">
           <div class="chips" id="support-chips">
             <button type="button" class="chip active" data-support-filter="all">All</button>
@@ -461,6 +471,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="/static/js/owner.js?v=20261214-usdates"></script>
+<script src="/static/js/owner.js?v=20261215-owner-chatbot"></script>
 </body>
 </html>

@@ -1795,6 +1795,32 @@
     });
   }
 
+  /* ---------- Owner chatbot (ride-aware, PIN-gated server side) ---------- */
+  var botForm = $("owner-chatbot-form");
+  if (botForm) {
+    botForm.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var input = $("owner-chatbot-input");
+      var out = $("owner-chatbot-answer");
+      var text = input.value.trim();
+      if (!text) { out.textContent = "Type a question first — e.g. Where is the driver? NC-123456"; return; }
+      var btn = $("owner-chatbot-ask");
+      btn.disabled = true;
+      out.textContent = "Checking the ride…";
+      api("/api/owner/chatbot", { body: { text: text } })
+        .then(function (res) {
+          btn.disabled = false;
+          out.textContent = res.ok && res.j && res.j.answer
+            ? res.j.answer
+            : ((res.j && res.j.error) || "Chatbot could not answer. Try again.");
+        })
+        .catch(function () {
+          btn.disabled = false;
+          out.textContent = "Chatbot could not answer. Try again.";
+        });
+    });
+  }
+
   Array.prototype.forEach.call(document.querySelectorAll("[data-support-filter]"), function (btn) {
     btn.addEventListener("click", function () {
       supportFilter = btn.getAttribute("data-support-filter");

@@ -7654,6 +7654,116 @@ def support_chat():
     }), 200
 
 
+
+# --- Owner chatbot (owner order 2026-12-15: "Chatbot owner pe rehna") ---
+# Same ride-aware brain as the customer bot, but PIN-gated and with
+# owner-only detail: customer contact, fare/driver pay, payment
+# status, assigned driver, today's/active rides, and a suggested
+# reply the owner can send the customer. Never invents data.
+def _owner_bot_summary(booking):
+    date_us, time_us = _bot_us_datetime(booking)
+    code = booking.booking_code or f"#{booking.id}"
+    driver = booking.accepted_driver or booking.assigned_driver
+    driver_text = "no driver yet"
+    if driver is not None:
+        car = " ".join(str(x) for x in (driver.car_year, driver.car_colour, driver.car_model) if x)
+        kind = "accepted" if booking.accepted_driver else "assigned (not accepted yet)"
+        driver_text = f"{driver.name} ({kind}), {car}, plate {driver.plate}, {driver.phone}"
+    payments = ", ".join(
+        f"${float(p.amount):.2f} {p.status}" for p in (booking.payments or [])) or "no payment record"
+    return (
+        f"Booking {code} — status: {booking.status}. "
+        f"Customer: {booking.customer_name}, {booking.phone}, {booking.email}. "
+        f"Pickup {date_us} at {time_us} from {booking.pickup}"
+        + (f" to {booking.dropoff}. " if booking.dropoff else ". ")
+        + f"{class_label(booking_vehicle_class(booking))}, {booking.passengers} passenger(s)"
+        + (f", flight {booking.flight_number}" if booking.flight_number else "")
+        + f". Driver: {driver_text}. "
+        f"Customer total ${float(booking.fare_total):.2f}, "
+        f"driver pay ${float(booking.driver_earnings):.2f}, "
+        f"toll ${float(booking.toll or 0):.2f}. Payment: {payments}."
+    )
+
+def _owner_bot_rides_list(text):
+    from zoneinfo import ZoneInfo
+    today = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+    active = ("awaiting_payment", "offered", "accepted", "en_route", "arrived", "in_progress")
+    if "today" in text or "aaj" in text:
+        rows = (Booking.query.filter(Booking.date == today)
+                .order_by(Booking.time).limit(15).all())
+        label = "today"
+    else:
+        rows = (Booking.query.filter(Booking.status.in_(active))
+                .order_by(Booking.date, Booking.time).limit(15).all())
+        label = "active/upcoming"
+    if not rows:
+        return f"No {label} rides on record right now."
+    lines = [f"{len(rows)} {label} ride(s):"]
+    for b in rows:
+        date_us, time_us = _bot_us_datetime(b)
+        driver = b.accepted_driver or b.assigned_driver
+        lines.append(
+            f"{b.booking_code or '#' + str(b.id)} — {date_us} {time_us}, "
+            f"{b.customer_name}, {b.pickup} to {b.dropoff or '—'}, "
+            f"{b.status}, driver: {driver.name if driver else 'none yet'}, "
+            f"total ${float(b.fare_total):.2f}")
+    return "\n".join(lines)
+
+def _owner_bot_answer(text, booking):
+    t = (text or "").lower()
+    def has(*words):
+        return any(w in t for w in words)
+    if booking is None and has("today", "aaj", "active", "upcoming", "list", "rides", "bookings"):
+        return _owner_bot_rides_list(t)
+    if booking is None:
+        if has("hello", "hi", "hey", "salam", "help"):
+            return ("Hello bhai. Ask me about any ride — give the booking number "
+                    "(NC-123456) and I will tell you the customer, driver, where "
+                    "the driver is, pickup time, payment and status. Or ask "
+                    "'today rides' / 'active rides'.")
+        return ("Give me the booking number (NC-123456) and I will check that "
+                "ride — customer, driver location/status, pickup time, payment. "
+                "Or ask 'today rides' / 'active rides'.")
+    code = booking.booking_code or f"#{booking.id}"
+    if has("reply", "jawab", "answer customer", "what should i say", "kya bolu", "kya bheju"):
+        return ("Suggested reply to the customer: \"" + _bot_answer(text, booking) + "\"")
+    if has("where", "eta", "how long", "location", "coming", "on the way", "head to pickup", "heading", "far"):
+        return _owner_bot_summary(booking) + " " + _bot_location_text(booking)
+    if has("cancel", "refund"):
+        return (_bot_answer(text, booking) +
+                " Owner action: open Bookings, search " + code +
+                ", then Cancel + refund customer or Cancel + keep charge. "
+                "The driver sees the cancellation right away.")
+    if has("change", "edit", "reschedule", "different address", "new address"):
+        return ("Owner action: open Bookings, search " + code +
+                ", Edit this booking (pickup, drop-off, date, time) — the "
+                "driver sees the change right away. " + _owner_bot_summary(booking))
+    if has("driver", "chauffeur", "who is", "plate", "car"):
+        return _owner_bot_summary(booking) + " " + _bot_location_text(booking)
+    if has("customer", "phone", "email", "contact", "payment", "paid", "total", "profit", "pay", "charge", "money"):
+        return _owner_bot_summary(booking)
+    if has("when", "pickup time", "what time", "date", "status"):
+        return _owner_bot_summary(booking) + " " + _bot_location_text(booking)
+    return _owner_bot_summary(booking) + " " + _bot_location_text(booking)
+
+@app.route("/api/owner/chatbot", methods=["POST"])
+def owner_chatbot():
+    """Owner-only ride-aware chatbot (PIN session required)."""
+    error = require_owner()
+    if error:
+        return error
+    data = request.get_json(silent=True) or {}
+    text, error = _validate_chat_text(data)
+    if error:
+        return error
+    booking = _bot_find_booking(data, text)
+    return jsonify({
+        "answer": _owner_bot_answer(text, booking),
+        "booking_number": (booking.booking_code if booking else None),
+        "status": (booking.status if booking else None),
+    }), 200
+
+
 @app.route("/api/support-messages", methods=["POST"])
 def support_message_create():
     """Store one typed 'Chat with us' message for the owner. No

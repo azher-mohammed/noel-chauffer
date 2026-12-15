@@ -9375,7 +9375,7 @@ def driver_trip_event(booking_id):
         booking.status = "en_route"
         add_event(booking.id, "trip_en_route", f"Driver {driver.name} is on the way to pickup for booking #{booking.id}.")
     elif event == "arrived":
-        if booking.status != "en_route":
+        if booking.status not in ("accepted", "en_route"):
             return err("Cannot mark arrived before heading to pickup.", 409)
         gate_err = proximity_gate_error(booking, event, data, driver=driver)
         if gate_err:
@@ -9383,13 +9383,14 @@ def driver_trip_event(booking_id):
         booking.status = "arrived"
         add_event(booking.id, "trip_arrived", f"Driver {driver.name} arrived at pickup for booking #{booking.id}.")
     elif event == "start":
-        if booking.status != "arrived":
+        if booking.status not in ("accepted", "en_route", "arrived"):
             return err("Cannot start the ride before arriving at pickup.", 409)
         booking.status = "in_progress"
         add_event(booking.id, "trip_started", f"Ride started for booking #{booking.id}.")
     elif event == "complete":
-        if booking.status not in ("in_progress", "arrived"):
-            return err("Cannot complete a ride that has not started.", 409)
+        # Forward-only: app/server stage desync must not trap driver.
+        if booking.status not in ("accepted", "en_route", "arrived", "in_progress"):
+            return err("Cannot complete a ride in this state.", 409)
         gate_err = proximity_gate_error(booking, event, data, driver=driver)
         if gate_err:
             return err(gate_err, 409)

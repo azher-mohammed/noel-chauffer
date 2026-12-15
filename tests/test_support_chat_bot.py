@@ -63,5 +63,32 @@ class BotCase(unittest.TestCase):
         a = self.ask("Hello, I need help with booking NC-418159")
         self.assertIn("how can I help you with booking NC-418159", a)
 
+    def test_general_questions_not_blocked_by_booking_gate(self):
+        cases = [
+            ("Where do you serve?", "Long Island"),
+            ("How much from JFK to Manhattan?", "single total"),
+            ("Do you accept card payment?", "card at booking"),
+            ("Do you take Apple Pay?", "Apple Pay"),
+            ("I left my phone in the car", "describe the item"),
+            ("How long will the driver wait at the airport?", "60 minutes"),
+            ("Which cars do you have?", "Business SUV"),
+            ("Do you provide a child seat?", "team will confirm"),
+            ("How far in advance should I book?", "pre-booked"),
+            ("I have a complaint about my ride", "passed this to the owner"),
+            ("What is your phone number?", "info@noelchauffer.com"),
+            ("Is tip included?", "No gratuity"),
+            ("Are tolls included in the price?", "toll"),
+            ("Thank you so much", "welcome"),
+        ]
+        for q, needle in cases:
+            self.assertIn(needle, self.ask(q), q)
+
+    def test_car_and_pickup_address_questions(self):
+        self.assertIn("ABC123", self.ask("What car is coming? NC-418159"))
+        self.assertIn("350 5th Ave",
+                      self.ask("Where is the pickup location? NC-418159"))
+        self.assertIn("edit booking",
+                      self.ask("Can I change my pickup address? NC-418159"))
+
 if __name__ == "__main__":
     unittest.main()

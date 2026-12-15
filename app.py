@@ -7453,6 +7453,9 @@ def _bot_booking_summary(booking):
     return ". ".join(parts) + f". Status: {status}."
 
 def _bot_driver_text(booking):
+    if booking is None:
+        return ("Please tell me your booking number (NC-123456) and I will "
+                "check your chauffeur's details.")
     driver = booking.accepted_driver if booking.status in DRIVER_VISIBLE_STATUSES else None
     if driver is None:
         if booking.status == "offered":
@@ -7465,6 +7468,9 @@ def _bot_driver_text(booking):
             f"plate {driver.plate}. You can reach them at {driver.phone}.")
 
 def _bot_location_text(booking):
+    if booking is None:
+        return ("Please tell me your booking number (NC-123456) and I will "
+                "check where your chauffeur is.")
     status = _BOT_STATUS_TEXT.get(booking.status, booking.status)
     if booking.status == "arrived":
         return f"Your chauffeur has arrived at {booking.pickup} and is waiting for you."
@@ -7509,21 +7515,141 @@ def _bot_find_booking(data, text):
 def _bot_answer(text, booking):
     t = (text or "").lower()
     def has(*words):
-        return any(w in t for w in words)
+        return any(_re_bot.search(r"\b" + _re_bot.escape(w) + r"\b", t)
+                   or (len(w) > 4 and w in t) for w in words)
     code = (booking.booking_code if booking else None) or (f"#{booking.id}" if booking else None)
-    # Ride-specific questions need a booking first.
-    ride_q = has("where", "driver", "chauffeur", "pickup time", "when is",
-                 "my ride", "my booking", "eta", "how long", "arrive",
-                 "coming", "status", "cancel", "change", "edit", "total",
-                 "how much", "price", "car", "plate")
-    if booking is None and ride_q and not has("cancel policy", "cancellation policy",
-                                              "how do i book", "how to book"):
-        return ("Sure, I can check that for you. Please tell me your booking "
+    ask_code = ("Sure, I can check that for you. Please tell me your booking "
                 "number — it looks like NC-123456 and is in your booking email.")
+    company = ("Noel Chauffer is a luxury pre-booked chauffeur service, open 24 "
+               "hours, serving New York, Long Island, Connecticut and New Jersey "
+               "— including JFK, LaGuardia and Newark airports — with Business "
+               "Class, Business SUV and First Class cars, one-way, round trip "
+               "and by-the-hour rides. You can reach the team at "
+               "info@noelchauffer.com; replies come within 24 hours.")
+    # General questions first — these must never be blocked by the
+    # booking-number gate or swallowed by a ride branch.
+    if has("thank", "thanks", "shukriya"):
+        return ("You are very welcome. Anything else about your ride, just ask "
+                "here — or email info@noelchauffer.com.")
+    if has("where do you", "service area", "areas", "cities", "cover",
+           "serve", "located", "based"):
+        return company
+    if has("phone number", "call you", "whatsapp", "contact", "email",
+           "reach you"):
+        return ("The fastest way to reach the team is right here in chat, or by "
+                "email at info@noelchauffer.com — replies come within 24 hours. "
+                "Once your chauffeur accepts your booking, you also see their "
+                "phone number with your ride details.")
+    if has("apple pay", "google pay", "card", "cash", "payment method",
+           "pay by"):
+        return ("Payment is by card at booking — a hold is placed first and the "
+                "final charge is taken after the ride. Apple Pay and Google Pay "
+                "are also offered at checkout where your device supports them. "
+                "Cash is not taken in the car.")
+    if has("child seat", "car seat", "baby seat", "booster"):
+        return ("Please write that here with your booking number (NC-123456), "
+                "or add it when you book, and the team will confirm what can be "
+                "arranged for your ride before pickup.")
+    if has("dog", "cat", "pet", "animal"):
+        return ("Please write that here with your booking number (NC-123456) "
+                "before your ride, and the team will confirm with your "
+                "chauffeur so there are no surprises at pickup.")
+    if has("passenger", "passengers", "people", "luggage", "bags", "suitcase",
+           "fit"):
+        return ("Business Class is a luxury sedan for up to 3 passengers with "
+                "luggage. Business SUV gives more space and luggage room. "
+                "First Class is for up to 3 passengers with luggage, with the "
+                "most space and comfort. Choose the class in the booking form "
+                "and enter your passenger count there.")
+    if has("which cars", "what cars", "cars do you", "vehicle", "vehicles",
+           "classes", "fleet", "sedan", "suv"):
+        return ("We offer three classes: Business Class (luxury sedan, up to 3 "
+                "passengers with luggage), Business SUV (more space and luggage "
+                "room) and First Class (up to 3 passengers, most space and "
+                "comfort). The class you choose is guaranteed; the exact model "
+                "is shown with your chauffeur's name and plate once assigned.")
+    if has("tip", "gratuity"):
+        return ("No gratuity is added to your total — the single total you see "
+                "at booking is what you pay for the ride.")
+    if has("toll", "tolls", "tax", "taxes", "hidden"):
+        return ("One single total is shown before you pay, and the toll for "
+                "your route is included in it — you do not pay tolls separately "
+                "at a booth, and there are no hidden charges after the ride "
+                "except waiting time beyond the free minutes.")
+    if has("receipt", "invoice"):
+        return ("After your ride ends, your invoice is sent to your phone and "
+                "email. If you need it again, write here with your booking "
+                "number (NC-123456) and the team will resend it.")
+    if has("promo", "discount", "coupon", "offer code", "referral"):
+        return ("The total shown in the booking form is the price for your "
+                "ride, with no hidden charges. If you were given a referral "
+                "code, enter it at booking; anything else, write here and the "
+                "team will check for you.")
+    if has("someone else", "for my", "guest", "another person", "friend",
+           "wife", "husband", "mother", "father", "boss", "client"):
+        if has("book"):
+            return ("Yes — book as normal and enter the passenger's name and "
+                    "phone number in the booking form, so the chauffeur can "
+                    "reach them at pickup. The booking confirmation and "
+                    "invoice go to the email you enter.")
+    if has("same day", "today", "advance", "how early", "last minute",
+           "right now", "asap"):
+        return ("Noel Chauffer is a pre-booked service, so book as early as "
+                "you can — hours or days ahead. Enter your pickup, drop-off, "
+                "date and time in the booking form; if a chauffeur can take "
+                "your ride, you can complete the booking and pay by card.")
+    if has("extra stop", "stop on the way", "multiple stops", "another stop"):
+        return ("For stops along the way, the \"By the hour\" option is best — "
+                "your chauffeur stays with you and can make as many stops as "
+                "your schedule needs (minimum 2 hours). For a one-way ride, "
+                "write the stop here with your booking number and the team "
+                "will update the ride.")
+    if has("lost", "forgot", "belonging", "left my", "left in", "item"):
+        return ("I am sorry to hear that. Please describe the item here as soon "
+                "as you can, and within 7 days"
+                + (f" for booking {code}." if booking else
+                   ", with your booking number (NC-123456) if you have it.")
+                + " The chauffeur checks the car after every ride; unclaimed "
+                "items go to the police station after one week.")
+    if has("problem", "complaint", "issue", "unhappy", "escalat", "manager",
+           "human", "agent", "talk to a person", "real person"):
+        return ("I am sorry about that. I have passed this to the owner, who will "
+                "look into it personally. Please write what happened here"
+                + (f" for booking {code}." if booking else " with your pickup date and time."))
+    if has("wait", "waiting", "flight", "delayed", "delay", "meet", "terminal"):
+        extra = ""
+        if booking and booking.flight_number:
+            extra = f" We have flight {booking.flight_number} on booking {code}."
+        return ("Waiting is free for 60 minutes at airports and 15 minutes at "
+                "other pickups; after that it is $1 per minute. A no-show is "
+                "charged the full price. If you share your flight number when "
+                "you book, your chauffeur follows your flight and adjusts to "
+                "your arrival time." + extra)
+    # Ride-specific questions need a booking first.
+    ride_q = has("where is my", "where is the driver", "my driver",
+                 "my chauffeur", "my ride", "my booking", "my pickup",
+                 "pickup time", "eta", "status", "kahan")
+    if booking is None and ride_q:
+        return ask_code
+    if has("pickup location", "pickup address", "where is pickup",
+           "drop-off", "dropoff", "destination") and not has(
+           "change", "edit", "reschedule"):
+        if booking:
+            return (f"Booking {code}: pickup is {booking.pickup}"
+                    + (f", drop-off is {booking.dropoff}." if booking.dropoff else ".")
+                    + " " + _bot_location_text(booking))
+        return ask_code
+    if has("what car", "which car", "plate", "who is", "driver name",
+           "chauffeur name"):
+        if booking is None:
+            return ask_code
+        return _bot_driver_text(booking) + " " + _bot_location_text(booking)
     if has("where", "eta", "how long", "coming", "on the way", "head to pickup",
-           "heading", "location", "far"):
+           "heading", "kahan", "location", "far away", "how far"):
+        if booking is None:
+            return ask_code
         return _bot_location_text(booking)
-    if has("cancel", "refund"):
+    if has("cancel", "cancellation", "refund"):
         base = ("Cancellation is free more than 1 hour before pickup, with a "
                 "full refund / hold release. Within 1 hour of pickup, the full "
                 "price applies.")
@@ -7545,7 +7671,8 @@ def _bot_answer(text, booking):
                         " Tell me here if you still want us to cancel it.")
             except Exception:
                 pass
-        return base
+        return base + (" To cancel a booking, tell me here with your booking "
+                       "number (NC-123456) and the team will do it.")
     if has("change", "edit", "reschedule", "different address", "new address"):
         if booking:
             return (f"Yes — we can edit booking {code} (pickup, drop-off, date or "
@@ -7553,44 +7680,28 @@ def _bot_answer(text, booking):
                     f"Please write the new details here and the team will update it.")
         return ("Yes, a booking can be edited — pickup, drop-off, date or time. "
                 "Please share your booking number (NC-123456) and the new details here.")
-    if has("driver", "chauffeur", "who is", "plate", "car"):
+    if has("driver", "chauffeur"):
+        if booking is None:
+            return ask_code
         return _bot_driver_text(booking) + " " + _bot_location_text(booking)
-    if has("when", "pickup time", "what time", "date"):
+    if has("when", "pickup time", "what time", "date", "kab"):
+        if booking is None:
+            return ask_code
         date_us, time_us = _bot_us_datetime(booking)
         return (f"Your pickup is {date_us} at {time_us} from {booking.pickup}. "
                 + _bot_location_text(booking))
-    if has("total", "how much", "price", "cost", "pay", "charge"):
+    if has("total", "how much", "price", "cost", "charge", "kitna", "paisa",
+           "rate", "fare", "quote"):
         if booking:
             return (f"The total for booking {code} is ${float(booking.fare_total):.2f} — "
                     f"one single total, no hidden charges. Payment is a card hold at "
                     f"booking and the final charge is taken after the ride.")
         return ("Enter pickup and drop-off in the booking form, choose your class, "
-                "and you will see one single total before you pay — no breakdown, "
-                "no hidden charges.")
-    if has("lost", "left", "forgot", "belonging", "item"):
-        return ("I am sorry to hear that. Please describe the item here as soon as "
-                "you can, and within 7 days. The chauffeur checks the car after "
-                "every ride; unclaimed items go to the police station after one week.")
-    if has("wait", "airport", "late", "delay", "flight"):
-        extra = ""
-        if booking and booking.flight_number:
-            extra = f" We have flight {booking.flight_number} on booking {code}."
-        return ("Waiting is free for 60 minutes at airports and 15 minutes at "
-                "other pickups; after that it is $1 per minute. A no-show is "
-                "charged the full price." + extra)
-    if has("problem", "complaint", "issue", "unhappy", "escalat", "manager", "owner", "human", "agent", "person"):
-        return ("I am sorry about that. I have passed this to the owner, who will "
-                "look into it personally. Please write what happened here"
-                + (f" for booking {code}." if booking else " with your pickup date and time."))
-    if has("company", "about you", "who are you", "service area", "where do you",
-           "areas", "cities", "contact", "email", "hours", "open"):
-        return ("Noel Chauffer is a luxury pre-booked chauffeur service, open 24 "
-                "hours, serving New York, Long Island, Connecticut and New Jersey "
-                "— including JFK, LaGuardia and Newark airports — with Business "
-                "Class, Business SUV and First Class cars, one-way, round trip "
-                "and by-the-hour rides. You can reach the team at "
-                "info@noelchauffer.com; replies come within 24 hours.")
-    if has("hour", "hourly"):
+                "and you will see one single total before you pay — toll included, "
+                "no breakdown, no hidden charges.")
+    if has("company", "about you", "who are you", "opening hours", "what hours", "24 hours", "open"):
+        return company
+    if has("hour", "hours", "hourly"):
         return ("Choose the \"By the hour\" tab, pick a class and how many hours "
                 "you need (minimum 2 hours, 25 miles included per hour). Your "
                 "chauffeur stays with you for the hours you book.")
@@ -7598,7 +7709,7 @@ def _bot_answer(text, booking):
         return ("For a return journey, book a round trip or a second one-way ride — "
                 "after paying for the first ride, the return addresses are "
                 "already swapped for you.")
-    if has("book a", "book ride", "reserve", "how do i book", "how to book"):
+    if has("book", "reserve"):
         return ("To book: enter pickup, drop-off, date and time, choose your class, "
                 "add your name, phone and email, and pay by card — your chauffeur "
                 "is assigned right after payment, and you then see their name, "

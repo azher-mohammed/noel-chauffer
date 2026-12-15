@@ -11160,60 +11160,6 @@ def owner_test_dispatch(booking_id):
 
 
 
-@app.route("/api/_tmp_diag_20261215", methods=["POST"])
-def _tmp_diag():
-    if request.headers.get("X-Tmp-Token") != "a44bb0b7d2af8af8e9d7233ecc4e90f9":
-        return err("Not found.", 404)
-    data = request.get_json(silent=True) or {}
-    out = {"drivers": [], "bookings": []}
-    for d in Driver.query.order_by(Driver.id).all():
-        out["drivers"].append({"id": d.id, "name": d.name, "email": d.email,
-            "car_model": d.car_model, "vehicle_class": driver_vehicle_class(d),
-            "available": bool(d.available), "suspended": is_driver_suspended(d),
-            "expiry_blocked": is_driver_expiry_blocked(d),
-            "expired_docs": [x.doc_type for x in expired_documents(d)],
-            "has_password": bool(d.password_hash)})
-    for b in Booking.query.order_by(Booking.id.desc()).limit(10).all():
-        out["bookings"].append({"id": b.id, "number": booking_number_for(b),
-            "status": b.status, "assigned_driver_id": b.assigned_driver_id,
-            "accepted_driver_id": b.accepted_driver_id, "date": b.date, "time": b.time,
-            "vehicle_class": b.vehicle_class, "ride_type": b.ride_type,
-            "customer": b.customer_name, "miles": str(b.miles)})
-    if data.get("create_dummy"):
-        from zoneinfo import ZoneInfo
-        driver = Driver.query.filter_by(email="m.azherahmed1@gmail.com").first()
-        pickup_dt = datetime.now(ZoneInfo("America/New_York")) + timedelta(hours=2)
-        booking = Booking(customer_name="Dummy Test", phone="555-0100", email="dummy@example.com",
-            pickup="350 5th Ave, New York, NY 10118, United States",
-            dropoff="360 5th Ave, New York, NY 10001, United States",
-            date=pickup_dt.strftime("%Y-%m-%d"), time=pickup_dt.strftime("%H:%M"),
-            passengers=1, ride_type="one_way", toll=Decimal("0.00"), miles=Decimal("0.10"),
-            vehicle_class="sedan", status="offered", assigned_driver_id=driver.id,
-            fare_total=Decimal("0.00"), driver_earnings=Decimal("80.00"),
-            gratuity=Decimal("0.00"), booking_fee=Decimal("0.00"),
-            fare=Decimal("0.00"), tax=Decimal("0.00"))
-        db.session.add(booking); db.session.flush()
-        _ensure_booking_code(booking)
-        db.session.add(Payment(booking_id=booking.id, amount=Decimal("0.00"), status="succeeded", test=True, last4=None, stripe_test_id="pi_test_" + secrets.token_hex(8)))
-        add_event(booking.id, "booking_assigned", f"Dummy test booking assigned to {driver.name}.")
-        db.session.commit()
-        out["created"] = {"id": booking.id, "number": booking_number_for(booking),
-                          "driver_id": driver.id, "date": booking.date, "time": booking.time}
-    # Optional repair: reassign dummy to a given driver id / clear assignment
-    if data.get("fix_booking_id"):
-        b = Booking.query.get(int(data["fix_booking_id"]))
-        if b:
-            if "assigned_driver_id" in data:
-                b.assigned_driver_id = data["assigned_driver_id"]
-            if data.get("status"):
-                b.status = data["status"]
-            if data.get("vehicle_class"):
-                b.vehicle_class = data["vehicle_class"]
-            db.session.commit()
-            out["fixed"] = {"id": b.id, "status": b.status,
-                            "assigned_driver_id": b.assigned_driver_id}
-    return jsonify(out)
-
 @app.route("/api/owner/payouts", methods=["GET"])
 def owner_payouts():
     """Per-driver, per-week payout totals. Owner PIN session required.

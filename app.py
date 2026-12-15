@@ -7635,15 +7635,22 @@ def support_chat():
     answer = _bot_answer(text, booking)
     flagged = _support_flagged(text) or any(
         w in text.lower() for w in ("cancel", "change", "edit", "refund"))
-    message = SupportMessage(text=text, flagged=flagged,
-                             category=_support_category(text, flagged))
-    db.session.add(message)
-    db.session.commit()
+    message_id = None
+    try:
+        _ensure_support_schema()
+        message = SupportMessage(text=text, flagged=flagged,
+                                 category=_support_category(text, flagged))
+        db.session.add(message)
+        db.session.commit()
+        message_id = message.id
+    except Exception as exc:  # answer must never fail on storage
+        db.session.rollback()
+        log.warning("support-chat store failed: %s", exc)
     return jsonify({
         "answer": answer,
         "booking_number": (booking.booking_code if booking else None),
         "status": (booking.status if booking else None),
-        "message_id": message.id,
+        "message_id": message_id,
     }), 200
 
 

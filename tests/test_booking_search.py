@@ -254,6 +254,23 @@ class BookingSearchCase(unittest.TestCase):
         found = self.search(q="#" + str(target))
         self.assertEqual([b["id"] for b in found["bookings"]], [target])
 
+    def test_search_by_nc_booking_number(self):
+        # Owner must find a ride by the NC number the customer
+        # quotes (e.g. NC-418159), in any common form, and the
+        # row must carry that number for display.
+        ride = self.book()
+        with app_module.app.app_context():
+            booking = app_module.db.session.get(
+                app_module.Booking, ride["id"])
+            booking.booking_code = "NC-418159"
+            app_module.db.session.commit()
+        for q in ("NC-418159", "nc-418159", "NC418159", "418159"):
+            found = self.search(q=q)
+            self.assertEqual(
+                [b["id"] for b in found["bookings"]], [ride["id"]], q)
+            self.assertEqual(
+                found["bookings"][0]["booking_number"], "NC-418159")
+
     def test_search_by_date(self):
         _d1, _d2, rides = self.seed_searchable_rides()
         found = self.search(q="2030-06-04")

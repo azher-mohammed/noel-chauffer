@@ -797,7 +797,8 @@
       var tr = document.createElement("tr");
       tr.className = "row";
       tr.innerHTML =
-        '<td data-label="Booking"><b>#' + esc(String(b.id)) + "</b>" +
+        '<td data-label="Booking"><b>' + esc(b.booking_number || ("#" + b.id)) + "</b>" +
+          '<div class="sub">#' + esc(String(b.id)) + "</div>" +
           (classBit ? '<div class="sub">' + esc(classBit) + "</div>" : "") +
           (typeBit ? '<div class="sub">' + esc(typeBit) + "</div>" : "") + "</td>" +
         '<td data-label="Customer">' + esc(b.customer_name || b.name || "—") +
@@ -931,7 +932,7 @@
     var driver = b.driver || {};
     var panel = $("booking-detail");
     var rows = [
-      ["Booking", "#" + (b.id || "")],
+      ["Booking", (b.booking_number || ("#" + (b.id || ""))) + " (#" + (b.id || "") + ")"],
       ["Status", statusLabel(b.status)],
       ["Pickup", b.pickup || "—"],
       ["Drop-off", b.dropoff || (b.ride_type === "hourly" ? "By the hour" : "—")],
@@ -960,7 +961,7 @@
     ];
     panel.innerHTML =
       '<div class="close-row"><button type="button" class="btn ghost sm detail-close">Close</button></div>' +
-      "<h3>Booking #" + esc(String(b.id || "")) +
+      "<h3>Booking " + esc(b.booking_number || ("#" + String(b.id || ""))) +
       (b.vehicle_class_label ? " — " + esc(b.vehicle_class_label) : "") + "</h3>" +
       "<p>" + statusPill(b.status) + " &nbsp;" + esc(whenLabel(b)) + "</p>" +
       '<div class="detail-grid">' + rows.map(function (r) {

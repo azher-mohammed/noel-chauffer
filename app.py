@@ -10854,6 +10854,10 @@ def owner_payout_statement():
 def _owner_booking_row(b):
     row = {
         "id": b.id,
+        # Customer-facing NC number: owner must be able to find a
+        # ride by the number the customer quotes (e.g. NC-418159).
+        "booking_number": booking_number_for(b),
+        "booking_code": booking_number_for(b),
         "customer_name": b.customer_name,
         "phone": b.phone,
         "route": f"{b.pickup} to {b.dropoff}" if b.dropoff else b.pickup,
@@ -10923,9 +10927,16 @@ def owner_bookings():
             Booking.dropoff.ilike(like, escape="\\"),
             Booking.status.ilike(like, escape="\\"),
             Booking.date.ilike(like, escape="\\"),
+            # NC booking number, e.g. "NC-418159" (case-insensitive).
+            Booking.booking_code.ilike(like, escape="\\"),
         ]
-        # Booking number/ID: "#123" or "123".
+        # Booking number/ID: "#123", "123", "NC-418159", "NC418159"
+        # or just the NC digits "418159".
         digits = q.lstrip("#")
+        nc_digits = digits.upper().removeprefix("NC").lstrip("-").strip()
+        if nc_digits.isdigit():
+            conditions.append(
+                Booking.booking_code.ilike("%" + nc_digits + "%"))
         if digits.isdigit():
             conditions.append(Booking.id == int(digits))
         # Driver name: whoever accepted the ride or was assigned it.

@@ -11111,6 +11111,228 @@ def owner_assign_booking(booking_id):
     return jsonify({"booking": _owner_booking_row(booking)})
 
 
+_OWNER_TERMINAL_STATUSES = ("cancelled", "completed", "no_show")
+
+
+def _parse_owner_date(value):
+    """Owner edit accepts YYYY-MM-DD or USA MM/DD/YYYY; stores ISO."""
+    raw = str(value or "").strip()
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(raw, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return None
+
+
+def _parse_owner_time(value):
+    """Owner edit accepts HH:MM (24h) or h:mm AM/PM; stores HH:MM."""
+    raw = str(value or "").strip().upper().replace(".", "")
+    for fmt in ("%H:%M", "%I:%M %p", "%I:%M%p"):
+        try:
+            return datetime.strptime(raw, fmt).strftime("%H:%M")
+        except ValueError:
+            continue
+    return None
+
+
+@app.route("/api/owner/bookings/<int:booking_id>/edit", methods=["POST"])
+def owner_edit_booking(booking_id):
+    """Owner edit (owner order 2026-12-15): when a customer asks to
+    change a ride, the owner can edit it from the dashboard/app —
+    customer name/phone/email, pickup, drop-off, date, time,
+    passengers, vehicle class, flight number, hours/miles/toll.
+    A route change re-measures the distance (never invented: an
+    address that cannot be resolved is refused, nothing saved) and
+    any fare-affecting change recomputes the fare/driver share.
+    Completed/cancelled/no-show rides cannot be edited."""
+    error = require_owner()
+    if error:
+        return error
+    booking = db.session.get(Booking, booking_id)
+    if not booking:
+        return err("Booking not found.", 404)
+    if booking.status in _OWNER_TERMINAL_STATUSES:
+        return err(f"A {booking.status} booking cannot be edited.", 409)
+    data = request.get_json(silent=True) or {}
+    changes = []
+    fare_dirty = False
+
+    for field, limit in (("customer_name", 120), ("phone", 40),
+                         ("email", 200), ("pickup", 500),
+                         ("dropoff", 500)):
+        if field not in data:
+            continue
+        value = str(data.get(field) or "").strip()
+        if field != "dropoff" and not value:
+            return err(f"{field} cannot be empty.")
+        if len(value) > limit:
+            return err(f"{field} is too long.")
+        if field == "email" and "@" not in value:
+            return err("email must be a valid email address.")
+        if getattr(booking, field) != value:
+            setattr(booking, field, value)
+            changes.append(field)
+    if "flight_number" in data:
+        value = normalize_flight_number(data.get("flight_number"))
+        if booking.flight_number != value:
+            booking.flight_number = value
+            changes.append("flight_number")
+    if "date" in data:
+        parsed = _parse_owner_date(data.get("date"))
+        if parsed is None:
+            return err("date must be MM/DD/YYYY.")
+        if booking.date != parsed:
+            booking.date = parsed
+            changes.append("date")
+    if "time" in data:
+        parsed = _parse_owner_time(data.get("time"))
+        if parsed is None:
+            return err("time must be h:mm AM/PM.")
+        if booking.time != parsed:
+            booking.time = parsed
+            changes.append("time")
+    if "passengers" in data:
+        try:
+            passengers = int(data["passengers"])
+        except (TypeError, ValueError):
+            return err("passengers must be a number.")
+        if passengers < 1 or passengers > 20:
+            return err("passengers must be between 1 and 20.")
+        if booking.passengers != passengers:
+            booking.passengers = passengers
+            changes.append("passengers")
+    if "vehicle_class" in data:
+        value = str(data.get("vehicle_class") or "").strip().lower()
+        if value not in ("sedan", "suv", "first"):
+            return err("vehicle_class must be sedan, suv or first.")
+        if booking_vehicle_class(booking) != value:
+            booking.vehicle_class = value
+            changes.append("vehicle_class")
+            fare_dirty = True
+    for field in ("miles", "hours", "toll"):
+        if field not in data or data.get(field) is None:
+            continue
+        try:
+            value = money(data[field])
+        except Exception:
+            return err(f"{field} must be a number.")
+        if value < 0 or (field == "hours" and value == 0):
+            return err(f"{field} must be more than 0." if field == "hours"
+                       else f"{field} cannot be negative.")
+        if getattr(booking, field) != value:
+            setattr(booking, field, value)
+            changes.append(field)
+            fare_dirty = True
+
+    route_changed = "pickup" in changes or "dropoff" in changes
+    if route_changed and booking.ride_type != "hourly" and "miles" not in changes:
+        miles, pickup_coords, dropoff_coords = geo_module.distance_miles(
+            booking.pickup, booking.dropoff)
+        if miles is None:
+            db.session.rollback()
+            return err("We couldn't find one of the addresses. "
+                       "Please check the pickup and drop-off and try again.")
+        booking.miles = Decimal(str(miles))
+        if pickup_coords:
+            booking.pickup_lat, booking.pickup_lng = pickup_coords
+        if dropoff_coords:
+            booking.dropoff_lat, booking.dropoff_lng = dropoff_coords
+        changes.append("miles")
+        fare_dirty = True
+    if fare_dirty:
+        try:
+            recompute_booking_fare(booking)
+        except ValueError as exc:
+            db.session.rollback()
+            return err(str(exc))
+    if not changes:
+        return jsonify({"booking": _owner_booking_row(booking),
+                        "changed": []})
+    add_event(booking.id, "owner_edited",
+              f"Owner edited booking {booking_number_for(booking)} "
+              f"({', '.join(changes)}). Customer total is now "
+              f"${booking.fare_total}.")
+    db.session.commit()
+    return jsonify({"booking": _owner_booking_row(booking),
+                    "changed": changes})
+
+
+def _owner_cancel_one(booking, refund_mode):
+    """Cancel one booking for the owner. refund_mode: True = always
+    release/refund, False = always keep/capture the full price,
+    None = the normal policy (free window refunds, late keeps).
+    Returns (refund, charge_kept, refund_pending, payment_status)."""
+    if refund_mode is None:
+        free_cancel_hours = 24 if booking.ride_type == "hourly" else 1
+        refund_mode = cancellation_refundable(
+            booking.date, booking.time, free_cancel_hours=free_cancel_hours)
+    payment = _latest_payment(booking.id)
+    refund = charge_kept = refund_pending = False
+    if payment is not None:
+        if refund_mode:
+            refund, refund_pending = _release_booking_payment(booking)
+        else:
+            charge_kept, _note = _settle_booking_payment(
+                booking, booking.fare_total)
+    booking.status = "cancelled"
+    if payment is None:
+        note = "No payment had been taken."
+    elif refund:
+        note = "Payment refunded to the customer."
+    elif refund_pending:
+        note = ("Refund failed — payment marked refund_pending "
+                "for owner follow-up.")
+    elif charge_kept:
+        note = "Full price kept."
+    else:
+        note = ("Full price kept (capture failed — payment marked "
+                "capture_shortfall for owner follow-up).")
+    add_event(booking.id, "owner_cancelled",
+              f"Booking {booking_number_for(booking)} cancelled by "
+              f"owner. {note}")
+    return refund, charge_kept, refund_pending, (
+        payment.status if payment else None)
+
+
+@app.route("/api/owner/bookings/<int:booking_id>/cancel", methods=["POST"])
+def owner_cancel_booking(booking_id):
+    """Owner cancel (owner order 2026-12-15): when a customer asks
+    to cancel, the owner cancels from the dashboard/app. Body
+    {"refund": true} releases/refunds in full, {"refund": false}
+    keeps/captures the full price, and no refund field applies the
+    normal policy (free window refunds, late cancel keeps). A
+    paired round-trip leg is cancelled with it, same refund mode.
+    Completed/cancelled/no-show rides cannot be cancelled."""
+    error = require_owner()
+    if error:
+        return error
+    booking = db.session.get(Booking, booking_id)
+    if not booking:
+        return err("Booking not found.", 404)
+    if booking.status in _OWNER_TERMINAL_STATUSES:
+        return err(f"Booking is already {booking.status}.", 409)
+    data = request.get_json(silent=True) or {}
+    refund_mode = data.get("refund")
+    if refund_mode is not None and not isinstance(refund_mode, bool):
+        return err("refund must be true or false.")
+    refund, charge_kept, refund_pending, payment_status = \
+        _owner_cancel_one(booking, refund_mode)
+    cancelled_ids = [booking.id]
+    paired_id = getattr(booking, "paired_booking_id", None)
+    if paired_id:
+        paired = db.session.get(Booking, paired_id)
+        if paired is not None and paired.status not in _OWNER_TERMINAL_STATUSES:
+            _owner_cancel_one(paired, refund_mode)
+            cancelled_ids.append(paired.id)
+    db.session.commit()
+    return jsonify({"booking": _owner_booking_row(booking),
+                    "cancelled_ids": cancelled_ids,
+                    "refund": refund, "charge_kept": charge_kept,
+                    "refund_pending": refund_pending,
+                    "payment_status": payment_status})
+
+
 @app.route("/api/owner/bookings/<int:booking_id>/test-dispatch", methods=["POST"])
 def owner_test_dispatch(booking_id):
     """Owner-only TEST ride (owner order 2026-12-13): dispatch a

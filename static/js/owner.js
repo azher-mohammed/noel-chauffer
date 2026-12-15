@@ -1008,6 +1008,83 @@
     });
     panel.appendChild(tollBox);
 
+    /* Edit + Cancel (owner order 2026-12-15): when a customer asks
+       to change or cancel a ride, the owner edits/cancels it right
+       here. Cancel asks refund-or-keep explicitly — money never
+       moves on a guess. Completed/cancelled/no-show: no options. */
+    if (["cancelled", "completed", "no_show"].indexOf(b.status) === -1) {
+      var editBox = document.createElement("div");
+      editBox.className = "detail-section";
+      var cls = b.vehicle_class || "sedan";
+      editBox.innerHTML = "<h4>Edit this booking</h4>" +
+        '<div class="edit-grid">' +
+        '<div><label>Customer name</label><input class="e-name" value="' + esc(b.customer_name || "") + '"></div>' +
+        '<div><label>Customer phone</label><input class="e-phone" value="' + esc(b.phone || "") + '"></div>' +
+        '<div><label>Customer email</label><input class="e-email" value="' + esc(b.email || "") + '"></div>' +
+        '<div><label>Passengers</label><input class="e-passengers" type="number" min="1" max="20" value="' + esc(b.passengers || 1) + '"></div>' +
+        '<div><label>Pickup</label><input class="e-pickup" value="' + esc(b.pickup || "") + '"></div>' +
+        '<div><label>Drop-off</label><input class="e-dropoff" value="' + esc(b.dropoff || "") + '"></div>' +
+        '<div><label>Date (MM/DD/YYYY)</label><input class="e-date" value="' + esc(fmtDate(b.date)) + '"></div>' +
+        '<div><label>Time (AM/PM)</label><input class="e-time" value="' + esc(fmtTime(b.time)) + '"></div>' +
+        '<div><label>Vehicle class</label><select class="e-class">' +
+        '<option value="sedan"' + (cls === "sedan" ? " selected" : "") + '>Business Class</option>' +
+        '<option value="suv"' + (cls === "suv" ? " selected" : "") + '>Business SUV</option>' +
+        '<option value="first"' + (cls === "first" ? " selected" : "") + '>First Class</option>' +
+        "</select></div>" +
+        '<div><label>Flight number</label><input class="e-flight" value="' + esc(b.flight_number || "") + '"></div>' +
+        "</div>" +
+        '<div class="edit-actions"><button type="button" class="btn sm e-save">Save changes</button></div>' +
+        '<p class="zero-note">Changing pickup/drop-off or class recalculates the fare.</p>';
+      editBox.querySelector(".e-save").addEventListener("click", function () {
+        var q = function (s) { return editBox.querySelector(s).value.trim(); };
+        api("/api/owner/bookings/" + encodeURIComponent(b.id) + "/edit", { body: {
+          customer_name: q(".e-name"), phone: q(".e-phone"), email: q(".e-email"),
+          passengers: Number(q(".e-passengers")) || 1,
+          pickup: q(".e-pickup"), dropoff: q(".e-dropoff"),
+          date: q(".e-date"), time: q(".e-time"),
+          vehicle_class: q(".e-class"), flight_number: q(".e-flight")
+        } }).then(function (res) {
+          if (res.ok) {
+            toast("Booking " + (b.booking_number || ("#" + b.id)) + " updated.");
+            loadBookings(); loadBookingDetail(b.id);
+          } else {
+            toast((res.j && res.j.error) || "Could not save the changes.");
+          }
+        }).catch(function () { toast("Could not save the changes."); });
+      });
+      panel.appendChild(editBox);
+
+      var cancelBox = document.createElement("div");
+      cancelBox.className = "detail-section";
+      cancelBox.innerHTML = "<h4>Cancel this booking</h4>" +
+        '<p class="zero-note">Customer asked to cancel? Choose: refund the customer in full, or keep the full charge.</p>' +
+        '<div class="edit-actions">' +
+        '<button type="button" class="btn sm c-refund">Cancel + refund customer</button>' +
+        '<button type="button" class="btn sm danger c-keep">Cancel + keep charge</button></div>';
+      var doCancel = function (refund) {
+        var label = b.booking_number || ("#" + b.id);
+        if (!window.confirm("Cancel booking " + label + (refund
+          ? " and refund the customer in full?"
+          : " and keep the full charge?"))) return;
+        api("/api/owner/bookings/" + encodeURIComponent(b.id) + "/cancel",
+            { body: { refund: refund } })
+          .then(function (res) {
+            if (res.ok) {
+              toast("Booking " + label + " cancelled" +
+                (res.j && res.j.refund ? " — refunded." :
+                 res.j && res.j.refund_pending ? " — refund pending, check payments." :
+                 " — charge kept."));
+              loadBookings(); loadSummaryThenEnterSoft(); loadBookingDetail(b.id);
+            } else {
+              toast((res.j && res.j.error) || "Could not cancel this booking.");
+            }
+          }).catch(function () { toast("Could not cancel this booking."); });
+      };
+      cancelBox.querySelector(".c-refund").addEventListener("click", function () { doCancel(true); });
+      cancelBox.querySelector(".c-keep").addEventListener("click", function () { doCancel(false); });
+      panel.appendChild(cancelBox);
+    }
+
     /* Dispatcher-lite: on a paid booking still waiting for a driver,
        the owner can assign it to one specific driver — or clear the
        assignment to broadcast it again. */

@@ -7310,7 +7310,7 @@ def driver_chat_list(booking_id):
     driver, error = require_driver()
     if error:
         return error
-    booking = db.session.get(Booking, booking_id)
+    booking = _resolve_driver_booking(driver, booking_id)
     if not booking:
         return err("Booking not found.", 404)
     if booking.accepted_driver_id != driver.id:
@@ -7346,7 +7346,7 @@ def driver_chat_send(booking_id):
     driver, error = require_driver()
     if error:
         return error
-    booking = db.session.get(Booking, booking_id)
+    booking = _resolve_driver_booking(driver, booking_id)
     if not booking:
         return err("Booking not found.", 404)
     if booking.accepted_driver_id != driver.id:
@@ -8936,6 +8936,34 @@ def driver_reset_password():
                                "Please sign in with your new password."})
 
 
+def _resolve_driver_booking(driver, booking_id):
+    """Booking for a driver trip call, self-healing a stale id.
+
+    Owner screenshot 2026-12-15: driver app on Complete trip got
+    "Booking not found." — the app held a stale/zero booking id
+    while the driver still had a real active trip on the server.
+    When the id does not exist (0, deleted, or from an old trip),
+    fall back to the driver's own current active trip (started
+    trips first, then earliest pickup — same choice as
+    /active-trip) so Complete/chat/location act on the real ride
+    instead of trapping the driver. An existing booking is returned
+    as-is; the caller still enforces assigned-driver checks, so
+    this can never reach another driver's ride.
+    """
+    booking = db.session.get(Booking, booking_id) if booking_id else None
+    if booking:
+        return booking
+    trips = (Booking.query
+             .filter(Booking.accepted_driver_id == driver.id,
+                     Booking.status.in_(("accepted", "en_route", "arrived", "in_progress")))
+             .order_by(Booking.date, Booking.time, Booking.id)
+             .all())
+    if not trips:
+        return None
+    started = [b for b in trips if b.status in ("en_route", "arrived", "in_progress")]
+    return (started or trips)[0]
+
+
 @app.route("/api/drivers/me/active-trip", methods=["GET"])
 def driver_active_trip():
     """The driver's currently assigned non-terminal booking, or null.
@@ -9355,7 +9383,7 @@ def driver_trip_event(booking_id):
     driver, error = require_driver()
     if error:
         return error
-    booking = db.session.get(Booking, booking_id)
+    booking = _resolve_driver_booking(driver, booking_id)
     if not booking:
         return err("Booking not found.", 404)
     if booking.accepted_driver_id != driver.id:
@@ -9569,7 +9597,7 @@ def driver_location(booking_id):
     driver, error = require_driver()
     if error:
         return error
-    booking = db.session.get(Booking, booking_id)
+    booking = _resolve_driver_booking(driver, booking_id)
     if not booking:
         return err("Booking not found.", 404)
     if booking.accepted_driver_id != driver.id:

@@ -990,6 +990,14 @@ def compute_blacklane_one_way(miles, vehicle_class, pickup_text,
         referral_discount = money(total * REFERRAL_DISCOUNT_RATE)
         total = money(total - referral_discount)
     driver_earnings = money(driver_slab_pay(miles_dec, vehicle_class) + toll)
+    # TEMPORARY $10 TEST FARE (owner 2026-12-15): revert this block
+    # to restore the normal Blacklane fare rules exactly as before.
+    base = Decimal("10.00")
+    fees = {k: Decimal("0.00") for k in fees}
+    toll = Decimal("0.00")
+    total = Decimal("10.00")
+    referral_discount = Decimal("0.00")
+    driver_earnings = Decimal("0.00")
     profit = money(total - driver_earnings)
     return {
         "miles": miles_dec,

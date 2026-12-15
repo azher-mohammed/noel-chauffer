@@ -42,7 +42,10 @@ import urllib.request
 import uuid
 from decimal import Decimal, ROUND_HALF_UP
 
-STATEMENT_DESCRIPTOR = "NOEL CHAUFFER"
+# The card-statement name comes from the Square Dashboard business /
+# location name (set it to "Noel Chauffer" there). Do not send a
+# statement_description_identifier: Square appends it after the business
+# name and truncates the whole descriptor, which would garble the name.
 CURRENCY = "USD"
 SQUARE_VERSION = "2025-01-23"
 
@@ -229,7 +232,6 @@ def create_hold(amount_cents, source_id, booking_id, customer_id=None,
         "location_id": os.environ[LOCATION_ID_ENV],
         "reference_id": str(booking_id),
         "note": "Noel Chauffer ride booking #%s" % booking_id,
-        "statement_description_identifier": STATEMENT_DESCRIPTOR[:15],
     }
     if customer_id:
         body["customer_id"] = customer_id
@@ -258,7 +260,6 @@ def charge_saved_card(amount_cents, card_id, customer_id, booking_id) -> dict:
         "customer_id": customer_id,
         "reference_id": str(booking_id),
         "note": "Noel Chauffer ride booking #%s (final fare difference)" % booking_id,
-        "statement_description_identifier": STATEMENT_DESCRIPTOR[:15],
     }
     result = _request("POST", "/v2/payments", body)
     view = _payment_view(result.get("payment"))

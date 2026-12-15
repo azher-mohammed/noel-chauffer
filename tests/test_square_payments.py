@@ -101,6 +101,34 @@ class SquareCase(unittest.TestCase):
             pay = app_module._latest_payment(b["id"])
             self.assertEqual(pay.status, "captured")
 
+    def test_no_statement_identifier_garbles_business_name(self):
+        # Statement name is the Square Dashboard business/location name
+        # ("Noel Chauffer"); an identifier would be appended and truncated.
+        square_fake.uninstall()
+        bodies = []
+        def fake_request(method, path, body=None):
+            bodies.append(body)
+            return {"payment": {"id": "pay_1", "status": "COMPLETED",
+                                "amount_money": {"amount": 1000},
+                                "approved_money": {"amount": 1000},
+                                "card_details": {"card": {}}}}
+        env = {"SQUARE_ACCESS_TOKEN": "test-token",
+               "SQUARE_APPLICATION_ID": "sq0idp-test",
+               "SQUARE_LOCATION_ID": "LTEST",
+               "SQUARE_ENVIRONMENT": "production"}
+        try:
+            with mock.patch.dict(os.environ, env), \
+                    mock.patch.object(square_payments, "_request",
+                                      side_effect=fake_request):
+                square_payments.create_hold(1000, "cnon:test", 1)
+                square_payments.charge_saved_card(
+                    1000, "ccof:test", "cus_1", 1)
+        finally:
+            square_fake.install()
+        self.assertEqual(len(bodies), 2)
+        for body in bodies:
+            self.assertNotIn("statement_description_identifier", body)
+
     def test_unconfigured_refuses(self):
         square_fake.uninstall()
         try:

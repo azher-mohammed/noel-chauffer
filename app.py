@@ -11222,32 +11222,6 @@ def owner_test_dispatch(booking_id):
                     "tracking_url": f"/?booking={booking.id}"})
 
 
-
-@app.route("/api/_tmp_dummy_booking_20261215", methods=["POST"])
-def _tmp_dummy_booking():
-    if request.headers.get("X-Tmp-Token") != "66e246e0214d67b6da3d3a052cf0cdfb":
-        return err("Not found.", 404)
-    driver = (Driver.query.filter(func.lower(Driver.name).like("%azher%")).first())
-    if not driver:
-        return err("Azher driver not found.", 404)
-    from zoneinfo import ZoneInfo
-    pickup_dt = datetime.now(ZoneInfo("America/New_York")) + timedelta(hours=2)
-    booking = Booking(customer_name="Dummy Test", phone="555-0100", email="dummy@example.com",
-        pickup="350 5th Ave, New York, NY 10118, United States",
-        dropoff="360 5th Ave, New York, NY 10001, United States",
-        date=pickup_dt.strftime("%Y-%m-%d"), time=pickup_dt.strftime("%H:%M"),
-        passengers=1, ride_type="one_way", toll=Decimal("0.00"), miles=Decimal("0.10"),
-        vehicle_class="sedan", status="offered", assigned_driver_id=driver.id,
-        fare_total=Decimal("0.00"), driver_earnings=Decimal("0.00"),
-        gratuity=Decimal("0.00"), booking_fee=Decimal("0.00"),
-        fare=Decimal("0.00"), tax=Decimal("0.00"))
-    db.session.add(booking); db.session.flush()
-    _ensure_booking_code(booking)
-    db.session.add(Payment(booking_id=booking.id, amount=Decimal("0.00"), status="succeeded", test=True, last4=None, stripe_test_id="pi_test_" + secrets.token_hex(8)))
-    add_event(booking.id, "booking_assigned", f"Dummy test booking #{booking.id} assigned to {driver.name}.")
-    db.session.commit()
-    return jsonify({"booking_id": booking.id, "booking_number": booking_number_for(booking), "driver": driver.name, "status": booking.status, "date": booking.date, "time": booking.time})
-
 @app.route("/api/owner/payouts", methods=["GET"])
 def owner_payouts():
     """Per-driver, per-week payout totals. Owner PIN session required.

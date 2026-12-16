@@ -13296,6 +13296,149 @@ def owner_driver_photo(driver_id):
                         driver.profile_photo_hash)
 
 
+
+# --- Owner delete controls (owner order 2026-12-16) -------------------
+# Azher deletes chat / a driver / driver documents himself from the
+# owner app. Every delete needs the owner session AND the PIN typed
+# again in the JSON body (require_owner_pin, same as clear-drivers).
+
+def _delete_photo_file_if_unreferenced(rel_path):
+    """Delete R2 + disk copy only when no remaining row uses the
+    content-addressed path (same bytes can be shared). Never raises."""
+    if not rel_path:
+        return
+    try:
+        still = (DriverDocument.query.filter_by(file_path=rel_path).first()
+                 or Driver.query.filter_by(profile_photo_path=rel_path).first())
+        if still:
+            return
+        cfg = _r2_config(); client = _r2_client()
+        if cfg is not None and client is not None:
+            try:
+                client.delete_object(Bucket=cfg["bucket"], Key=rel_path)
+            except Exception as exc:
+                log.warning("R2 delete failed for %s: %s", rel_path, exc)
+        abs_path = _disk_photo_abs_path(rel_path)
+        if abs_path and os.path.isfile(abs_path):
+            os.remove(abs_path)
+    except Exception as exc:
+        log.warning("photo file delete failed for %s: %s", rel_path, exc)
+
+
+def _owner_delete_gate():
+    error = require_owner()
+    if error:
+        return error
+    return require_owner_pin()
+
+
+@app.route("/api/owner/chat", methods=["DELETE"])
+def owner_delete_all_chat():
+    error = _owner_delete_gate()
+    if error:
+        return error
+    deleted = ChatMessage.query.delete(synchronize_session=False)
+    db.session.commit()
+    log.info("owner deleted all chat messages: %s", deleted)
+    return jsonify({"ok": True, "deleted": deleted})
+
+
+@app.route("/api/owner/chat/<int:booking_id>", methods=["DELETE"])
+def owner_delete_booking_chat(booking_id):
+    error = _owner_delete_gate()
+    if error:
+        return error
+    deleted = (ChatMessage.query.filter_by(booking_id=booking_id)
+               .delete(synchronize_session=False))
+    db.session.commit()
+    log.info("owner deleted chat for booking %s: %s", booking_id, deleted)
+    return jsonify({"ok": True, "deleted": deleted})
+
+
+@app.route("/api/owner/drivers/<int:driver_id>/documents/<int:doc_id>",
+           methods=["DELETE"])
+def owner_delete_driver_document(driver_id, doc_id):
+    error = _owner_delete_gate()
+    if error:
+        return error
+    doc = DriverDocument.query.filter_by(id=doc_id, driver_id=driver_id).first()
+    if not doc:
+        return err("Document not found.", 404)
+    rel_path, doc_type = doc.file_path, doc.doc_type
+    db.session.delete(doc)
+    db.session.commit()
+    _delete_photo_file_if_unreferenced(rel_path)
+    log.info("owner deleted document %s (%s) of driver %s",
+             doc_id, doc_type, driver_id)
+    return jsonify({"ok": True, "deleted": 1, "document_id": doc_id})
+
+
+@app.route("/api/owner/drivers/<int:driver_id>/documents",
+           methods=["DELETE"])
+def owner_delete_driver_documents(driver_id):
+    error = _owner_delete_gate()
+    if error:
+        return error
+    if not db.session.get(Driver, driver_id):
+        return err("Driver not found.", 404)
+    docs = DriverDocument.query.filter_by(driver_id=driver_id).all()
+    paths = [d.file_path for d in docs]
+    for doc in docs:
+        db.session.delete(doc)
+    db.session.commit()
+    for rel_path in paths:
+        _delete_photo_file_if_unreferenced(rel_path)
+    log.info("owner deleted all documents of driver %s: %s",
+             driver_id, len(docs))
+    return jsonify({"ok": True, "deleted": len(docs)})
+
+
+@app.route("/api/owner/drivers/<int:driver_id>", methods=["DELETE"])
+def owner_delete_driver(driver_id):
+    """Delete one driver + documents. Bookings are kept (driver links
+    nulled) and a RemovedDriver snapshot is left for Restore, same as
+    clear-drivers. Refused while the driver has an active ride."""
+    error = _owner_delete_gate()
+    if error:
+        return error
+    driver = db.session.get(Driver, driver_id)
+    if not driver:
+        return err("Driver not found.", 404)
+    active = (Booking.query
+              .filter(Booking.status.in_(ACTIVE_TRIP_STATUSES))
+              .filter(db.or_(Booking.accepted_driver_id == driver_id,
+                             Booking.assigned_driver_id == driver_id))
+              .first())
+    if active:
+        return err("This driver has an active ride. Finish or cancel "
+                   "the ride first, then delete the driver.", 409)
+    if (PayoutRequest.query.filter_by(driver_id=driver_id).first()
+            or InstantPayout.query.filter_by(driver_id=driver_id).first()):
+        return err("This driver has payout records, so the driver "
+                   "cannot be deleted. Delete the documents instead.", 409)
+    PasswordResetToken.query.filter_by(driver_id=driver_id).delete(
+        synchronize_session=False)
+    paths = [d.file_path for d in driver.documents]
+    paths.append(driver.profile_photo_path)
+    documents = len(driver.documents)
+    name = driver.name
+    Booking.query.filter_by(accepted_driver_id=driver_id).update(
+        {"accepted_driver_id": None}, synchronize_session=False)
+    Booking.query.filter_by(assigned_driver_id=driver_id).update(
+        {"assigned_driver_id": None}, synchronize_session=False)
+    BookingExclusion.query.filter_by(driver_id=driver_id).delete(
+        synchronize_session=False)
+    _snapshot_removed_driver(driver, "single")
+    db.session.delete(driver)
+    db.session.commit()
+    for rel_path in paths:
+        _delete_photo_file_if_unreferenced(rel_path)
+    log.info("owner deleted driver %s (%s), documents %s",
+             driver_id, name, documents)
+    return jsonify({"ok": True, "deleted": 1, "driver_id": driver_id,
+                    "documents_deleted": documents})
+
+
 @app.route("/api/owner/migrate-photos-to-disk", methods=["POST"])
 def owner_migrate_photos_to_disk():
     """One-time copy of the stored photo BLOBs to the disk store

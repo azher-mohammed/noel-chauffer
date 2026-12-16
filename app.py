@@ -9124,7 +9124,9 @@ def register_driver():
 @app.route("/api/drivers/me/documents", methods=["POST"])
 def driver_reupload_document():
     """Re-upload ONE document for a signed-in driver (owner decision
-    2026-11-19): the renewal path for an expired or expiring document.
+    2026-11-19; edit-any-time incl. profile picture 2026-12-16): the
+    renewal path for an expired or expiring document, and the edit
+    path for any document the driver wants to change.
     The same checks as registration run — duplicate-file hash, photo
     sanity, and a valid future expiry date — and the stored row is
     replaced. The expiry block lifts AUTOMATICALLY: it is computed
@@ -9135,9 +9137,8 @@ def driver_reupload_document():
     if error:
         return error
     doc_type = (request.form.get("doc_type") or "").strip()
-    required = [t for t in required_docs_for(driver.state or "New York",
-                                             getattr(driver, "city", None))
-                if t != "profile_picture"]
+    required = required_docs_for(driver.state or "New York",
+                                 getattr(driver, "city", None))
     if doc_type not in required:
         return err("Unknown document type.")
     label = ALL_DOC_LABELS.get(doc_type, doc_type)
@@ -9149,6 +9150,30 @@ def driver_reupload_document():
     if upload_error:
         return upload_error
     data, mime, original_name = parsed
+    if doc_type == "profile_picture":
+        # The profile photo lives on the driver row, not in
+        # DriverDocument. Same passport-style + blank checks as
+        # registration, then replace it in place.
+        shape_error = _profile_photo_error(data)
+        if shape_error:
+            return err(shape_error)
+        if _blank_photo_error(data):
+            return err("Your Profile Picture photo looks blank or unreadable — "
+                       "please upload a clear photo of yourself.")
+        driver.profile_photo = data
+        driver.profile_photo_mime = mime
+        driver.profile_photo_hash = hashlib.sha256(data).hexdigest()
+        driver.profile_photo_path = save_photo_to_disk("profile", data, mime)
+        db.session.commit()
+        return jsonify({
+            "document": {
+                "doc_type": "profile_picture",
+                "label": label,
+                "expires_on": None,
+                "review_status": "pending",
+            },
+            "expiry_blocked": is_driver_expiry_blocked(driver),
+        })
     # Photo sanity for document images (PDFs skip it), same as
     # registration.
     if mime != "application/pdf":

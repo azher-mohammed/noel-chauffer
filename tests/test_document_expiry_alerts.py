@@ -444,13 +444,58 @@ class ExpiryAlertsCase(unittest.TestCase):
         resp = self.register()
         self.assertEqual(resp.status_code, 201)
         token = resp.get_json()["token"]
-        data = {"doc_type": "profile_picture",
+        data = {"doc_type": "not_a_document",
                 "document": (io.BytesIO(photo_factory.doc_photo()),
                              "photo.png")}
         r = self.client.post("/api/drivers/me/documents", data=data,
                              content_type="multipart/form-data",
                              headers=self.driver_headers(token))
         self.assertEqual(r.status_code, 400)
+
+    def test_edit_healthy_document_any_time(self):
+        # Owner order 2026-12-16: a driver can edit a Completed,
+        # not-expired document too (the app Edit button), not only
+        # an expired/expiring one.
+        resp = self.register()
+        self.assertEqual(resp.status_code, 201)
+        token = resp.get_json()["token"]
+        data = {"doc_type": "tlc_license",
+                "expiry_tlc_license": FUTURE,
+                "document": (io.BytesIO(photo_factory.doc_photo()),
+                             "tlc-new.png")}
+        r = self.client.post("/api/drivers/me/documents", data=data,
+                             content_type="multipart/form-data",
+                             headers=self.driver_headers(token))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True)[:300])
+        self.assertEqual(r.get_json()["document"]["doc_type"], "tlc_license")
+
+    def test_edit_profile_picture(self):
+        # Owner order 2026-12-16: the profile picture is editable
+        # from the driver app like every other document.
+        resp = self.register()
+        self.assertEqual(resp.status_code, 201)
+        driver_id = resp.get_json()["driver"]["id"]
+        token = resp.get_json()["token"]
+        new_photo = photo_factory.jpeg(600, 800, color=(20, 120, 60))
+        # Make it non-blank: overlay a darker block.
+        from PIL import ImageDraw
+        img = Image.open(io.BytesIO(new_photo))
+        ImageDraw.Draw(img).rectangle([100, 100, 500, 400], fill=(10, 10, 10))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG")
+        new_photo = buf.getvalue()
+        data = {"doc_type": "profile_picture",
+                "document": (io.BytesIO(new_photo), "photo.jpg")}
+        r = self.client.post("/api/drivers/me/documents", data=data,
+                             content_type="multipart/form-data",
+                             headers=self.driver_headers(token))
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True)[:300])
+        with app_module.app.app_context():
+            driver = app_module.db.session.get(app_module.Driver, driver_id)
+            self.assertEqual(driver.profile_photo, new_photo)
+            self.assertEqual(
+                driver.profile_photo_hash,
+                hashlib.sha256(new_photo).hexdigest())
 
     # -- owner endpoints ------------------------------------------------------
     def test_owner_expiring_documents_endpoint(self):

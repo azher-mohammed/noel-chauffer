@@ -1103,6 +1103,61 @@
   }
   FILE_FIELDS.forEach(bindFilePreview);
 
+
+  /* ---------- Photo preparation before upload ----------
+     Phone photos are often HEIC or over the server's 5MB-per-file
+     limit (7 of them can also pass the total request limit), and
+     registration then failed with no useful message (a real driver,
+     2026-12-15: "unable to complete your request"). Every image is
+     therefore re-encoded here as a JPEG no wider/taller than 1800px
+     before it is sent -- Safari can decode its own HEIC photos, so
+     this also converts them. PDFs and already-small JPG/PNG/WebP
+     files go as picked. If a photo cannot be decoded here and is
+     not already an acceptable file, the driver is told which
+     document to re-pick instead of getting a server error. */
+  function prepareUploadFile(file, label) {
+    return new Promise(function (resolve) {
+      var name = (file && file.name) || "";
+      var ext = name.slice(name.lastIndexOf(".")).toLowerCase();
+      var isPdf = (file && file.type === "application/pdf") || ext === ".pdf";
+      var acceptable = [".jpg", ".jpeg", ".png", ".webp"].indexOf(ext) !== -1;
+      if (!file || isPdf || (acceptable && file.size <= 2500000)) {
+        resolve({ data: file, name: name || "photo.jpg" });
+        return;
+      }
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        try {
+          var scale = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
+          var canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(function (blob) {
+            if (blob && blob.size <= 5000000) {
+              resolve({ data: blob, name: "photo.jpg" });
+            } else if (acceptable && file.size <= 5000000) {
+              resolve({ data: file, name: name });
+            } else {
+              resolve({ error: "Your " + label + " photo is too large — please choose a smaller photo and try again." });
+            }
+          }, "image/jpeg", 0.82);
+        } catch (e) {
+          if (acceptable && file.size <= 5000000) resolve({ data: file, name: name });
+          else resolve({ error: "Your " + label + " photo could not be read — please choose a JPG or PNG photo (a screenshot of the document works) and try again." });
+        }
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        if (acceptable && file.size <= 5000000) resolve({ data: file, name: name });
+        else resolve({ error: "Your " + label + " photo could not be read — please choose a JPG or PNG photo (a screenshot of the document works) and try again." });
+      };
+      img.src = url;
+    });
+  }
+
   /* ---------- Registration ---------- */
   /* Passport-style profile-photo pre-check (owner decision
      2026-11-17): portrait orientation and a minimum size, so a
@@ -1238,9 +1293,9 @@
   /* Map a registration server error to the document item(s) it is
      about, and mark them red. Only document errors map: "Missing
      document: ..." (labels), "Profile photo ..." (the profile
-     photo), and the upload checks, which start with the multipart
-     field name ("<field> must be one of: ...", "<field> exceeds
-     the 5MB limit.", "<field> is empty."). Anything else — plate,
+     photo), and the upload checks, which name the document by its
+     label ("Your DMV driving license photo is too large ...").
+     Anything else — plate,
      password, network, generic — maps to nothing, so no document
      is ever marked red for a non-document error. */
   function markDocErrorsFromServer(message, requiredFields) {
@@ -1433,9 +1488,32 @@
     if (state.pendingReferralCode) {
       fd.append("referral_code", state.pendingReferralCode);
     }
-    requiredFields.forEach(function (field) {
+    var btn = $("register-submit");
+    btn.disabled = true;
+    btn.textContent = "Preparing photos\u2026";
+    var fileJobs = requiredFields.map(function (field) {
       var input = $("file-" + field);
-      if (input && input.files && input.files[0]) fd.append(field, input.files[0]);
+      var picked = input && input.files && input.files[0];
+      return picked
+        ? prepareUploadFile(picked, DOC_LABELS[field] || "document")
+            .then(function (prepared) { return { field: field, prepared: prepared }; })
+        : Promise.resolve(null);
+    });
+    Promise.all(fileJobs).then(function (results) {
+    var failed = null;
+    results.forEach(function (r) {
+      if (!r) return;
+      if (r.prepared.error) { failed = r; return; }
+      fd.append(r.field, r.prepared.data, r.prepared.name);
+    });
+    if (failed) {
+      btn.disabled = false;
+      btn.textContent = "Complete registration";
+      err.textContent = failed.prepared.error;
+      markDocItemError(failed.field, failed.prepared.error);
+      return;
+    }
+    requiredFields.forEach(function (field) {
       /* Expiry date for documents that have one (owner decision
          2026-11-19): sent as expiry_<doc_type>. The server rejects
          a past date, so an expired document never registers. */
@@ -1448,8 +1526,6 @@
         if (docType) fd.append("expiry_" + docType, expiryInput.value);
       }
     });
-    var btn = $("register-submit");
-    btn.disabled = true;
     btn.textContent = "Registering…";
     fetch("/api/drivers/register", { method: "POST", body: fd })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
@@ -1473,6 +1549,7 @@
         btn.textContent = "Complete registration";
         err.textContent = "Could not reach the service. Please check your connection and try again.";
       });
+    });
     }
   });
 
@@ -3329,17 +3406,23 @@
     errEl.textContent = "";
     var file = fileInput && fileInput.files && fileInput.files[0];
     if (!file) { errEl.textContent = "Please choose a document photo to upload."; return; }
-    var fd = new FormData();
-    fd.append("doc_type", docType);
-    fd.append("document", file);
-    if (hasExpiry) {
-      if (!dateInput || !dateInput.value) {
-        errEl.textContent = "Please enter the expiry date as printed on the document.";
-        return;
-      }
-      fd.append("expiry_" + docType, dateInput.value);
+    if (hasExpiry && (!dateInput || !dateInput.value)) {
+      errEl.textContent = "Please enter the expiry date as printed on the document.";
+      return;
     }
     btn.disabled = true;
+    btn.textContent = "Preparing photo…";
+    prepareUploadFile(file, "document").then(function (prepared) {
+    if (prepared.error) {
+      errEl.textContent = prepared.error;
+      btn.disabled = false;
+      btn.textContent = "Upload new document";
+      return;
+    }
+    var fd = new FormData();
+    fd.append("doc_type", docType);
+    fd.append("document", prepared.data, prepared.name);
+    if (hasExpiry) fd.append("expiry_" + docType, dateInput.value);
     btn.textContent = "Uploading…";
     fetch("/api/drivers/me/documents", { method: "POST", headers: authHeaders(), body: fd })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
@@ -3357,6 +3440,7 @@
         btn.disabled = false;
         btn.textContent = "Upload new document";
       });
+    });
   }
 
   /* ---------- Profile ---------- */

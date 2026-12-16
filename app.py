@@ -127,6 +127,15 @@ if database_url.startswith("postgres://"):
     database_url = database_url.replace("postgres://", "postgresql://", 1)
 app.config["SQLALCHEMY_DATABASE_URI"] = database_url
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+# Neon (serverless Postgres) closes idle connections and Render free
+# sleeps: without pre-ping the first request after idle reuses a dead
+# pooled connection and 500s ("unable to complete your request" --
+# a real driver hit this registering, 2026-12-15). Pre-ping checks
+# the connection before use and transparently reconnects.
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+    "pool_pre_ping": True,
+    "pool_recycle": 300,
+}
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024  # 5MB/file enforced per file below
 
 SECRET_KEY = os.environ.get("SECRET_KEY")
@@ -4757,7 +4766,24 @@ def _static_image_cache(resp):
 @app.errorhandler(HTTPException)
 def _http_error(e):
     if request.path.startswith("/api/"):
+        if e.code == 413:
+            return jsonify({"error": (
+                "Your photos are too large together — please choose "
+                "smaller photos and try again.")}), 413
         return jsonify({"error": e.description}), e.code
+    return e
+
+
+@app.errorhandler(500)
+def _server_error(e):
+    """API 500s answer in plain words, never Werkzeug's default
+    "unable to complete your request" (a registering driver was
+    shown exactly that, 2026-12-15, with no next step)."""
+    if request.path.startswith("/api/"):
+        log.exception("unhandled server error on %s", request.path)
+        return jsonify({"error": (
+            "Something went wrong on our side — please wait a moment "
+            "and try again. Your details are still filled in.")}), 500
     return e
 
 
@@ -8542,17 +8568,40 @@ def start_r2_auto_migrate():
     return True
 
 
+def _upload_label(field_name):
+    """Driver-facing name for an upload field (never the raw field)."""
+    if field_name == "profile_photo":
+        return ALL_DOC_LABELS.get("profile_picture", "Profile Picture")
+    doc_type = DOC_FIELD_MAP.get(field_name)
+    if doc_type:
+        return ALL_DOC_LABELS.get(doc_type, doc_type)
+    return "Document"
+
+
 def _validate_upload(storage, allowed_exts, field_name):
-    """Return (bytes, mime, original_name) or an error response tuple."""
+    """Return (bytes, mime, original_name) or an error response tuple.
+
+    Errors name the document in the driver's words and say what to do
+    (a raw "doc_dmv_license exceeds the 5MB limit" told a real driver
+    nothing). The web form shrinks phone photos before upload, so
+    these are the fallback for older clients."""
+    label = _upload_label(field_name)
     data = storage.read()
     if len(data) > MAX_FILE_BYTES:
-        return None, err(f"{field_name} exceeds the 5MB limit.")
+        return None, err(
+            f"Your {label} photo is too large — please choose a "
+            "smaller photo (under 5MB) and try again.")
     if len(data) == 0:
-        return None, err(f"{field_name} is empty.")
+        return None, err(
+            f"Your {label} photo is empty — please choose the photo "
+            "again and try again.")
     filename = storage.filename or ""
     ext = os.path.splitext(filename)[1].lower()
     if ext not in allowed_exts:
-        return None, err(f"{field_name} must be one of: {', '.join(sorted(allowed_exts))}.")
+        return None, err(
+            f"Your {label} photo is not a JPG or PNG — please choose "
+            "a JPG or PNG photo (a screenshot of the document works) "
+            "and try again.")
     return (data, storage.mimetype or "application/octet-stream", filename), None
 
 

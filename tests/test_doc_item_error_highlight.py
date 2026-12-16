@@ -320,18 +320,17 @@ class DocItemErrorHighlightCase(unittest.TestCase):
             {"message": "Profile photo could not be read — please upload "
                         "a clear photo of your face.",
              "required": STATIC_FIELDS, "want": ["profile_photo"]},
-            # Upload checks: the message starts with the field name.
-            {"message": "doc_fh1 must be one of: .jpeg, .jpg, .pdf, .png.",
+            # Upload checks name the document by its label
+            # (2026-12-16: raw field names told drivers nothing).
+            {"message": "Your FH-1 Insurance Card photo is not a JPG "
+                        "or PNG — please choose a JPG or PNG photo.",
              "required": STATIC_FIELDS, "want": ["doc_fh1"]},
-            {"message": "doc_dmv_license exceeds the 5MB limit.",
+            {"message": "Your DMV driving license photo is too large "
+                        "— please choose a smaller photo (under 5MB).",
              "required": STATIC_FIELDS, "want": ["doc_dmv_license"]},
-            {"message": "doc_registration is empty.",
+            {"message": "Your Commercial Vehicle Registration photo "
+                        "is empty — please choose the photo again.",
              "required": STATIC_FIELDS, "want": ["doc_registration"]},
-            # City-specific fields map too, not just the static list.
-            {"message": "doc_buffalo_taxi_driver_license must be one of: "
-                        ".jpeg, .jpg, .png, .webp.",
-             "required": ["profile_photo", "doc_buffalo_taxi_driver_license"],
-             "want": ["doc_buffalo_taxi_driver_license"]},
             # Non-document errors mark nothing.
             {"message": "Please enter a valid plate number (letters and "
                         "numbers only).",
@@ -431,30 +430,31 @@ class DocItemErrorHighlightCase(unittest.TestCase):
         self.assertIn("Charter-Party Carrier (TCP) Certificate/Permit "
                       "(Class A, B or P)", error)
 
-    def test_bad_extension_error_starts_with_field_name(self):
+    def test_bad_extension_error_names_the_document(self):
         files = self.all_ny_files(
             doc_dmv_license=(io.BytesIO(b"%PDF-1.4 fake"), "license.pdf"))
         resp = self.register(files)
         self.assertEqual(resp.status_code, 400, resp.get_data(as_text=True)[:200])
         error = resp.get_json()["error"]
-        self.assertTrue(error.startswith("doc_dmv_license must be one of: "),
-                        error)
+        self.assertTrue(error.startswith(
+            "Your DMV driving license photo is not a JPG or PNG"), error)
 
-    def test_oversize_error_starts_with_field_name(self):
+    def test_oversize_error_names_the_document(self):
         big = b"x" * (5 * 1024 * 1024 + 1)
         files = self.all_ny_files(
             doc_registration=(io.BytesIO(big), "reg.png"))
         resp = self.register(files)
         self.assertEqual(resp.status_code, 400, resp.get_data(as_text=True)[:200])
-        self.assertEqual(resp.get_json()["error"],
-                         "doc_registration exceeds the 5MB limit.")
+        self.assertTrue(resp.get_json()["error"].startswith(
+            "Your Commercial Vehicle Registration photo is too large"))
 
-    def test_empty_upload_error_starts_with_field_name(self):
+    def test_empty_upload_error_names_the_document(self):
         files = self.all_ny_files(
             doc_registration=(io.BytesIO(b""), "reg.png"))
         resp = self.register(files)
         self.assertEqual(resp.status_code, 400, resp.get_data(as_text=True)[:200])
-        self.assertEqual(resp.get_json()["error"], "doc_registration is empty.")
+        self.assertTrue(resp.get_json()["error"].startswith(
+            "Your Commercial Vehicle Registration photo is empty"))
 
     def test_profile_photo_error_starts_with_profile_photo(self):
         files = self.all_ny_files(

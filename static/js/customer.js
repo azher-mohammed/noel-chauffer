@@ -1990,7 +1990,7 @@
               });
               state.squarePayments.googlePay(gReq).then(function (googlePay) {
                 show($("pay-google-pay"));
-                return googlePay.attach("#pay-google-pay", { buttonColor: "black", buttonType: "long" }).then(function () {
+                return googlePay.attach("#pay-google-pay", { buttonColor: "black", buttonType: "long", buttonSizeMode: "fill", buttonRadius: 8 }).then(function () {
                   document.getElementById("pay-google-pay").addEventListener("click", function (event) {
                     event.preventDefault();
                     googlePay.tokenize().then(function (result) {

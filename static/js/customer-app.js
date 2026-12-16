@@ -1819,7 +1819,7 @@
               });
               state.squarePayments.googlePay(gReq).then(function (googlePay) {
                 show($("ca-pay-google-pay"));
-                return googlePay.attach("#ca-pay-google-pay", { buttonColor: "black", buttonType: "long" }).then(function () {
+                return googlePay.attach("#ca-pay-google-pay", { buttonColor: "black", buttonType: "long", buttonSizeMode: "fill", buttonRadius: 8 }).then(function () {
                   document.getElementById("ca-pay-google-pay").addEventListener("click", function (event) {
                     event.preventDefault();
                     googlePay.tokenize().then(function (result) {

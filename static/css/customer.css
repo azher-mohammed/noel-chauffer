@@ -1202,9 +1202,14 @@ html[dir="rtl"] .noel-lang-search { text-align: right; }
 .section .airport-body h1 { font-size: 25px; font-weight: 500; margin: 0 0 6px; line-height: 1.25; }
 .app-band h1 { font-size: 29px; font-weight: 500; margin: 0 0 8px; line-height: 1.25; }
 
-/* Apple Pay button (Square: no attach(); own button, tokenize on click) */
-.apple-pay-btn { -webkit-appearance: -apple-pay-button; -apple-pay-button-type: buy; -apple-pay-button-style: black; display: block; width: 100%; height: 48px; margin: 12px 0; border: 0; border-radius: 8px; cursor: pointer; }
+/* Apple Pay / Google Pay buttons: exactly the same shape and size
+   (owner 2026-12-15) — full width, 48px tall, 8px radius. Google
+   Pay is attached with buttonSizeMode "fill" + buttonRadius 8 so
+   Square's rendered button fills this box instead of its own
+   smaller static size. */
+.apple-pay-btn { -webkit-appearance: -apple-pay-button; -apple-pay-button-type: buy; -apple-pay-button-style: black; display: block; width: 100%; height: 48px; margin: 12px 0; border: 0; border-radius: 8px; cursor: pointer; box-sizing: border-box; }
 .apple-pay-btn.hidden { display: none !important; }
 
-.google-pay-btn { display: block; width: 100%; min-height: 48px; margin: 12px 0; cursor: pointer; }
+.google-pay-btn { display: block; width: 100%; height: 48px; margin: 12px 0; border-radius: 8px; overflow: hidden; cursor: pointer; box-sizing: border-box; }
+.google-pay-btn > div, .google-pay-btn iframe { width: 100% !important; height: 48px !important; border-radius: 8px; }
 .google-pay-btn.hidden { display: none !important; }

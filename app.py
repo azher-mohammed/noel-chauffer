@@ -3366,6 +3366,32 @@ with app.app_context():
                     "review_status VARCHAR(20) DEFAULT 'approved'"))
     except Exception as exc:  # logged, never fatal at startup
         log.warning("driver portal column check failed: %s", exc)
+    # ONE-TIME owner dummy dispatch 2026-12-18: NC-266362 to Azher
+    # driver only, $0 test payment, no real charge. Idempotent:
+    # only acts while awaiting_payment. Remove after verified.
+    try:
+        _dummy = Booking.query.filter_by(
+            booking_code="NC-266362", status="awaiting_payment").first()
+        if _dummy is not None:
+            _azher = (Driver.query.filter(
+                func.lower(Driver.name).like("%azher%"))
+                .order_by(Driver.id).first())
+            if _azher is not None:
+                db.session.add(Payment(
+                    booking_id=_dummy.id, amount=Decimal("0.00"),
+                    status="succeeded", test=True, last4=None,
+                    stripe_test_id="pi_test_dummy266362"))
+                _dummy.assigned_driver_id = _azher.id
+                _dummy.status = "offered"
+                db.session.add(BookingEvent(
+                    booking_id=_dummy.id, type="payment_received",
+                    message="TEST dummy dispatch by owner: no real "
+                            "payment taken; offered to Azher only."))
+                db.session.commit()
+                log.warning("dummy NC-266362 offered to driver %s", _azher.id)
+    except Exception as exc:
+        db.session.rollback()
+        log.warning("dummy dispatch failed: %s", exc)
 
 # --------------------------------------------------------------- helpers ---
 

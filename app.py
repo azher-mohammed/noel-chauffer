@@ -3367,6 +3367,39 @@ with app.app_context():
     except Exception as exc:  # logged, never fatal at startup
         log.warning("driver portal column check failed: %s", exc)
 
+    # ONE-TIME 2026-12-18 owner order: delete remaining awaiting_payment
+    # bookings with no real (non-test, >$0) payment. Remove after verified.
+    try:
+        _real_ids = {r[0] for r in db.session.query(Payment.booking_id).filter(
+            Payment.test.is_(False), Payment.amount > 0).all()}
+        _victims = [_b for _b in Booking.query.filter_by(
+            status="awaiting_payment").all() if _b.id not in _real_ids]
+        for _b in _victims:
+            BookingExclusion.query.filter_by(booking_id=_b.id).delete()
+            EmergencyCancel.query.filter_by(booking_id=_b.id).delete()
+            DriverReferralCredit.query.filter_by(booking_id=_b.id).delete()
+            OutboxMessage.query.filter_by(booking_id=_b.id).update(
+                {"booking_id": None})
+            ReferralCode.query.filter_by(issued_booking_id=_b.id).update(
+                {"issued_booking_id": None})
+            Booking.query.filter_by(paired_booking_id=_b.id).update(
+                {"paired_booking_id": None})
+            db.session.delete(_b)
+        if _victims:
+            db.session.commit()
+            log.warning("deleted %d awaiting_payment bookings", len(_victims))
+    except Exception as exc:
+        db.session.rollback()
+        log.warning("awaiting_payment cleanup failed: %s", exc)
+
+
+@app.route("/api/_counts-20261218b-x7k2", methods=["GET"])
+def _temp_counts_20261218b():
+    by_status = {}
+    for b in Booking.query.all():
+        by_status[b.status] = by_status.get(b.status, 0) + 1
+    return jsonify({"total_bookings": Booking.query.count(),
+                    "by_status": by_status}), 200
 
 
 # --------------------------------------------------------------- helpers ---

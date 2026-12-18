@@ -4829,6 +4829,11 @@ def home():
 
 @app.route("/driver")
 def driver_page():
+    ua = request.headers.get("User-Agent", "")
+    if any(x in ua for x in ("iPhone", "iPad", "iPod")) and "web" not in request.args:
+        return redirect(
+            "https://apps.apple.com/app/noel-chauffer-driver/id6842293327", code=302
+        )
     return _serve_page("driver.html", "driver app")
 
 

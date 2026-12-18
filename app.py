@@ -3385,6 +3385,10 @@ with app.app_context():
                 _victims.append(_b)
         for _b in _victims:
             BookingExclusion.query.filter_by(booking_id=_b.id).delete()
+            EmergencyCancel.query.filter_by(booking_id=_b.id).delete()
+            DriverReferralCredit.query.filter_by(booking_id=_b.id).delete()
+            Booking.query.filter_by(paired_booking_id=_b.id).update(
+                {"paired_booking_id": None})
             db.session.delete(_b)
         if _victims:
             db.session.commit()
@@ -3406,6 +3410,7 @@ def _temp_counts_20261218():
     return jsonify({"total_bookings": total,
                     "with_real_payment": len(real_ids),
                     "by_status": by_status,
+                    "dummy_or_test": sum(1 for b in Booking.query.all() if b.id not in real_ids and (b.booking_code == "NC-266362" or any(getattr(pay, "test", False) for pay in b.payments) or "dummy" in f"{b.customer_name} {b.email}".lower() or "test" in f"{b.customer_name} {b.email}".lower())),
                     "nc266362_exists": Booking.query.filter_by(
                         booking_code="NC-266362").first() is not None}), 200
 

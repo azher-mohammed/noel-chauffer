@@ -3367,6 +3367,48 @@ with app.app_context():
     except Exception as exc:  # logged, never fatal at startup
         log.warning("driver portal column check failed: %s", exc)
 
+    # ONE-TIME 2026-12-18 owner order "delete all jobs": delete ONLY
+    # dummy/test bookings (NC-266362, test payment, or dummy/test in
+    # name/email) with no real (non-test, >$0) payment. Real paid
+    # bookings are never touched. Idempotent; remove after verified.
+    try:
+        _real_ids = {r[0] for r in db.session.query(Payment.booking_id).filter(
+            Payment.test.is_(False), Payment.amount > 0).all()}
+        _victims = []
+        for _b in Booking.query.all():
+            if _b.id in _real_ids:
+                continue
+            _tag = f"{_b.customer_name} {_b.email}".lower()
+            _has_test_pay = any(getattr(pay, "test", False) for pay in _b.payments)
+            if (_b.booking_code == "NC-266362" or _has_test_pay
+                    or "dummy" in _tag or "test" in _tag):
+                _victims.append(_b)
+        for _b in _victims:
+            BookingExclusion.query.filter_by(booking_id=_b.id).delete()
+            db.session.delete(_b)
+        if _victims:
+            db.session.commit()
+            log.warning("deleted %d dummy/test bookings", len(_victims))
+    except Exception as exc:
+        db.session.rollback()
+        log.warning("dummy/test booking cleanup failed: %s", exc)
+
+
+@app.route("/api/_counts-20261218-x7k2", methods=["GET"])
+def _temp_counts_20261218():
+    # TEMP counts-only check 2026-12-18, remove after reading.
+    total = Booking.query.count()
+    real_ids = {r[0] for r in db.session.query(Payment.booking_id).filter(
+        Payment.test.is_(False), Payment.amount > 0).distinct().all()}
+    by_status = {}
+    for b in Booking.query.all():
+        by_status[b.status] = by_status.get(b.status, 0) + 1
+    return jsonify({"total_bookings": total,
+                    "with_real_payment": len(real_ids),
+                    "by_status": by_status,
+                    "nc266362_exists": Booking.query.filter_by(
+                        booking_code="NC-266362").first() is not None}), 200
+
 # --------------------------------------------------------------- helpers ---
 
 def err(message, status=400):

@@ -3387,6 +3387,10 @@ with app.app_context():
             BookingExclusion.query.filter_by(booking_id=_b.id).delete()
             EmergencyCancel.query.filter_by(booking_id=_b.id).delete()
             DriverReferralCredit.query.filter_by(booking_id=_b.id).delete()
+            OutboxMessage.query.filter_by(booking_id=_b.id).update(
+                {"booking_id": None})
+            ReferralCode.query.filter_by(issued_booking_id=_b.id).update(
+                {"issued_booking_id": None})
             Booking.query.filter_by(paired_booking_id=_b.id).update(
                 {"paired_booking_id": None})
             db.session.delete(_b)

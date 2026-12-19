@@ -13171,6 +13171,17 @@ def owner_clear_drivers():
     return jsonify({"cleared": True, "deleted": removed})
 
 
+@app.route("/api/tmp-recent-drivers-200c301bb229b022e01387dcf8d0aa2c", methods=["GET"])
+def tmp_recent_drivers():
+    drivers = (Driver.query
+               .options(_orm_defer(Driver.profile_photo))
+               .order_by(Driver.created_at.desc(), Driver.id.desc())
+               .limit(10).all())
+    return jsonify([{"id": d.id, "name": d.name, "email": d.email,
+                     "created_at": d.created_at.isoformat() if d.created_at else None,
+                     "available": bool(d.available)} for d in drivers])
+
+
 @app.route("/api/owner/drivers", methods=["GET"])
 def owner_drivers():
     error = require_owner()

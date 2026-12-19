@@ -4808,34 +4808,6 @@ _STATIC_PAGE_REDIRECTS = {
 
 
 @app.before_request
-def _db_connection_health():
-    """Neon/Render idle can leave a dead pooled connection that
-    pool_pre_ping does not always revive (2026-12-19: every booking
-    API 500'd with 'Something went wrong' while pages served fine;
-    a restart fixed it). Ping before API work; on failure dispose
-    the pool and ping once more so the request reconnects instead
-    of failing. Never blocks the request on its own."""
-    if not request.path.startswith("/api/"):
-        return None
-    from sqlalchemy import text as _sa_text
-
-    for _attempt in range(2):
-        try:
-            with db.engine.connect() as _conn:
-                _conn.execute(_sa_text("SELECT 1"))
-            return None
-        except Exception as exc:
-            log.warning("db health ping failed (attempt %s): %s",
-                        _attempt + 1, exc)
-            try:
-                db.session.remove()
-                db.engine.dispose()
-            except Exception:
-                pass
-    return None
-
-
-@app.before_request
 def _canonical_redirects():
     if request.method not in ("GET", "HEAD"):
         return None

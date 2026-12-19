@@ -3366,41 +3366,7 @@ with app.app_context():
                     "review_status VARCHAR(20) DEFAULT 'approved'"))
     except Exception as exc:  # logged, never fatal at startup
         log.warning("driver portal column check failed: %s", exc)
-    # ONE-TIME 2026-12-18 owner order: delete driver money/earnings.
-    # Clear owed balances only; no real money moves. Remove after verified.
-    try:
-        _pr = PayoutRequest.query.delete()
-        _ip = InstantPayout.query.delete()
-        _rc = DriverReferralCredit.query.delete()
-        _bk = Booking.query.update(
-            {"driver_earnings": 0, "payout_paid": True})
-        db.session.commit()
-        log.warning("cleared driver money: payout_requests=%s "
-                    "instant_payouts=%s referral_credits=%s bookings=%s",
-                    _pr, _ip, _rc, _bk)
-    except Exception as exc:
-        db.session.rollback()
-        log.warning("driver money cleanup failed: %s", exc)
 
-
-@app.route("/api/_driver-money-20261218-x7k2", methods=["GET"])
-def _temp_driver_money_20261218():
-    completed = Booking.query.filter_by(status="completed").all()
-    return jsonify({
-        "total_bookings": Booking.query.count(),
-        "completed_bookings": len(completed),
-        "driver_earnings_total": num(sum(
-            (money(b.driver_earnings) for b in completed), Decimal("0.00"))),
-        "driver_owed_total": num(sum(
-            (money(b.driver_earnings) for b in completed
-             if not b.payout_paid), Decimal("0.00"))),
-        "payout_requests": PayoutRequest.query.count(),
-        "payout_requests_net": num(sum(
-            (money(r.net_pay) for r in PayoutRequest.query.all()),
-            Decimal("0.00"))),
-        "instant_payouts": InstantPayout.query.count(),
-        "referral_credits": DriverReferralCredit.query.count(),
-    }), 200
 
 
 # --------------------------------------------------------------- helpers ---

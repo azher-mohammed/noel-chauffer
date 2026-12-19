@@ -4535,10 +4535,22 @@ def run_expiry_alerts(now=None, driver_id=None):
     return alerted
 
 
+_EXPIRY_CHECK_LAST = {}
+
+
 def _run_expiry_alerts_best_effort(driver_id=None):
     """Run the expiry-alert check without ever breaking the caller's
     response: an alert failure must not fail a driver poll or a
-    dashboard load. Logs and rolls back on any error."""
+    dashboard load. Logs and rolls back on any error. Per-driver runs
+    are throttled to once per 6 hours — /api/drivers/me is on the
+    sign-in path and the alert is a 10-day warning, not urgent
+    (2026-12-19 sign-in speed)."""
+    if driver_id is not None:
+        import time as _time
+        now = _time.monotonic()
+        if now - _EXPIRY_CHECK_LAST.get(driver_id, -21600) < 21600:
+            return []
+        _EXPIRY_CHECK_LAST[driver_id] = now
     try:
         return run_expiry_alerts(driver_id=driver_id)
     except Exception as exc:
@@ -8630,6 +8642,11 @@ def start_r2_auto_migrate():
     _R2_AUTO_MIGRATE_STARTED = True
 
     def _run():
+        # Delay past the wake-up window: on the free tier the first
+        # requests after spin-up (driver sign-in) share one small CPU
+        # with this scan, so let them finish first (2026-12-19).
+        import time as _time
+        _time.sleep(120)
         try:
             with app.app_context():
                 counts = migrate_photos_to_r2()

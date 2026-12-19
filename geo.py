@@ -1739,7 +1739,9 @@ def start_popular_places_refresh():
     _refresh_started = True
 
     def _run():
-        time.sleep(5)
+        # 120s: keep the wake-up window free for sign-in/first
+        # requests on the free tier's small CPU (2026-12-19).
+        time.sleep(120)
         refresh_popular_places()
 
     thread = threading.Thread(target=_run, name="places-refresh", daemon=True)

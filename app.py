@@ -4110,7 +4110,63 @@ def booking_vehicle_class(booking):
     return "sedan"
 
 
-def driver_matches_booking_class(driver, booking):
+# Owner rule 2026-12-18: if the customer did not get a Business
+# Class driver, send an SUV at the same (Business) price. A paid,
+# still-unaccepted Business ("sedan") booking therefore also opens
+# to Business SUV drivers when any of these is true:
+#   * no eligible Business driver exists for it right now, or
+#   * it has sat unaccepted for SUV_FALLBACK_DELAY_MINUTES, or
+#   * pickup is within SUV_FALLBACK_URGENT_HOURS (no time to wait).
+# Customer price never changes (fare_total is untouched) and the
+# SUV driver sees/earns the stored Business driver_earnings before
+# accepting, so profit is unchanged too. First Class is NOT part
+# of this fallback.
+SUV_FALLBACK_DELAY_MINUTES = 15
+SUV_FALLBACK_URGENT_HOURS = 2
+
+
+def _eligible_business_driver_exists(booking):
+    """True if some Business (sedan) driver could take this booking
+    now: right class, not suspended, documents valid, has not
+    declined it, and no overlapping accepted ride."""
+    excluded = {e.driver_id for e in
+                BookingExclusion.query.filter_by(booking_id=booking.id).all()}
+    for other in Driver.query.all():
+        if other.id in excluded:
+            continue
+        if driver_vehicle_class(other) != "sedan":
+            continue
+        if is_driver_suspended(other) or is_driver_expiry_blocked(other):
+            continue
+        if _driver_time_conflict(other.id, booking):
+            continue
+        return True
+    return False
+
+
+def suv_fallback_open(booking, now=None):
+    """True when a Business booking may also go to SUV drivers."""
+    if booking_vehicle_class(booking) != "sedan":
+        return False
+    if getattr(booking, "status", None) != "offered":
+        return False
+    now = now or utcnow()
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    pickup = _pickup_dt(booking.date, booking.time)
+    if pickup is not None and pickup - now <= timedelta(
+            hours=SUV_FALLBACK_URGENT_HOURS):
+        return True
+    created = getattr(booking, "created_at", None)
+    if created is not None:
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        if now - created >= timedelta(minutes=SUV_FALLBACK_DELAY_MINUTES):
+            return True
+    return not _eligible_business_driver_exists(booking)
+
+
+def driver_matches_booking_class(driver, booking, allow_suv_fallback=False):
     """True when this driver may take this booking's class.
 
     Business Class / Business SUV match by the driver's sedan/suv
@@ -4131,7 +4187,19 @@ def driver_matches_booking_class(driver, booking):
         return True
     if booking_vehicle_class(booking) == "first":
         return is_first_class_model(driver.car_model)
-    return booking_vehicle_class(booking) == driver_vehicle_class(driver)
+    if booking_vehicle_class(booking) == driver_vehicle_class(driver):
+        return True
+    # SUV fallback (owner rule 2026-12-18, see suv_fallback_open):
+    # an SUV driver may take a Business booking once the fallback
+    # is open, or when the owner assigned it to him directly.
+    if (booking_vehicle_class(booking) == "sedan"
+            and driver_vehicle_class(driver) == "suv"):
+        if allow_suv_fallback:
+            return True
+        if getattr(booking, "assigned_driver_id", None) == driver.id:
+            return True
+        return suv_fallback_open(booking)
+    return False
 
 
 def _recomputed_breakdown(booking):
@@ -9695,6 +9763,11 @@ def driver_offers():
             "hours": num(b.hours),
             "vehicle_class": booking_vehicle_class(b),
             "vehicle_class_label": class_label(booking_vehicle_class(b)),
+            # True when this Business job reached an SUV driver via
+            # the fallback (same Business price/earnings).
+            "suv_fallback": bool(
+                booking_vehicle_class(b) == "sedan"
+                and driver_vehicle_class(driver) == "suv"),
             "earnings": num(money(b.driver_earnings)),
             "toll": num(money(b.toll)),
             "route_url": route_url_for(b),
@@ -11709,7 +11782,10 @@ def owner_assign_booking(booking_id):
     driver = db.session.get(Driver, driver_id)
     if not driver:
         return err("Driver not found.", 404)
-    if not driver_matches_booking_class(driver, booking):
+    # Owner may assign an SUV driver to a Business booking directly
+    # (SUV fallback, owner rule 2026-12-18) at the Business price.
+    if not driver_matches_booking_class(driver, booking,
+                                        allow_suv_fallback=True):
         return err("This driver’s vehicle class does not match the booking.", 409)
     # No double-booking: the owner cannot assign a ride that overlaps
     # a ride this driver has already accepted (owner decision 2026-11-16).

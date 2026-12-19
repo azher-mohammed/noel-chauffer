@@ -268,7 +268,7 @@ class SeoPagesTest(unittest.TestCase):
             html = self.client.get(path).get_data(as_text=True)
             self.assertIn("60 minutes of free waiting", html, path)
             self.assertIn(
-                "Bookings are currently paused while we update our prices",
+                "Bookings are open",
                 html,
                 path,
             )

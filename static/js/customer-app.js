@@ -348,7 +348,7 @@
         show($("ca-field-dropoff"));
         hide($("ca-field-hours"));
         hide($("ca-hourly-class-step"));
-        hide($("ca-field-contact"));
+        show($("ca-field-contact"));
       }
       updateFlightField();
     });
@@ -613,7 +613,7 @@
     show($("ca-field-dropoff"));
     hide($("ca-field-hours"));
     hide($("ca-hourly-class-step"));
-    hide($("ca-field-contact"));
+    show($("ca-field-contact"));
     clearBookingPlaces();
   }
 
@@ -837,11 +837,9 @@
     /* Name, phone and email are asked on the options page for
        one-way rides (Blacklane-style). Hourly rides ask them on the
        form, and pick their class on the separate class step. */
-    if (state.rideType === "hourly") {
-      payload.customer_name = $("ca-name").value.trim();
-      payload.phone = $("ca-phone").value.trim();
-      payload.email = $("ca-email").value.trim();
-    }
+    payload.customer_name = $("ca-name").value.trim();
+    payload.phone = $("ca-phone").value.trim();
+    payload.email = $("ca-email").value.trim();
     if (state.rideType === "one_way") {
       payload.dropoff = $("ca-dropoff").value.trim();
       if (state.isReturnTrip) payload.is_return = true;
@@ -902,7 +900,7 @@
       err.textContent = T("form.past_time", "Please choose a time later than now. Past times cannot be booked.");
       return;
     }
-    if (state.rideType === "hourly" && (!payload.customer_name || !payload.phone || !payload.email)) {
+    if (!payload.customer_name || !payload.phone || !payload.email) {
       err.textContent = T("class.fill_details", "Please fill in your name, phone and email.");
       return;
     }
@@ -1157,9 +1155,9 @@
     }
     /* Contact is asked here (Blacklane-style): start empty — the
        booking was created without it. */
-    $("ca-class-name").value = "";
-    $("ca-class-phone").value = "";
-    $("ca-class-email").value = "";
+    $("ca-class-name").value = $("ca-name").value.trim();
+    $("ca-class-phone").value = $("ca-phone").value.trim();
+    $("ca-class-email").value = $("ca-email").value.trim();
     $("ca-class-error").textContent = "";
     /* Contact is asked here (Blacklane-style): start empty — the
        booking was created without it. No sign-in anywhere in this
@@ -2245,7 +2243,7 @@
     state.isReturnTrip = true;
     show($("ca-field-dropoff"));
     hide($("ca-field-hours"));
-    hide($("ca-field-contact"));
+    show($("ca-field-contact"));
     $("ca-pickup").value = b.dropoff || "";
     $("ca-dropoff").value = b.pickup || "";
     $("ca-date").value = "";

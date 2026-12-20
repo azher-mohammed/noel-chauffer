@@ -5903,17 +5903,17 @@ def create_booking():
     if bookings_paused():
         return err(BOOKINGS_PAUSED_MESSAGE, 503)
     data = request.get_json(silent=True) or {}
-    # Name, phone and email are NOT required here: on one-way rides
-    # the customer enters them on the options page ("Choose your
-    # experience", Blacklane-style) after picking a class, and saves
-    # them with POST /api/bookings/<id>/contact before paying.
-    # Hourly rides ask for contact on the booking form (the class is
-    # picked on the separate class step), so they still need contact
-    # up front.
-    required = ["pickup", "date", "time", "ride_type"]
+    # Name, phone and email are required up front for every ride
+    # type (owner order 2026-12-19: no booking without a name).
+    # The booking form collects them before "View options", so a
+    # booking record is never created without customer contact.
+    required = ["pickup", "date", "time", "ride_type",
+                "customer_name", "phone", "email"]
     for field in required:
-        if not data.get(field):
+        if not str(data.get(field) or "").strip():
             return err(f"Missing required field: {field}.")
+    if "@" not in str(data.get("email") or ""):
+        return err("Please enter a valid email address.")
     ride_type = data["ride_type"]
     if ride_type not in ("one_way", "hourly", "round_trip"):
         return err("ride_type must be one_way, hourly or round_trip.")
@@ -5941,10 +5941,6 @@ def create_booking():
     # explicitly and respected. Absent = swapped outward route.
     return_pickup = (data.get("return_pickup") or "").strip() or None
     return_dropoff = (data.get("return_dropoff") or "").strip() or None
-    if ride_type == "hourly":
-        for field in ("customer_name", "phone", "email"):
-            if not data.get(field):
-                return err(f"Missing required field: {field}.")
     try:
         datetime.strptime(data["date"], "%Y-%m-%d")
         datetime.strptime(data["time"], "%H:%M")

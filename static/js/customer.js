@@ -440,7 +440,7 @@
         show($("field-dropoff"));
         hide($("field-hours"));
         hide($("hourly-class-step"));
-        hide($("field-contact"));
+        show($("field-contact"));
         show($("field-return"));
         syncReturnAddresses();
       } else if (state.rideType === "hourly") {
@@ -460,7 +460,7 @@
         show($("field-dropoff"));
         hide($("field-hours"));
         hide($("hourly-class-step"));
-        hide($("field-contact"));
+        show($("field-contact"));
         hide($("field-return"));
       }
       updateFlightField();
@@ -737,7 +737,7 @@
     show($("field-dropoff"));
     hide($("field-hours"));
     hide($("hourly-class-step"));
-    hide($("field-contact"));
+    show($("field-contact"));
     hide($("field-return"));
     if ($("bk-return-date")) $("bk-return-date").value = "";
     if ($("bk-return-time")) $("bk-return-time").value = "";
@@ -977,11 +977,9 @@
     /* Name, phone and email are asked on the options page for
        one-way rides (Blacklane-style). Hourly rides ask them on the
        form, and pick their class on the separate class step. */
-    if (state.rideType === "hourly") {
-      payload.customer_name = $("bk-name").value.trim();
-      payload.phone = $("bk-phone").value.trim();
-      payload.email = $("bk-email").value.trim();
-    }
+    payload.customer_name = $("bk-name").value.trim();
+    payload.phone = $("bk-phone").value.trim();
+    payload.email = $("bk-email").value.trim();
     if (state.rideType === "one_way" || state.rideType === "round_trip") {
       payload.dropoff = $("bk-dropoff").value.trim();
       if (state.isReturnTrip) payload.is_return = true;
@@ -1072,7 +1070,7 @@
       err.textContent = T("form.past_time", "Please choose a time later than now. Past times cannot be booked.");
       return;
     }
-    if (state.rideType === "hourly" && (!payload.customer_name || !payload.phone || !payload.email)) {
+    if (!payload.customer_name || !payload.phone || !payload.email) {
       err.textContent = T("class.fill_details", "Please fill in your name, phone and email.");
       return;
     }
@@ -1332,9 +1330,9 @@
        booking was created without it. No sign-in anywhere in this
        flow (owner decision 2026-12-05): the name, phone and email
        typed here are enough. */
-    $("class-name").value = "";
-    $("class-phone").value = "";
-    $("class-email").value = "";
+    $("class-name").value = $("bk-name").value.trim();
+    $("class-phone").value = $("bk-phone").value.trim();
+    $("class-email").value = $("bk-email").value.trim();
     $("class-error").textContent = "";
     paintClassSelection();
     hide($("booking-card"));
@@ -2440,7 +2438,7 @@
     state.isReturnTrip = true;
     show($("field-dropoff"));
     hide($("field-hours"));
-    hide($("field-contact"));
+    show($("field-contact"));
     hide($("field-return"));
     $("bk-pickup").value = b.dropoff || "";
     $("bk-dropoff").value = b.pickup || "";

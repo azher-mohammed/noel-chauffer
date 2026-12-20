@@ -39,33 +39,44 @@ class ContactOtpCase(unittest.TestCase):
     def code_from_email(self):
         return re.search(r"code is (\d{6})", self.sent[-1][1]).group(1)
 
-    def test_email_otp_round_trip_and_booking_gate(self):
+    def test_email_channel_rejected_sms_only(self):
         r = self.client.post("/api/contact-otp/send",
                              json={"channel": "email",
-                                   "destination": "Test@Example.com"})
-        self.assertEqual(r.status_code, 200, r.get_json())
-        code = self.code_from_email()
-        bad = self.client.post("/api/contact-otp/verify",
-                               json={"channel": "email",
-                                     "destination": "test@example.com",
-                                     "code": "000000" if code != "000000" else "111111"})
-        self.assertEqual(bad.status_code, 400)
-        ok = self.client.post("/api/contact-otp/verify",
-                              json={"channel": "email",
-                                    "destination": "test@example.com",
-                                    "code": code})
-        self.assertEqual(ok.status_code, 200, ok.get_json())
-        token = ok.get_json()["verification_token"]
-        payload = {"customer_name": "Test", "phone": "+15550001111",
-                   "email": "test@example.com", "pickup": "JFK Airport",
-                   "dropoff": "Times Square", "date": "2030-06-01",
-                   "time": "12:00", "ride_type": "one_way",
-                   "contact_verification_required": True}
-        denied = self.client.post("/api/bookings", json=payload)
-        self.assertEqual(denied.status_code, 403)
-        payload["verification_tokens"] = {"email": token}
-        made = self.client.post("/api/bookings", json=payload)
-        self.assertIn(made.status_code, (200, 201), made.get_json())
+                                   "destination": "test@example.com"})
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.sent, [])
+
+    def test_sms_otp_round_trip_and_booking_gate(self):
+        sent = []
+        with mock.patch.object(app_module, "sms_is_configured", lambda: True), \
+             mock.patch.object(app_module, "send_sms",
+                               lambda to, body: sent.append((to, body)) or "sent"):
+            r = self.client.post("/api/contact-otp/send",
+                                 json={"channel": "phone",
+                                       "destination": "5550001111"})
+            self.assertEqual(r.status_code, 200, r.get_json())
+            code = re.search(r"code is (\d{6})", sent[-1][1]).group(1)
+            bad = self.client.post("/api/contact-otp/verify",
+                                   json={"channel": "phone",
+                                         "destination": "+15550001111",
+                                         "code": "000000" if code != "000000" else "111111"})
+            self.assertEqual(bad.status_code, 400)
+            ok = self.client.post("/api/contact-otp/verify",
+                                  json={"channel": "phone",
+                                        "destination": "+15550001111",
+                                        "code": code})
+            self.assertEqual(ok.status_code, 200, ok.get_json())
+            token = ok.get_json()["verification_token"]
+            payload = {"customer_name": "Test", "phone": "+15550001111",
+                       "email": "test@example.com", "pickup": "JFK Airport",
+                       "dropoff": "Times Square", "date": "2030-06-01",
+                       "time": "12:00", "ride_type": "one_way",
+                       "contact_verification_required": True}
+            denied = self.client.post("/api/bookings", json=payload)
+            self.assertEqual(denied.status_code, 403)
+            payload["verification_tokens"] = {"phone": token}
+            made = self.client.post("/api/bookings", json=payload)
+            self.assertIn(made.status_code, (200, 201), made.get_json())
 
     def test_phone_not_configured_not_required(self):
         cfg = self.client.get("/api/contact-otp/config").get_json()
@@ -78,12 +89,12 @@ class ContactOtpCase(unittest.TestCase):
 
     def test_phone_otp_when_sms_configured(self):
         sent = []
-        with mock.patch.dict(os.environ, {"REQUIRE_CONTACT_OTP": "email,phone"}), \
+        with mock.patch.dict(os.environ, {"REQUIRE_CONTACT_OTP": "phone"}), \
              mock.patch.object(app_module, "sms_is_configured", lambda: True), \
              mock.patch.object(app_module, "send_sms",
                                lambda to, body: sent.append((to, body)) or "sent"):
             cfg = self.client.get("/api/contact-otp/config").get_json()
-            self.assertEqual(cfg["required_channels"], ["email", "phone"])
+            self.assertEqual(cfg["required_channels"], ["phone"])
             r = self.client.post("/api/contact-otp/send",
                                  json={"channel": "phone",
                                        "destination": "5550001111"})
@@ -96,16 +107,17 @@ class ContactOtpCase(unittest.TestCase):
             self.assertEqual(ok.status_code, 200, ok.get_json())
 
     def test_send_rate_limit(self):
-        for _ in range(3):
+        with mock.patch.object(app_module, "sms_is_configured", lambda: True), \
+             mock.patch.object(app_module, "send_sms", lambda to, body: "sent"):
+            for _ in range(3):
+                r = self.client.post("/api/contact-otp/send",
+                                     json={"channel": "phone",
+                                           "destination": "+15550001111"})
+                self.assertEqual(r.status_code, 200)
             r = self.client.post("/api/contact-otp/send",
-                                 json={"channel": "email",
-                                       "destination": "a@example.com"})
-            self.assertEqual(r.status_code, 200)
-        r = self.client.post("/api/contact-otp/send",
-                             json={"channel": "email",
-                                   "destination": "a@example.com"})
-        self.assertEqual(r.status_code, 429)
-
+                                 json={"channel": "phone",
+                                       "destination": "+15550001111"})
+            self.assertEqual(r.status_code, 429)
 
 if __name__ == "__main__":
     unittest.main()

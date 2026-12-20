@@ -6038,7 +6038,8 @@ def _send_payment_confirmation_email(booking, test=False):
 # once the owner adds credentials to Render (sms_sender.py); until
 # then the phone channel reports not-configured and is NOT required,
 # so bookings never break waiting on a paid signup. Which channels
-# are required is REQUIRE_CONTACT_OTP (comma list, default "email");
+# are required is REQUIRE_CONTACT_OTP (comma list, default "phone";
+# owner 2026-12-20: SMS only, no email code);
 # a channel is only ever required when its sender is configured.
 # Enforcement applies to clients that opt in with
 # contact_verification_required=true (the website does; the current
@@ -6052,7 +6053,7 @@ OTP_TOKEN_MINUTES = 60
 
 def _otp_required_channels():
     wanted = [c.strip() for c in
-              os.environ.get("REQUIRE_CONTACT_OTP", "email").split(",")]
+              os.environ.get("REQUIRE_CONTACT_OTP", "phone").split(",")]
     configured = {"email": email_is_configured(),
                   "phone": sms_is_configured()}
     return [c for c in wanted if configured.get(c)]
@@ -6110,8 +6111,8 @@ def contact_otp_config():
 def contact_otp_send():
     data = request.get_json(silent=True) or {}
     channel = str(data.get("channel") or "").strip().lower()
-    if channel not in ("email", "phone"):
-        return err("channel must be email or phone.")
+    if channel != "phone":
+        return err("Only phone verification is available.")
     destination = _otp_destination(channel, data.get("destination"))
     if not destination:
         return err("Please enter a valid email address." if channel == "email"
@@ -6151,8 +6152,8 @@ def contact_otp_send():
 def contact_otp_verify():
     data = request.get_json(silent=True) or {}
     channel = str(data.get("channel") or "").strip().lower()
-    if channel not in ("email", "phone"):
-        return err("channel must be email or phone.")
+    if channel != "phone":
+        return err("Only phone verification is available.")
     destination = _otp_destination(channel, data.get("destination"))
     code = str(data.get("code") or "").strip()
     if not destination or not code:

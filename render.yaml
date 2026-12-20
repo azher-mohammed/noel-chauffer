@@ -105,7 +105,7 @@ services:
       - key: TWILIO_FROM_NUMBER
         sync: false
       - key: REQUIRE_CONTACT_OTP
-        value: "email"
+        value: "phone"
 
 databases:
   - name: noel-chauffer-db

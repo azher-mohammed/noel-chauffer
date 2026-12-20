@@ -1001,10 +1001,8 @@
       state.otpRequired = cfg.required_channels || [];
       if (!state.otpRequired.length) return;
       show($("otp-verify"));
-      if (state.otpRequired.indexOf("email") < 0) hide($("otp-email-row"));
       if (state.otpRequired.indexOf("phone") < 0) hide($("otp-phone-row"));
     }).catch(function () { /* verification UI stays hidden */ });
-  $("otp-email-send").addEventListener("click", function () { otpSend("email"); });
   $("otp-phone-send").addEventListener("click", function () { otpSend("phone"); });
 
   /* ---------- Create a booking ---------- */

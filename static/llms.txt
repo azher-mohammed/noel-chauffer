@@ -1,0 +1,44 @@
+# Noel Chauffer
+
+> Noel Chauffer is a luxury chauffeur and black car service in New York City, Long Island and across the USA. Rides are pre-booked online and paid by card; airport transfers, point-to-point rides, round trips and hourly chauffeur hire are available.
+
+## Book and services
+
+- [Book a ride](https://noelchauffer.com/): Book a chauffeur online and pay by card.
+- [Airport transfers](https://noelchauffer.com/airport-pickups): JFK, LaGuardia, Newark and Teterboro airport car service.
+- [JFK airport transfers](https://noelchauffer.com/jfk-airport-transfers): Chauffeur pickup and drop-off at JFK Airport.
+- [LaGuardia airport transfers](https://noelchauffer.com/laguardia-airport-transfers): Chauffeur pickup and drop-off at LaGuardia Airport.
+- [Newark airport transfers](https://noelchauffer.com/newark-airport-transfers): Chauffeur pickup and drop-off at Newark Airport.
+- [Hourly chauffeur service](https://noelchauffer.com/hourly-chauffeur-service): Keep a chauffeur for the hours you book.
+- [Point-to-point car service](https://noelchauffer.com/point-to-point-car-service): One ride from one address to another.
+- [Corporate car service](https://noelchauffer.com/corporate-car-service): Executive and corporate chauffeur service.
+- [Wedding car service](https://noelchauffer.com/wedding-car-service): Chauffeur service for weddings and events.
+
+## Areas
+
+- [Manhattan car service](https://noelchauffer.com/manhattan-car-service)
+- [Brooklyn car service](https://noelchauffer.com/brooklyn-car-service)
+- [Queens car service](https://noelchauffer.com/queens-car-service)
+- [Long Island car service](https://noelchauffer.com/long-island-car-service)
+- [Connecticut car service](https://noelchauffer.com/connecticut-car-service)
+- [New Jersey car service](https://noelchauffer.com/new-jersey-car-service)
+- [Westchester car service](https://noelchauffer.com/westchester-car-service)
+- [Hamptons car service](https://noelchauffer.com/hamptons-car-service)
+
+## Company and help
+
+- [About Noel Chauffer](https://noelchauffer.com/our-company)
+- [Contact Noel Chauffer](https://noelchauffer.com/contacts): Email info@noelchauffer.com.
+- [Frequently asked questions](https://noelchauffer.com/frequently-asked-questions)
+- [Cancellation and waiting](https://noelchauffer.com/cancellation-and-waiting)
+- [Why ride with Noel Chauffer](https://noelchauffer.com/why-ride-with-noel-chauffer)
+- [Guides](https://noelchauffer.com/guides)
+- [Terms](https://noelchauffer.com/terms)
+- [Privacy](https://noelchauffer.com/privacy)
+
+## Key facts
+
+- Airport pickups include 60 minutes of free waiting; other pickups include 15 minutes free.
+- Cancellation is free more than 1 hour before pickup.
+- Customers pay by card when booking; the chauffeur is assigned after payment.
+- Full details for AI assistants: https://noelchauffer.com/llms-full.txt

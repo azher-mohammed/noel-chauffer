@@ -4903,9 +4903,126 @@ def sitemap_xml():
     return send_from_directory(app.static_folder, "sitemap.xml", mimetype="application/xml")
 
 
+# ------------------------------------------------------------ GEO / AI discovery --
+# Free GEO fixes (owner order 2026-12-20, "100 karo"): llms.txt,
+# llms-full.txt, /.well-known/ai.txt, /ai/*.json, RSS feed and
+# markdown content negotiation so AI answer engines can read the
+# site. No prices, no phone number in any of these files.
+
+@app.route("/llms.txt")
+def llms_txt():
+    return send_from_directory(app.static_folder, "llms.txt", mimetype="text/plain")
+
+
+@app.route("/llms-full.txt")
+def llms_full_txt():
+    return send_from_directory(
+        app.static_folder, "llms-full.txt", mimetype="text/plain")
+
+
+@app.route("/.well-known/ai.txt")
+@app.route("/ai.txt")
+def ai_txt():
+    return send_from_directory(
+        os.path.join(app.static_folder, ".well-known"), "ai.txt",
+        mimetype="text/plain")
+
+
+@app.route("/feed.xml")
+@app.route("/rss.xml")
+def feed_xml():
+    return send_from_directory(
+        app.static_folder, "feed.xml", mimetype="application/rss+xml")
+
+
+_AI_SUMMARY = {
+    "name": "Noel Chauffer",
+    "url": "https://noelchauffer.com/",
+    "description": (
+        "Luxury chauffeur and black car service in New York City, "
+        "Long Island and across the USA. Pre-booked rides paid by card: "
+        "airport transfers, point-to-point rides, round trips and "
+        "hourly chauffeur hire."),
+    "email": "info@noelchauffer.com",
+    "areaServed": ["New York City", "Long Island", "Valley Stream",
+                   "New Jersey", "Connecticut", "USA"],
+    "services": ["Airport transfers", "Point-to-point rides",
+                 "Round trips", "Hourly chauffeur hire",
+                 "Corporate car service", "Wedding car service"],
+    "booking": "https://noelchauffer.com/",
+    "llms": "https://noelchauffer.com/llms.txt",
+    "llmsFull": "https://noelchauffer.com/llms-full.txt",
+    "dateModified": "2026-12-20",
+}
+
+
+@app.route("/ai/summary.json")
+def ai_summary():
+    return jsonify(_AI_SUMMARY)
+
+
+@app.route("/ai/service.json")
+def ai_service():
+    return jsonify({
+        "name": "Noel Chauffer",
+        "serviceType": "Chauffeur service, Black car service, Luxury car service",
+        "url": "https://noelchauffer.com/",
+        "email": "info@noelchauffer.com",
+        "areaServed": _AI_SUMMARY["areaServed"],
+        "services": _AI_SUMMARY["services"],
+        "policies": {
+            "airportWaiting": "60 minutes free on airport pickups",
+            "otherWaiting": "15 minutes free on other pickups",
+            "cancellation": "Free more than 1 hour before pickup",
+            "payment": "By card at booking, before chauffeur assignment",
+        },
+    })
+
+
+@app.route("/ai/faq.json")
+def ai_faq():
+    return jsonify({"faqs": [
+        {"question": "How do I book a ride?",
+         "answer": "Enter your pickup and drop-off, date and time, choose "
+                   "your ride, and pay by card. Your chauffeur is "
+                   "assigned right after payment."},
+        {"question": "What is the cancellation policy?",
+         "answer": "You can cancel free more than 1 hour before pickup, "
+                   "with a full refund. If you cancel 1 hour or less "
+                   "before pickup, you do not get a refund."},
+        {"question": "How does waiting time work?",
+         "answer": "Airport pickups include 60 minutes of free waiting; "
+                   "all other pickups include 15 minutes free. After the "
+                   "free waiting time, waiting charges apply."},
+        {"question": "Do you do airport transfers?",
+         "answer": "Yes. Noel Chauffer is an airport car service for JFK, "
+                   "LaGuardia and Newark. Add your flight number when "
+                   "you book and your chauffeur will meet you at the "
+                   "right terminal."},
+    ]})
+
+
+@app.route("/about")
+def about_alias():
+    return redirect("/our-company", code=301)
+
+
+@app.route("/contact")
+def contact_alias():
+    return redirect("/contacts", code=301)
+
+
 
 @app.route("/")
 def home():
+    # Markdown content negotiation (GEO 2026-12-20): AI agents that
+    # ask for text/markdown get the llms-full markdown summary.
+    accept = request.headers.get("Accept", "")
+    if "text/markdown" in accept:
+        resp = send_from_directory(
+            app.static_folder, "llms-full.txt", mimetype="text/markdown")
+        resp.headers["Vary"] = "Accept"
+        return resp
     return _serve_page("index.html", "customer booking")
 
 

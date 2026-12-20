@@ -1,0 +1,13 @@
+# Noel Chauffer — AI discovery
+# Luxury chauffeur and black car service, New York City / Long Island / USA.
+# Pre-booked rides, paid by card. Contact: info@noelchauffer.com
+
+User-agent: *
+Allow: /
+
+Summary: https://noelchauffer.com/ai/summary.json
+FAQ: https://noelchauffer.com/ai/faq.json
+Service: https://noelchauffer.com/ai/service.json
+LLMs: https://noelchauffer.com/llms.txt
+LLMs-Full: https://noelchauffer.com/llms-full.txt
+Sitemap: https://noelchauffer.com/sitemap.xml

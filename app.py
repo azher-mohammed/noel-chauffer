@@ -79,7 +79,8 @@ from car_models import (
     validate_car_model,
     validate_car_year,
 )
-from email_sender import SENT as EMAIL_SENT, send_email
+from email_sender import SENT as EMAIL_SENT, is_configured as email_is_configured, send_email
+from sms_sender import SENT as SMS_SENT, is_configured as sms_is_configured, send_sms
 from flights import flight_info, normalize_flight_number
 from payouts import completion_date, payout_amounts, week_bounds, week_for
 from translation import (
@@ -2769,6 +2770,22 @@ class PasswordResetToken(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     driver_id = db.Column(db.Integer, db.ForeignKey("drivers.id"), nullable=False)
     token_hash = db.Column(db.String(64), nullable=False)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    used_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class ContactOtp(db.Model):
+    """Customer email/phone verification code (owner order
+    2026-12-20). Only an HMAC hash of the 6-digit code is stored,
+    never the code itself. 10-minute expiry, max 5 attempts,
+    single use. New table, so create_all() creates it live too."""
+    __tablename__ = "contact_otps"
+    id = db.Column(db.Integer, primary_key=True)
+    channel = db.Column(db.String(10), nullable=False)  # email | phone
+    destination = db.Column(db.String(200), nullable=False)
+    code_hash = db.Column(db.String(64), nullable=False)
+    attempts = db.Column(db.Integer, nullable=False, default=0)
     expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
     used_at = db.Column(db.DateTime(timezone=True), nullable=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
@@ -6015,6 +6032,152 @@ def _send_payment_confirmation_email(booking, test=False):
         html=payment_confirmation_html(booking, test=test, payment=payment))
 
 
+# ------------------------------------------------ contact OTP (2026-12-20)
+# Customer email + phone verification. Email codes go through the
+# existing Resend sender (free tier). Phone codes go through Twilio
+# once the owner adds credentials to Render (sms_sender.py); until
+# then the phone channel reports not-configured and is NOT required,
+# so bookings never break waiting on a paid signup. Which channels
+# are required is REQUIRE_CONTACT_OTP (comma list, default "email");
+# a channel is only ever required when its sender is configured.
+# Enforcement applies to clients that opt in with
+# contact_verification_required=true (the website does; the current
+# customer app build does not yet, so it keeps booking until its
+# next build carries the code screens).
+OTP_EXPIRY_MINUTES = 10
+OTP_MAX_ATTEMPTS = 5
+OTP_SEND_LIMIT = 3          # per destination per 10 minutes
+OTP_TOKEN_MINUTES = 60
+
+
+def _otp_required_channels():
+    wanted = [c.strip() for c in
+              os.environ.get("REQUIRE_CONTACT_OTP", "email").split(",")]
+    configured = {"email": email_is_configured(),
+                  "phone": sms_is_configured()}
+    return [c for c in wanted if configured.get(c)]
+
+
+def _otp_destination(channel, raw):
+    raw = str(raw or "").strip()
+    if channel == "email":
+        return raw.lower() if "@" in raw and "." in raw.split("@")[-1] else None
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if len(digits) == 10:
+        digits = "1" + digits
+    return "+" + digits if 11 <= len(digits) <= 15 else None
+
+
+def _otp_hash(channel, destination, code):
+    return hmac.new(SECRET_KEY.encode(),
+                    f"{channel}:{destination}:{code}".encode(),
+                    hashlib.sha256).hexdigest()
+
+
+def _otp_token(channel, destination):
+    exp = int((utcnow() + timedelta(minutes=OTP_TOKEN_MINUTES)).timestamp())
+    payload = f"{channel}|{destination}|{exp}"
+    sig = hmac.new(SECRET_KEY.encode(), payload.encode(),
+                   hashlib.sha256).hexdigest()
+    return payload + "|" + sig
+
+
+def _otp_token_valid(channel, destination, token):
+    try:
+        ch, dest, exp, sig = str(token or "").split("|")
+        if ch != channel or dest != destination:
+            return False
+        if int(exp) < int(utcnow().timestamp()):
+            return False
+        expect = hmac.new(SECRET_KEY.encode(),
+                          f"{ch}|{dest}|{exp}".encode(),
+                          hashlib.sha256).hexdigest()
+        return hmac.compare_digest(sig, expect)
+    except (ValueError, TypeError):
+        return False
+
+
+@app.route("/api/contact-otp/config", methods=["GET"])
+def contact_otp_config():
+    return jsonify({
+        "email_configured": email_is_configured(),
+        "phone_configured": sms_is_configured(),
+        "required_channels": _otp_required_channels(),
+    })
+
+
+@app.route("/api/contact-otp/send", methods=["POST"])
+def contact_otp_send():
+    data = request.get_json(silent=True) or {}
+    channel = str(data.get("channel") or "").strip().lower()
+    if channel not in ("email", "phone"):
+        return err("channel must be email or phone.")
+    destination = _otp_destination(channel, data.get("destination"))
+    if not destination:
+        return err("Please enter a valid email address." if channel == "email"
+                   else "Please enter a valid phone number.")
+    if channel == "email" and not email_is_configured():
+        return err("Email verification is not available right now.", 503)
+    if channel == "phone" and not sms_is_configured():
+        return err("Phone verification is not available right now.", 503)
+    recent = ContactOtp.query.filter(
+        ContactOtp.channel == channel,
+        ContactOtp.destination == destination,
+        ContactOtp.created_at > utcnow() - timedelta(minutes=10)).count()
+    if recent >= OTP_SEND_LIMIT:
+        return err("Too many codes requested. Please wait a few minutes.", 429)
+    code = f"{secrets.randbelow(1000000):06d}"
+    row = ContactOtp(
+        channel=channel, destination=destination,
+        code_hash=_otp_hash(channel, destination, code),
+        expires_at=utcnow() + timedelta(minutes=OTP_EXPIRY_MINUTES))
+    db.session.add(row)
+    db.session.commit()
+    body = (f"Your Noel Chauffer verification code is {code}. "
+            f"It expires in {OTP_EXPIRY_MINUTES} minutes.")
+    if channel == "email":
+        status = send_email(destination, "Your Noel Chauffer verification code", body)
+    else:
+        status = send_sms(destination, body)
+    if status != (EMAIL_SENT if channel == "email" else SMS_SENT):
+        db.session.delete(row)
+        db.session.commit()
+        return err("We could not send the code. Please try again.", 502)
+    return jsonify({"sent": True, "channel": channel,
+                    "expires_in_minutes": OTP_EXPIRY_MINUTES})
+
+
+@app.route("/api/contact-otp/verify", methods=["POST"])
+def contact_otp_verify():
+    data = request.get_json(silent=True) or {}
+    channel = str(data.get("channel") or "").strip().lower()
+    if channel not in ("email", "phone"):
+        return err("channel must be email or phone.")
+    destination = _otp_destination(channel, data.get("destination"))
+    code = str(data.get("code") or "").strip()
+    if not destination or not code:
+        return err("Please enter the verification code.")
+    row = (ContactOtp.query
+           .filter_by(channel=channel, destination=destination, used_at=None)
+           .order_by(ContactOtp.id.desc()).first())
+    expires = row.expires_at if row is None else (
+        row.expires_at if row.expires_at.tzinfo
+        else row.expires_at.replace(tzinfo=timezone.utc))
+    if row is None or expires < utcnow():
+        return err("That code has expired. Please request a new code.")
+    if row.attempts >= OTP_MAX_ATTEMPTS:
+        return err("Too many attempts. Please request a new code.", 429)
+    row.attempts += 1
+    if not hmac.compare_digest(row.code_hash,
+                               _otp_hash(channel, destination, code)):
+        db.session.commit()
+        return err("That code is not correct. Please try again.")
+    row.used_at = utcnow()
+    db.session.commit()
+    return jsonify({"verified": True, "channel": channel,
+                    "verification_token": _otp_token(channel, destination)})
+
+
 @app.route("/api/bookings", methods=["POST"])
 def create_booking():
     if bookings_paused():
@@ -6031,6 +6194,19 @@ def create_booking():
             return err(f"Missing required field: {field}.")
     if "@" not in str(data.get("email") or ""):
         return err("Please enter a valid email address.")
+    # Contact OTP (owner order 2026-12-20): clients that opt in must
+    # carry a valid verification token for every required channel.
+    tokens = data.get("verification_tokens") or {}
+    if data.get("contact_verification_required"):
+        for channel in _otp_required_channels():
+            dest = _otp_destination(
+                channel, data.get("email") if channel == "email"
+                else data.get("phone"))
+            if not dest or not _otp_token_valid(channel, dest,
+                                                tokens.get(channel)):
+                return err(f"Please verify your "
+                           f"{'email address' if channel == 'email' else 'phone number'} "
+                           f"before booking.", 403)
     ride_type = data["ride_type"]
     if ride_type not in ("one_way", "hourly", "round_trip"):
         return err("ride_type must be one_way, hourly or round_trip.")

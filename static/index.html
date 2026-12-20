@@ -363,6 +363,28 @@
               <input id="bk-email" name="email" type="email" autocomplete="email" placeholder="you@example.com">
             </div>
           </div>
+          <!-- Email/phone verification codes (owner order 2026-12-20).
+               Shown by customer.js only for channels the server
+               requires; a code is emailed/texted and typed here. -->
+          <div id="otp-verify" class="hidden">
+            <div class="field-row" id="otp-email-row">
+              <div class="field">
+                <button type="button" class="btn-secondary" id="otp-email-send">Verify email</button>
+              </div>
+              <div class="field">
+                <input id="otp-email-code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="Email code">
+              </div>
+            </div>
+            <div class="field-row" id="otp-phone-row">
+              <div class="field">
+                <button type="button" class="btn-secondary" id="otp-phone-send">Verify phone</button>
+              </div>
+              <div class="field">
+                <input id="otp-phone-code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="Phone code">
+              </div>
+            </div>
+            <p class="hint" id="otp-status" role="status"></p>
+          </div>
           </div>
           <input type="hidden" id="bk-referral" name="referral_code" value="">
           <button class="btn-primary" type="submit" id="book-submit" data-i18n="form.view_options">View options</button>

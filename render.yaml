@@ -92,6 +92,20 @@ services:
         sync: false
       - key: APPLE_MAPS_PRIVATE_KEY
         sync: false
+      # Customer contact OTP (owner order 2026-12-20): email codes use
+      # RESEND_API_KEY; phone codes need Twilio credentials added by
+      # the owner in Render (paid per SMS, no signup in code). Until
+      # set, phone verification is not required and bookings work.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM_NUMBER
+        sync: false
+      - key: REQUIRE_CONTACT_OTP
+        value: "email"
 
 databases:
   - name: noel-chauffer-db

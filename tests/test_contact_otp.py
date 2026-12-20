@@ -1,0 +1,111 @@
+"""Customer email/phone OTP verification (owner order 2026-12-20).
+Email via Resend, phone via Twilio env credentials only; no paid
+signup in code. Unconfigured channels are never required."""
+import os
+import re
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+_tmpdir = tempfile.mkdtemp(prefix="noel-otp-")
+os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(_tmpdir, "t.db")
+os.environ["BOOKINGS_PAUSED"] = "false"
+os.environ["OWNER_PIN"] = "9999"
+os.environ["SECRET_KEY"] = "otp-secret"
+os.environ["RESEND_API_KEY"] = "test-key"
+from cryptography.fernet import Fernet  # noqa: E402
+os.environ["ENCRYPTION_KEY"] = Fernet.generate_key().decode()
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import geo as geo_module  # noqa: E402
+geo_module.distance_miles = lambda p, d, **k: (18.0, (40.64, -73.77), (40.75, -73.98))
+import app as app_module  # noqa: E402
+
+
+class ContactOtpCase(unittest.TestCase):
+    def setUp(self):
+        with app_module.app.app_context():
+            app_module.db.drop_all()
+            app_module.db.create_all()
+        self.client = app_module.app.test_client()
+        self.sent = []
+        def fake_email(to, subject, body, html=None):
+            self.sent.append((to, body))
+            return "sent"
+        p = mock.patch.object(app_module, "send_email", fake_email)
+        p.start(); self.addCleanup(p.stop)
+        os.environ.pop("REQUIRE_CONTACT_OTP", None)
+
+    def code_from_email(self):
+        return re.search(r"code is (\d{6})", self.sent[-1][1]).group(1)
+
+    def test_email_otp_round_trip_and_booking_gate(self):
+        r = self.client.post("/api/contact-otp/send",
+                             json={"channel": "email",
+                                   "destination": "Test@Example.com"})
+        self.assertEqual(r.status_code, 200, r.get_json())
+        code = self.code_from_email()
+        bad = self.client.post("/api/contact-otp/verify",
+                               json={"channel": "email",
+                                     "destination": "test@example.com",
+                                     "code": "000000" if code != "000000" else "111111"})
+        self.assertEqual(bad.status_code, 400)
+        ok = self.client.post("/api/contact-otp/verify",
+                              json={"channel": "email",
+                                    "destination": "test@example.com",
+                                    "code": code})
+        self.assertEqual(ok.status_code, 200, ok.get_json())
+        token = ok.get_json()["verification_token"]
+        payload = {"customer_name": "Test", "phone": "+15550001111",
+                   "email": "test@example.com", "pickup": "JFK Airport",
+                   "dropoff": "Times Square", "date": "2030-06-01",
+                   "time": "12:00", "ride_type": "one_way",
+                   "contact_verification_required": True}
+        denied = self.client.post("/api/bookings", json=payload)
+        self.assertEqual(denied.status_code, 403)
+        payload["verification_tokens"] = {"email": token}
+        made = self.client.post("/api/bookings", json=payload)
+        self.assertIn(made.status_code, (200, 201), made.get_json())
+
+    def test_phone_not_configured_not_required(self):
+        cfg = self.client.get("/api/contact-otp/config").get_json()
+        self.assertFalse(cfg["phone_configured"])
+        self.assertNotIn("phone", cfg["required_channels"])
+        r = self.client.post("/api/contact-otp/send",
+                             json={"channel": "phone",
+                                   "destination": "+15550001111"})
+        self.assertEqual(r.status_code, 503)
+
+    def test_phone_otp_when_sms_configured(self):
+        sent = []
+        with mock.patch.dict(os.environ, {"REQUIRE_CONTACT_OTP": "email,phone"}), \
+             mock.patch.object(app_module, "sms_is_configured", lambda: True), \
+             mock.patch.object(app_module, "send_sms",
+                               lambda to, body: sent.append((to, body)) or "sent"):
+            cfg = self.client.get("/api/contact-otp/config").get_json()
+            self.assertEqual(cfg["required_channels"], ["email", "phone"])
+            r = self.client.post("/api/contact-otp/send",
+                                 json={"channel": "phone",
+                                       "destination": "5550001111"})
+            self.assertEqual(r.status_code, 200, r.get_json())
+            code = re.search(r"code is (\d{6})", sent[-1][1]).group(1)
+            ok = self.client.post("/api/contact-otp/verify",
+                                  json={"channel": "phone",
+                                        "destination": "+15550001111",
+                                        "code": code})
+            self.assertEqual(ok.status_code, 200, ok.get_json())
+
+    def test_send_rate_limit(self):
+        for _ in range(3):
+            r = self.client.post("/api/contact-otp/send",
+                                 json={"channel": "email",
+                                       "destination": "a@example.com"})
+            self.assertEqual(r.status_code, 200)
+        r = self.client.post("/api/contact-otp/send",
+                             json={"channel": "email",
+                                   "destination": "a@example.com"})
+        self.assertEqual(r.status_code, 429)
+
+
+if __name__ == "__main__":
+    unittest.main()

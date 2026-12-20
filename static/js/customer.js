@@ -59,7 +59,13 @@
     payMode: null,
     testModePaid: false,
     payInitForBooking: null,
-    savedCards: []
+    savedCards: [],
+    /* Contact OTP (owner order 2026-12-20): required channels come
+       from the server; tokens are earned by typing the emailed /
+       texted code and sent with the booking. */
+    otpRequired: [],
+    otpTokens: {},
+    otpDestinations: {}
   };
 
   /* Customer-facing class names. Internal keys stay "sedan"/"suv". */
@@ -949,6 +955,58 @@
     return h + ":" + mi;
   }
 
+  /* ---------- Contact verification codes (2026-12-20) ---------- */
+  function otpDestination(channel) {
+    return $(channel === "email" ? "bk-email" : "bk-phone").value.trim();
+  }
+  function otpStatus(msg) { var el = $("otp-status"); if (el) el.textContent = msg; }
+  function otpPost(path, body) {
+    return fetch(path, { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) {
+        if (!r.ok) throw new Error(j.error || "Something went wrong.");
+        return j; }); });
+  }
+  function otpSend(channel) {
+    var dest = otpDestination(channel);
+    if (!dest) { otpStatus(channel === "email" ?
+      "Enter your email first." : "Enter your phone number first."); return; }
+    otpStatus("Sending code...");
+    otpPost("/api/contact-otp/send", { channel: channel, destination: dest })
+      .then(function () {
+        otpStatus("Code sent. Enter it and tap View options.");
+        $(channel === "email" ? "otp-email-code" : "otp-phone-code").focus();
+      })
+      .catch(function (e) { otpStatus(e.message); });
+  }
+  function otpVerify(channel) {
+    var dest = otpDestination(channel);
+    var code = $(channel === "email" ? "otp-email-code" : "otp-phone-code").value.trim();
+    if (state.otpTokens[channel] && state.otpDestinations[channel] === dest) {
+      return Promise.resolve(true);
+    }
+    if (!code) return Promise.resolve(false);
+    return otpPost("/api/contact-otp/verify",
+                   { channel: channel, destination: dest, code: code })
+      .then(function (j) {
+        state.otpTokens[channel] = j.verification_token;
+        state.otpDestinations[channel] = dest;
+        return true;
+      })
+      .catch(function (e) { otpStatus(e.message); return false; });
+  }
+  fetch("/api/contact-otp/config").then(function (r) { return r.json(); })
+    .then(function (cfg) {
+      state.otpRequired = cfg.required_channels || [];
+      if (!state.otpRequired.length) return;
+      show($("otp-verify"));
+      if (state.otpRequired.indexOf("email") < 0) hide($("otp-email-row"));
+      if (state.otpRequired.indexOf("phone") < 0) hide($("otp-phone-row"));
+    }).catch(function () { /* verification UI stays hidden */ });
+  $("otp-email-send").addEventListener("click", function () { otpSend("email"); });
+  $("otp-phone-send").addEventListener("click", function () { otpSend("phone"); });
+
   /* ---------- Create a booking ---------- */
   $("booking-form").addEventListener("submit", function (e) {
     e.preventDefault();
@@ -1079,15 +1137,27 @@
        Pickup time, airport picks only). The separate step code below
        (showFlightStep and friends) stays in place, unused; the
        server still accepts flight_number. */
-    if (state.rideType === "hourly") {
-      /* Hourly rides go to the class step first: the class, the
-         per-class rates and the miles note show ONLY after View
-         options (owner decision 2026-11-21). The booking is created
-         from the class step, with the class picked there. */
-      showHourlyClassStep(payload);
-    } else {
-      sendBooking(payload);
-    }
+    /* Contact codes must verify before the booking is created
+       (owner order 2026-12-20). */
+    var proceed = function () {
+      if (state.otpRequired.length) {
+        payload.contact_verification_required = true;
+        payload.verification_tokens = state.otpTokens;
+      }
+      if (state.rideType === "hourly") {
+        showHourlyClassStep(payload);
+      } else {
+        sendBooking(payload);
+      }
+    };
+    if (!state.otpRequired.length) { proceed(); return; }
+    Promise.all(state.otpRequired.map(otpVerify)).then(function (oks) {
+      if (oks.every(Boolean)) { proceed(); return; }
+      err.textContent = "Please verify your " +
+        state.otpRequired.map(function (c) {
+          return c === "email" ? "email" : "phone number"; }).join(" and ") +
+        " with the code we sent.";
+    });
   });
 
   /* Flight-number step: shown after the booking form for airport rides. */

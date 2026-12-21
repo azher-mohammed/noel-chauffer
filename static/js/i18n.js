@@ -1405,7 +1405,7 @@ NOEL_I18N["home.punctual_p"] = {
 };
 
 NOEL_I18N["home.learn_more"] = {
-  "en": "Learn more", "es": "Más información", "fr": "En savoir plus", "ar": "اعرف المزيد",
+  "en": "Why ride with Noel Chauffer", "es": "Más información", "fr": "En savoir plus", "ar": "اعرف المزيد",
   "pt": "Saiba mais", "ur": "Aur janen", "hi": "और जानें", "bn": "আরও জানুন",
   "ud": "مزید جانیں", "zh": "了解更多", "de": "Mehr erfahren", "it": "Scopri di più",
   "ru": "Узнать больше", "tr": "Daha fazla bilgi", "ko": "자세히 알아보기", "ja": "詳しく見る",

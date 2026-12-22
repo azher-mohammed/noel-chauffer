@@ -9,8 +9,8 @@ class MobileLeftMenu(unittest.TestCase):
         self.assertIn('id="menu-overlay"', html)
         self.assertIn('id="owner-sidebar"', html)
         sidebar = html.split('id="owner-sidebar"')[1].split("</aside>")[0]
-        order = ["Dashboard","Bookings","Drivers","Fleet","Customers",
-                 "Payments","Reports","Notifications","Settings","Support",
+        order = ["Dashboard","Charts","Rides","Drivers","Fleet","Clients",
+                 "Payments","Reports","Notifications","Support",
                  "Profit","Log Out"]
         pos = [sidebar.index(x) for x in order]
         self.assertEqual(pos, sorted(pos))

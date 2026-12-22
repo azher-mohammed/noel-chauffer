@@ -2608,11 +2608,21 @@
      in place of the old floating buttons. Driver support is separate. */
   var supportAudience = "customer";
   var SUPPORT_CHIPS = [
-    ["How do I book a ride?", "How do I book?"],
-    ["What is the cancellation rule?", "Cancellation rules"],
-    ["What is the waiting time rule?", "Waiting time"],
-    ["I left something in the car", "Lost item"]
+    ["What services do you offer?", "What services do you offer?"],
+    ["How much does it cost?", "How much does it cost?"],
+    ["When are you open?", "When are you open?"],
+    ["I want to book a ride", "I want to book a ride"]
   ];
+  var supportSpeak = false;
+  function speakReply(text) {
+    if (!supportSpeak || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-US";
+      window.speechSynthesis.speak(u);
+    } catch (e) { /* voice is optional */ }
+  }
   function renderSupportChips() {
     var box = $("support-chat-chips");
     if (!box) return;
@@ -2631,7 +2641,7 @@
     if (!chatOpened) {
       chatOpened = true;
       renderSupportChips();
-      addMsg("bot", "Hello, and welcome to Noel Chauffer. How can I help — booking, cancellation, waiting time, or something about a ride?");
+      addMsg("bot", "Hello, I am Clara Reed from Noel Chauffer Support. How can I help you today?");
     }
     $("support-chat-input").focus();
   }
@@ -2642,6 +2652,7 @@
     div.textContent = text;
     chatMessages.appendChild(div);
     chatMessages.scrollTop = chatMessages.scrollHeight;
+    if (who === "bot") speakReply(text);
   }
   function answer(text) {
     var t = text.toLowerCase();
@@ -2671,6 +2682,12 @@
         return "Cancelling inside 2 hours of pickup for a fault reason means a 48-hour block. A genuine reason — breakdown, accident, medical or family emergency — means no block.";
       }
       return "I can answer about driver registration, documents, earnings, payout and cancelling a job. Anything about your own account, write it here and the owner will check it.";
+    }
+    if (has("service", "services", "offer")) {
+      return "We offer pre-booked chauffeur rides: airport transfers to and from JFK, LaGuardia and Newark, point-to-point rides, round trips, by-the-hour hire, corporate travel and weddings — in Business Class, Business SUV and First Class.";
+    }
+    if (has("open", "24/7", "24 hours", "when are you")) {
+      return "We are open 24 hours, every day. Bookings are made in advance in the booking form above.";
     }
     if (has("paus")) {
       return T("chat.ans_paused", "No — bookings are open. Enter your pickup and drop-off in the booking form to see your fare.");
@@ -2716,9 +2733,72 @@
     }
     return T("chat.ans_default", "Happy to help. Bookings are open. I can answer questions about prices, cancellation, waiting time, your chauffeur's details, cars, return trips, by-the-hour rides, or lost items — just ask.");
   }
+  /* Complete front desk booking capture (owner order 2026-12-22):
+     Clara Reed asks one detail at a time, then saves the lead for
+     owner Alerts. No rate is quoted; card payment in the booking
+     form is what confirms the ride. */
+  var BOOKING_STEPS = [
+    ["name", "May I have your full name?"],
+    ["phone", "What is the best phone number for the chauffeur to reach you?"],
+    ["pickup", "Where should we pick you up?"],
+    ["dropoff", "And where are you going?"],
+    ["date", "What date is the ride? (for example 12/25/2026)"],
+    ["time", "What time should the chauffeur arrive? (for example 5:00 PM)"],
+    ["passengers", "How many passengers?"],
+    ["bags", "How many bags?"],
+    ["flight", "If this is an airport pickup, what is your flight number? Type skip if not."]
+  ];
+  var bookingCapture = null;
+  function startBookingCapture() {
+    bookingCapture = { step: 0, data: {} };
+    addMsg("bot", "Of course, I will take your booking details. " + BOOKING_STEPS[0][1]);
+  }
+  function finishBookingCapture() {
+    var d = bookingCapture.data;
+    bookingCapture = null;
+    if (/^skip$/i.test(d.flight || "")) d.flight = "";
+    fetch("/api/support-lead", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(d)
+    }).then(function (r) { return r.json(); })
+      .then(function () {
+        addMsg("bot", "Thank you, " + d.name + ". I have noted your booking request from " +
+          d.pickup + " to " + d.dropoff + " on " + d.date + " at " + d.time +
+          ". Please complete the online booking and card payment in the form above to confirm it — your chauffeur is assigned right after payment, and you will see one single total before you pay.");
+      })
+      .catch(function () {
+        addMsg("bot", "Thank you, " + d.name + ". Please complete the online booking and card payment in the form above to confirm your ride — your chauffeur is assigned right after payment.");
+      });
+  }
+  function captureAnswer(q) {
+    var key = BOOKING_STEPS[bookingCapture.step][0];
+    if (key === "phone" && q.replace(/\D/g, "").length < 7) {
+      addMsg("bot", "That phone number looks too short. Please type the full number.");
+      return;
+    }
+    bookingCapture.data[key] = q;
+    bookingCapture.step += 1;
+    if (bookingCapture.step >= BOOKING_STEPS.length) { finishBookingCapture(); return; }
+    addMsg("bot", BOOKING_STEPS[bookingCapture.step][1]);
+  }
   function handleQuestion(q) {
     if (!q) return;
     addMsg("user", q);
+    if (bookingCapture) {
+      if (/^(cancel|stop|never mind)$/i.test(q.trim())) {
+        bookingCapture = null;
+        addMsg("bot", "No problem, I have stopped that. How else can I help?");
+        return;
+      }
+      captureAnswer(q);
+      return;
+    }
+    if (/book|reserve|appointment/i.test(q) &&
+        !/cancel|change|edit|status|where/i.test(q)) {
+      startBookingCapture();
+      return;
+    }
     /* Ride-aware assistant (2026-12-15): server answers from the
        real booking (driver status/location, pickup time, ride
        details, company). Scripted answer is the offline fallback. */
@@ -2751,6 +2831,41 @@
   $("chat-close").addEventListener("click", closeChat);
   if ($("open-chat-btn")) { $("open-chat-btn").addEventListener("click", openChat); }
   renderSupportChips();
+  if ($("support-new-chat")) { $("support-new-chat").addEventListener("click", function () {
+    chatMessages.innerHTML = "";
+    bookingCapture = null;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    addMsg("bot", "Hello, I am Clara Reed from Noel Chauffer Support. How can I help you today?");
+    $("support-chat-input").focus();
+  }); }
+  if ($("support-speaker")) { $("support-speaker").addEventListener("click", function () {
+    supportSpeak = !supportSpeak;
+    this.classList.toggle("active", supportSpeak);
+    this.setAttribute("aria-pressed", supportSpeak ? "true" : "false");
+    if (!supportSpeak && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (supportSpeak) speakReply("Voice replies are on. I am Clara Reed from Noel Chauffer Support.");
+  }); }
+  if ($("support-mic")) { $("support-mic").addEventListener("click", function () {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      addMsg("bot", "Voice typing is not supported in this browser. Please type your message here.");
+      return;
+    }
+    var btn = this;
+    var rec = new SR();
+    rec.lang = "en-US";
+    rec.interimResults = false;
+    btn.classList.add("active");
+    rec.onresult = function (ev) {
+      var said = ev.results[0][0].transcript;
+      $("support-chat-input").value = said;
+      handleQuestion(said);
+      $("support-chat-input").value = "";
+    };
+    rec.onend = function () { btn.classList.remove("active"); };
+    rec.onerror = function () { btn.classList.remove("active"); };
+    try { rec.start(); } catch (e) { btn.classList.remove("active"); }
+  }); }
   $("support-chat-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var input = $("support-chat-input");

@@ -7814,7 +7814,9 @@ SUPPORT_FLAG_KEYWORDS = ("problem", "complaint", "issue", "unhappy",
                          "escalat", "manager", "owner",
                          "lost", "left", "forgot", "belonging", "item",
                          "urgent", "emergency", "accident", "stuck",
-                         "breakdown", "not paid", "payout missing")
+                         "breakdown", "not paid", "payout missing",
+                         "human", "real person", "talk to someone",
+                         "speak to someone")
 
 
 def _support_flagged(text):
@@ -8029,6 +8031,18 @@ def _bot_answer(text, booking):
                 "drop-off, date or time. Please share your booking "
                 "number (NC-123456) and the new details here and the "
                 "team will change it.")
+    if has("when are you open", "are you open", "opening hours",
+           "what hours", "24/7", "24 hours"):
+        return ("We are open 24 hours, every day. Rides are pre-booked — "
+                "enter pickup, drop-off, date and time in the booking form "
+                "and pay by card to confirm.")
+    if has("services", "what do you offer", "service do you"):
+        return ("We offer pre-booked chauffeur rides: airport transfers to "
+                "and from JFK, LaGuardia and Newark, point-to-point rides, "
+                "round trips, by-the-hour hire, corporate travel and "
+                "weddings — in Business Class, Business SUV and First "
+                "Class. Enter pickup and drop-off in the booking form to "
+                "see one single total before you pay.")
     if has("where do you", "service area", "areas", "cities", "cover",
            "serve", "located", "based", "go to connecticut",
            "in new york", "connecticut", "new jersey", "long island",
@@ -8352,6 +8366,50 @@ def support_chat():
         "message_id": message_id,
     }), 200
 
+
+@app.route("/api/support-lead", methods=["POST"])
+def support_lead():
+    """Complete front desk (owner order 2026-12-22): Clara Reed
+    captures booking details in Talk to Support; the lead is saved
+    flagged so it reaches owner Alerts. No rate is quoted and no
+    booking is created — payment in the booking form confirms."""
+    data = request.get_json(silent=True) or {}
+    fields = {}
+    for key in ("name", "phone", "pickup", "dropoff", "date", "time",
+                "passengers", "bags", "flight"):
+        fields[key] = str(data.get(key) or "").strip()[:200]
+    missing = [k for k in ("name", "phone", "pickup", "dropoff",
+                           "date", "time") if not fields[k]]
+    if missing:
+        return jsonify({"error": "missing_fields", "missing": missing}), 400
+    digits = "".join(ch for ch in fields["phone"] if ch.isdigit())
+    if len(digits) < 7:
+        return jsonify({"error": "invalid_phone"}), 400
+    lines = [
+        "[Booking lead] Clara Reed captured a booking request.",
+        f"Name: {fields['name']}",
+        f"Phone: {fields['phone']}",
+        f"Pickup: {fields['pickup']}",
+        f"Drop-off: {fields['dropoff']}",
+        f"Date: {fields['date']}",
+        f"Time: {fields['time']}",
+        f"Passengers: {fields['passengers'] or 'not given'}",
+        f"Bags: {fields['bags'] or 'not given'}",
+        f"Flight: {fields['flight'] or 'not given'}",
+    ]
+    try:
+        _ensure_support_schema()
+        message = SupportMessage(text="\n".join(lines)[:2000],
+                                 flagged=True, category="booking_lead")
+        db.session.add(message)
+        db.session.commit()
+        message_id = message.id
+    except Exception as exc:
+        db.session.rollback()
+        log.warning("support-lead store failed: %s", exc)
+        return jsonify({"error": "store_failed"}), 500
+    return jsonify({"ok": True, "message_id": message_id,
+                    "flagged": True}), 200
 
 
 # --- Owner chatbot (owner order 2026-12-15: "Chatbot owner pe rehna") ---

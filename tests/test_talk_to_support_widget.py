@@ -49,6 +49,20 @@ class TalkToSupportCase(unittest.TestCase):
         self.assertNotIn("call-fab", html)
         self.assertNotIn("740", html)
         self.assertNotIn("tel:", html)
+        # Restyle 2026-12-22: demo look, agent Clara Reed, no AI word.
+        self.assertIn("Clara Reed · Noel Chauffer Support", html)
+        self.assertIn('id="support-new-chat"', html)
+        self.assertIn('id="support-mic"', html)
+        self.assertIn('id="support-speaker"', html)
+        panel = html[html.index('id="support-chat-panel"'):]
+        panel = panel[:panel.index("</div>\n\n<script")]
+        self.assertNotIn(" AI", panel)
+        js = read("static/js/customer.js")
+        self.assertIn("I am Clara Reed from Noel Chauffer Support", js)
+        self.assertIn("What services do you offer?", js)
+        css = read("static/css/customer.css")
+        self.assertIn("#support-chat-panel .support-head", css)
+        self.assertIn("#0b7a6e", css)
 
     def test_customer_answers_no_rates(self):
         j = self.ask("What is the cancellation rule?", "customer")
@@ -57,6 +71,40 @@ class TalkToSupportCase(unittest.TestCase):
         j = self.ask("How much is a ride to JFK?", "customer")
         self.assertIn("single total", j["answer"])
         self.assertNotIn("$", j["answer"])
+        j = self.ask("What services do you offer?", "customer")
+        self.assertIn("airport transfers", j["answer"])
+        self.assertNotIn("$", j["answer"])
+        j = self.ask("When are you open?", "customer")
+        self.assertIn("24 hours", j["answer"])
+
+    def test_booking_lead_saved_flagged_for_owner(self):
+        resp = self.client.post("/api/support-lead", json={
+            "name": "Demo Test", "phone": "5165550100",
+            "pickup": "JFK Airport", "dropoff": "Times Square",
+            "date": "12/25/2026", "time": "5:00 PM",
+            "passengers": "2", "bags": "3", "flight": "AA100"})
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        j = resp.get_json()
+        self.assertTrue(j["ok"])
+        self.assertTrue(j["flagged"])
+        with app_module.app.app_context():
+            msg = app_module.db.session.get(
+                app_module.SupportMessage, j["message_id"])
+            self.assertTrue(msg.flagged)
+            self.assertEqual(msg.category, "booking_lead")
+            self.assertIn("JFK Airport", msg.text)
+            self.assertIn("Times Square", msg.text)
+            self.assertIn("AA100", msg.text)
+        # Missing details are rejected, nothing saved as a lead.
+        resp = self.client.post("/api/support-lead", json={"name": "X"})
+        self.assertEqual(resp.status_code, 400)
+
+    def test_human_escalation_flagged(self):
+        j = self.ask("I want to talk to a human", "customer")
+        with app_module.app.app_context():
+            msg = app_module.db.session.get(
+                app_module.SupportMessage, j["message_id"])
+            self.assertTrue(msg.flagged)
 
     def test_driver_answers(self):
         j = self.ask("How much can I earn per week?", "driver")

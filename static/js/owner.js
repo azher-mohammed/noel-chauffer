@@ -2202,7 +2202,6 @@
     { key: "tlc_license", label: "TLC License" },
     { key: "fh1_insurance", label: "FH-1 Insurance Card" },
     { key: "registration", label: "Commercial Vehicle Registration" },
-    { key: "inspection", label: "NYS DMV Inspection" },
     { key: "vehicle_permit", label: "TLC-for-hire Vehicle Permit" },
     { key: "nj_qualification", label: "MVC Letter of Qualification" },
     { key: "nj_municipal_license", label: "Municipal License to Operate" },

@@ -38,7 +38,7 @@ import photo_factory  # noqa: E402
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 EXPECTED_DOC_TYPES = ["profile_picture", "dmv_license", "tlc_license",
-                      "fh1_insurance", "registration", "inspection",
+                      "fh1_insurance", "registration",
                       "vehicle_permit"]
 
 # Strings that must not appear anywhere user-visible (or in the doc
@@ -73,7 +73,6 @@ class DmvDrivingLicenseCase(unittest.TestCase):
             "expiry_tlc_license": "2030-01-01",
             "expiry_fh1_insurance": "2030-01-01",
             "expiry_registration": "2030-01-01",
-            "expiry_inspection": "2030-01-01",
             "expiry_vehicle_permit": "2030-01-01",
             "expiry_vehicle_registration": "2030-01-01",
             "expiry_insurance_card": "2030-01-01",
@@ -92,7 +91,6 @@ class DmvDrivingLicenseCase(unittest.TestCase):
             "doc_tlc_license": (io.BytesIO(photo_factory.doc_photo()), "tlc.png"),
             "doc_fh1": (io.BytesIO(photo_factory.doc_photo()), "fh1.png"),
             "doc_registration": (io.BytesIO(photo_factory.doc_photo()), "reg.png"),
-            "doc_inspection": (io.BytesIO(photo_factory.doc_photo()), "insp.png"),
             "doc_vehicle_permit": (io.BytesIO(photo_factory.doc_photo()), "permit.png"),
         }
 
@@ -107,10 +105,10 @@ class DmvDrivingLicenseCase(unittest.TestCase):
         second_doc = html.index("DMV driving license")
         self.assertLess(first_doc, second_doc)
         for other in ("TLC License", "FH-1 Insurance Card",
-                      "Commercial Vehicle Registration", "NYS DMV Inspection",
+                      "Commercial Vehicle Registration",
                       "TLC-for-hire Vehicle Permit"):
             self.assertLess(second_doc, html.index(other), other)
-        self.assertEqual(html.count("doc-name"), 7, "exactly 7 document items")
+        self.assertEqual(html.count("doc-name"), 6, "exactly 6 document items")
 
     def test_no_forbidden_strings_in_user_visible_files(self):
         # Exception: Maryland's official document IS named
@@ -125,9 +123,9 @@ class DmvDrivingLicenseCase(unittest.TestCase):
             for bad in FORBIDDEN:
                 self.assertNotIn(bad, text, "%s in %s" % (bad, rel))
 
-    def test_nys_dmv_inspection_still_present(self):
+    def test_nys_dmv_inspection_removed(self):
         for rel in ("static/driver.html", "static/js/driver.js", "static/js/owner.js"):
-            self.assertIn("NYS DMV Inspection", read(rel), rel)
+            self.assertNotIn("NYS DMV Inspection", read(rel), rel)
 
     # -- ordering in code ------------------------------------------------------
     def test_doc_order_in_code(self):

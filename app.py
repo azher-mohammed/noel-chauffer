@@ -191,7 +191,6 @@ DOC_TYPES = [
     "tlc_license",
     "fh1_insurance",
     "registration",
-    "inspection",
     "vehicle_permit",
 ]
 # multipart field name -> doc_type (profile_picture comes from profile_photo)
@@ -200,7 +199,6 @@ DOC_FIELD_MAP = {
     "doc_tlc_license": "tlc_license",
     "doc_fh1": "fh1_insurance",
     "doc_registration": "registration",
-    "doc_inspection": "inspection",
     "doc_vehicle_permit": "vehicle_permit",
     "doc_nj_qualification": "nj_qualification",
     "doc_nj_municipal_license": "nj_municipal_license",
@@ -381,7 +379,6 @@ DOC_LABELS = {
     "tlc_license": "TLC License",
     "fh1_insurance": "FH-1 Insurance Card",
     "registration": "Commercial Vehicle Registration",
-    "inspection": "NYS DMV Inspection",
     "vehicle_permit": "TLC-for-hire Vehicle Permit",
 }
 
@@ -410,7 +407,7 @@ DOC_LABELS = {
 # permits/certificates are not expiry-checked in v1.
 EXPIRY_DOC_TYPES = frozenset({
     "dmv_license", "tlc_license", "fh1_insurance", "registration",
-    "inspection", "vehicle_permit", "vehicle_registration", "insurance_card",
+    "vehicle_permit", "vehicle_registration", "insurance_card",
 })
 DOC_PHOTO_MIN_SIDE = 200
 # Blank-photo rule (conservative, so a normal document photo never
@@ -871,7 +868,7 @@ DALLAS_DOC_TYPES = [
 # No background check, no age/experience gate: the owner declined
 # the background check outright ("nahi background check nahi
 # chahiye"). The inspection slot is the city's Vehicle Inspection
-# Report, distinct from the New York "NYS DMV Inspection" slot.
+# Report (owner removed the NYS DMV Inspection slot 2026-12-22).
 BUFFALO_DOC_TYPES = [
     "profile_picture",
     "dmv_license",
@@ -2024,7 +2021,6 @@ DOC_HINTS = {
     "tlc_license": "Photo of your TLC license, straight and fully visible.",
     "fh1_insurance": "Photo of your FH-1 card, including the barcode — or upload a PDF.",
     "registration": "Photo of your registration, straight and fully visible.",
-    "inspection": "Photo of your inspection document, straight and fully visible.",
     "vehicle_permit": "Photo of your vehicle permit, straight and fully visible.",
     "nj_qualification": "Photo of your MVC Letter of Qualification, straight and fully visible.",
     "nj_municipal_license": "Photo of your municipal license to operate, straight and fully visible.",
@@ -3899,6 +3895,7 @@ def expired_documents(driver, today=None):
             .filter(DriverDocument.driver_id == driver.id,
                     DriverDocument.expires_on.isnot(None),
                     DriverDocument.expires_on < today)
+            .filter(DriverDocument.doc_type != "inspection")
             .order_by(DriverDocument.expires_on, DriverDocument.id).all())
 
 
@@ -3913,6 +3910,7 @@ def expiring_documents(driver, today=None, days=EXPIRY_ALERT_DAYS):
                     DriverDocument.expires_on.isnot(None),
                     DriverDocument.expires_on >= today,
                     DriverDocument.expires_on <= today + timedelta(days=days))
+            .filter(DriverDocument.doc_type != "inspection")
             .order_by(DriverDocument.expires_on, DriverDocument.id).all())
 
 
@@ -4579,7 +4577,8 @@ def run_expiry_alerts(now=None, driver_id=None):
     query = (DriverDocument.query
              .options(_orm_defer(DriverDocument.file))
              .filter(DriverDocument.expires_on.isnot(None),
-                     DriverDocument.expiry_alert_sent_at.is_(None)))
+                     DriverDocument.expiry_alert_sent_at.is_(None),
+                     DriverDocument.doc_type != "inspection"))
     if driver_id is not None:
         query = query.filter(DriverDocument.driver_id == driver_id)
     alerted = []
@@ -13455,6 +13454,7 @@ def _expiring_document_rows(today):
     for doc in (DriverDocument.query
                 .options(_orm_defer(DriverDocument.file))
                 .filter(DriverDocument.expires_on.isnot(None))
+                .filter(DriverDocument.doc_type != "inspection")
                 .order_by(DriverDocument.expires_on, DriverDocument.id)
                 .all()):
         days_left = (doc.expires_on - today).days

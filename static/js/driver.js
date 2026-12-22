@@ -28,7 +28,6 @@
     "doc_tlc_license",
     "doc_fh1",
     "doc_registration",
-    "doc_inspection",
     "doc_vehicle_permit",
     "doc_nj_qualification",
     "doc_nj_municipal_license",
@@ -113,7 +112,6 @@
     doc_tlc_license: "TLC License",
     doc_fh1: "FH-1 Insurance Card",
     doc_registration: "Commercial Vehicle Registration",
-    doc_inspection: "NYS DMV Inspection",
     doc_vehicle_permit: "TLC-for-hire Vehicle Permit",
     doc_nj_qualification: "MVC Letter of Qualification",
     doc_nj_municipal_license: "Municipal License to Operate",
@@ -293,7 +291,6 @@
     tlc_license: "TLC License",
     fh1_insurance: "FH-1 Insurance Card",
     registration: "Commercial Vehicle Registration",
-    inspection: "NYS DMV Inspection",
     vehicle_permit: "TLC-for-hire Vehicle Permit",
     nj_qualification: "MVC Letter of Qualification",
     nj_municipal_license: "Municipal License to Operate",
@@ -464,7 +461,7 @@
   };
   var DOC_TYPE_ORDER = [
     "profile_picture", "dmv_license", "tlc_license", "fh1_insurance",
-    "registration", "inspection", "vehicle_permit",
+    "registration", "vehicle_permit",
     "nj_qualification", "nj_municipal_license", "nj_limo_registration",
     "nj_insurance", "buffalo_taxi_driver_license", "vehicle_registration", "insurance_card",
     "dallas_commercial_insurance", "dallas_driver_permit", "dallas_limo_permit",
@@ -530,7 +527,7 @@
      states endpoint when their state is chosen. */
   var STATIC_DOC_TYPES = [
     "profile_picture", "dmv_license", "tlc_license", "fh1_insurance",
-    "registration", "inspection", "vehicle_permit"
+    "registration", "vehicle_permit"
   ];
   /* Doc type -> multipart field name (profile_picture comes from
      profile_photo). Mirrors the server's FIELD_FOR_DOC_TYPE. */
@@ -540,7 +537,6 @@
     tlc_license: "doc_tlc_license",
     fh1_insurance: "doc_fh1",
     registration: "doc_registration",
-    inspection: "doc_inspection",
     vehicle_permit: "doc_vehicle_permit",
     nj_qualification: "doc_nj_qualification",
     nj_municipal_license: "doc_nj_municipal_license",

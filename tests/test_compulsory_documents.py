@@ -47,7 +47,6 @@ FIELDS = [
     ("doc_tlc_license", "TLC License", "tlc.png"),
     ("doc_fh1", "FH-1 Insurance Card", "fh1.png"),
     ("doc_registration", "Commercial Vehicle Registration", "reg.png"),
-    ("doc_inspection", "NYS DMV Inspection", "insp.png"),
     ("doc_vehicle_permit", "TLC-for-hire Vehicle Permit", "permit.png"),
 ]
 
@@ -77,7 +76,6 @@ class CompulsoryDocumentsCase(unittest.TestCase):
             "expiry_tlc_license": "2030-01-01",
             "expiry_fh1_insurance": "2030-01-01",
             "expiry_registration": "2030-01-01",
-            "expiry_inspection": "2030-01-01",
             "expiry_vehicle_permit": "2030-01-01",
             "expiry_vehicle_registration": "2030-01-01",
             "expiry_insurance_card": "2030-01-01",
@@ -121,11 +119,11 @@ class CompulsoryDocumentsCase(unittest.TestCase):
         self.assertLess(error.index("Profile Picture"), error.index("DMV driving license"))
 
     def test_missing_two_documents_lists_both(self):
-        resp = self.register(self.all_files(omit={"doc_tlc_license", "doc_inspection"}))
+        resp = self.register(self.all_files(omit={"doc_tlc_license", "doc_vehicle_permit"}))
         self.assertEqual(resp.status_code, 400)
         error = resp.get_json()["error"]
         self.assertIn("TLC License", error)
-        self.assertIn("NYS DMV Inspection", error)
+        self.assertIn("TLC-for-hire Vehicle Permit", error)
         self.assertNotIn("Profile Picture", error)
         self.assertNotIn("DMV driving license", error)
 
@@ -146,7 +144,7 @@ class CompulsoryDocumentsCase(unittest.TestCase):
         resp = self.register(self.all_files())
         self.assertEqual(resp.status_code, 201, resp.get_data(as_text=True)[:200])
         docs = resp.get_json()["driver"]["docs"]
-        self.assertEqual(len(docs), 7)
+        self.assertEqual(len(docs), 6)
         self.assertTrue(all(v == "completed" for v in docs.values()), str(docs))
 
     def test_fh1_pdf_still_accepted(self):
@@ -159,11 +157,11 @@ class CompulsoryDocumentsCase(unittest.TestCase):
     def test_invalid_file_still_rejected_before_missing_check(self):
         # A present-but-invalid upload keeps its own error (PDF for a
         # photo-only item), rather than being reported as missing.
-        files = self.all_files(omit={"doc_inspection"})
+        files = self.all_files(omit={"doc_vehicle_permit"})
         files["doc_dmv_license"] = (io.BytesIO(photo_factory.doc_pdf()), "license.pdf")
         resp = self.register(files)
         self.assertEqual(resp.status_code, 400)
-        self.assertIn("doc_dmv_license", resp.get_json()["error"])
+        self.assertIn("DMV driving license", resp.get_json()["error"])
 
     # -- no retroactive blocking ---------------------------------------------
     def test_legacy_driver_without_documents_still_works(self):

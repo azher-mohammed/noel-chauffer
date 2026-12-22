@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Front Desk Demo — Clara Reed | Noel Chauffer</title>
+<meta name="description" content="Try the AI Front Desk demo for local businesses. Clara Reed answers customer questions and captures booking details. Demo free.">
+<meta name="robots" content="noindex">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#0b1220;color:#eef2f7}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 18px 48px}
+.badge{display:inline-block;background:#0f766e;color:#fff;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700}
+h1{font-size:clamp(30px,6vw,52px);line-height:1.08;margin:16px 0 10px}
+.sub{color:#b8c4d6;font-size:18px;line-height:1.55;max-width:760px}
+.grid{display:grid;grid-template-columns:1fr 420px;gap:24px;margin-top:28px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:1fr}}
+.card{background:#111c30;border:1px solid #233453;border-radius:18px;padding:22px}
+.card h2{margin:0 0 12px;font-size:22px}.card p,.card li{color:#c3cede;line-height:1.6}
+.price{font-size:34px;font-weight:800;color:#fff}.price small{font-size:15px;color:#9fb0c7;font-weight:600}
+ul{padding-left:20px}
+.chat{background:#f6f3ec;color:#17202b;border-radius:22px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.head{background:#0f766e;color:#fff;padding:16px;display:flex;gap:12px;align-items:center}
+.avatar{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center;font-weight:800}
+.head b{font-size:19px}.head p{margin:2px 0 0;opacity:.9;font-size:14px}
+.head button{margin-left:auto;border:0;background:rgba(255,255,255,.18);color:#fff;padding:9px 13px;border-radius:999px;font-weight:700;cursor:pointer}
+.msgs{height:380px;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:86%;padding:12px 14px;border-radius:16px;line-height:1.45;white-space:pre-wrap}
+.bot{background:#fff;align-self:flex-start;border-bottom-left-radius:5px}
+.user{background:#0f766e;color:#fff;align-self:flex-end;border-bottom-right-radius:5px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 14px 12px}
+.chips button{border:1px solid #cfc8ba;background:#fff;border-radius:999px;padding:9px 12px;cursor:pointer}
+form{display:flex;gap:8px;padding:12px;background:#fff;border-top:1px solid #e5ded0}
+input{flex:1;border:1px solid #d8d2c4;border-radius:999px;padding:13px 15px;font-size:16px;min-width:0}
+.send{border:0;background:#0f766e;color:#fff;width:48px;border-radius:50%;font-size:19px;cursor:pointer}
+.note{color:#8fa1ba;font-size:14px;margin-top:18px;line-height:1.6}
+a{color:#5eead4}
+</style>
+</head>
+<body>
+<main class="wrap">
+<span class="badge">DEMO FREE</span>
+<h1>AI Front Desk for local businesses</h1>
+<p class="sub">This is a live demo using Noel Chauffer. Try Clara Reed below — she answers customer questions, explains services, and helps capture booking details. Your business gets its own front desk with its own services, hours and answers.</p>
+<div class="grid">
+<section>
+<div class="card">
+<h2>What it does</h2>
+<ul>
+<li>Answers customer questions day and night</li>
+<li>Captures name, phone, service, date and time as a lead</li>
+<li>Works for salons, dental, restaurants, real estate, auto repair, med spas and more</li>
+<li>Chat included in the monthly plan</li>
+<li>AI phone answering is optional and charged separately at <b>$0.20 per minute</b> — activate it only if you want it</li>
+</ul>
+</div>
+<div class="card" style="margin-top:18px">
+<h2>Price</h2>
+<p class="price">$299 <small>one-time setup</small></p>
+<p class="price">$99<small>/month</small></p>
+<p>Demo free. AI chat is included. AI phone answering is optional at $0.20/minute.</p>
+<p>Interested? Email <a href="mailto:info@noelchauffer.com">info@noelchauffer.com</a></p>
+</div>
+<p class="note">Demo note: Clara Reed is shown here for Noel Chauffer. Rates for rides are not quoted in chat; the booking form shows the single total before payment.</p>
+</section>
+<section class="chat" aria-label="Clara Reed demo chat">
+<div class="head"><span class="avatar">NC</span><span><b>Noel Chauffer</b><p>Clara Reed · Noel Chauffer Support</p></span><button type="button" id="new">New chat</button></div>
+<div class="msgs" id="msgs"></div>
+<div class="chips" id="chips"></div>
+<form id="form"><input id="input" placeholder="Ask Clara Reed…" autocomplete="off" aria-label="Ask Clara Reed"><button class="send" aria-label="Send">➤</button></form>
+</section>
+</div>
+</main>
+<script>
+var msgs=document.getElementById('msgs'),chips=document.getElementById('chips'),input=document.getElementById('input');
+var questions=['What services do you offer?','How much does it cost?','When are you open?','I want to book a ride','What is the cancellation rule?'];
+function add(who,text){var d=document.createElement('div');d.className='msg '+who;d.textContent=text;msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;return d;}
+function greet(){msgs.innerHTML='';add('bot','Hello, I am Clara Reed from Noel Chauffer Support. How can I help you today?');}
+questions.forEach(function(q){var b=document.createElement('button');b.type='button';b.textContent=q;b.onclick=function(){send(q)};chips.appendChild(b);});
+function send(text){
+ text=(text||'').trim(); if(!text)return;
+ add('user',text); input.value='';
+ var wait=add('bot','…');
+ fetch('/api/support-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text,audience:'customer'})})
+ .then(function(r){return r.json()})
+ .then(function(d){wait.textContent=d.answer||'Happy to help. Please write your question here.';msgs.scrollTop=msgs.scrollHeight;})
+ .catch(function(){wait.textContent='Sorry, I could not reply just now. Please try again in a moment.';});
+}
+document.getElementById('form').addEventListener('submit',function(e){e.preventDefault();send(input.value);});
+document.getElementById('new').onclick=greet;
+greet();
+</script>
+</body>
+</html>

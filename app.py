@@ -5070,6 +5070,13 @@ def home():
     return _serve_page("index.html", "customer booking")
 
 
+@app.route("/front-desk-demo")
+def front_desk_demo_page():
+    # Public AI Front Desk demo (owner order 2026-12-22): shareable
+    # link anyone can open without login, Clara Reed Noel demo.
+    return _serve_page("front-desk-demo.html", "front desk demo")
+
+
 @app.route("/driver")
 def driver_page():
     ua = request.headers.get("User-Agent", "")

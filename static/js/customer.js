@@ -2625,10 +2625,7 @@
 
   function openChat() {
     show(chatPanel);
-    if (!chatOpened) {
-      chatOpened = true;
-      addMsg("bot", "Hello, I am Clara Reed from Noel Chauffer Support. How can I help you today?");
-    }
+    chatOpened = true; /* Clara stays silent until customer writes (owner 2026-12-22) */
     $("support-chat-input").focus();
   }
   function closeChat() { hide(chatPanel); }
@@ -2920,7 +2917,7 @@
     addMsg("user", q);
     if (!claraGreeted) {
       claraGreeted = true;
-      addMsg("bot", "Hello! I am Clara Reed from Noel Chauffer Support. How can I help you today?");
+      addMsg("bot", "Hello, I am Clara Reed from Noel Chauffer Support. How can I help you today?");
     }
     if (/^(stop|never mind|forget it)$/i.test(q.trim())) {
       bookingCapture = null; actionCapture = null;
@@ -2977,9 +2974,8 @@
     chatMessages.innerHTML = "";
     bookingCapture = null;
     actionCapture = null;
-    claraGreeted = true;
+    claraGreeted = false; /* silent until customer writes */
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-    addMsg("bot", "Hello, I am Clara Reed from Noel Chauffer Support. How can I help you today?");
     $("support-chat-input").focus();
   }); }
   if ($("support-speaker")) { $("support-speaker").addEventListener("click", function () {
@@ -2994,7 +2990,7 @@
     if (!supportSpeak) { window.speechSynthesis.cancel(); return; }
     /* iOS unlock: speak inside the tap itself. */
     window.speechSynthesis.cancel();
-    var u = new SpeechSynthesisUtterance("Hello, I am Clara Reed from Noel Chauffer Support. Voice replies are on.");
+    var u = new SpeechSynthesisUtterance("Voice replies are on.");
     u.lang = "en-US"; u.rate = 1;
     window.speechSynthesis.speak(u);
     if (window.speechSynthesis.paused) window.speechSynthesis.resume();

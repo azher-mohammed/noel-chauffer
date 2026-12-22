@@ -6,7 +6,7 @@
 <title>Noel Chauffer — Owner Dashboard</title>
 <meta name="description" content="Owner-only dashboard for Noel Chauffer.">
 <meta name="robots" content="noindex, nofollow">
-<link rel="stylesheet" href="/static/css/owner.css?v=20261222-photo">
+<link rel="stylesheet" href="/static/css/owner.css?v=20261222-leftmenu">
 </head>
 <body>
 
@@ -26,8 +26,10 @@
 
 <!-- DASHBOARD -->
 <div class="hidden" id="dashboard">
+  <button type="button" class="menu-toggle" id="menu-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="owner-sidebar">☰</button>
+  <div class="menu-overlay" id="menu-overlay"></div>
   <div class="layout">
-    <aside class="sidebar">
+    <aside class="sidebar" id="owner-sidebar">
       <div class="brand crown-brand"><div class="crown">♛</div><div class="crown-noel">NOEL</div><div class="crown-chauffer">CHAUFFEUR</div></div>
       <nav aria-label="Dashboard sections">
         <button type="button" class="tab-btn nav-btn active" data-tab="overview" aria-selected="true"><span class="ico">⌂</span>Dashboard</button>
@@ -537,6 +539,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="/static/js/owner.js?v=20261222-photo"></script>
+<script src="/static/js/owner.js?v=20261222-leftmenu"></script>
 </body>
 </html>

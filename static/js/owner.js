@@ -160,8 +160,30 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   Array.prototype.forEach.call(document.querySelectorAll(".tab-btn"), function (btn) {
-    btn.addEventListener("click", function () { showTab(btn.getAttribute("data-tab")); });
+    btn.addEventListener("click", function () {
+      showTab(btn.getAttribute("data-tab"));
+      closeMenu();
+    });
   });
+
+  /* Mobile left menu drawer (owner 2026-12-22) */
+  function closeMenu() {
+    document.body.classList.remove("nav-open");
+    var t = $("menu-toggle");
+    if (t) { t.setAttribute("aria-expanded", "false"); t.setAttribute("aria-label", "Open menu"); }
+  }
+  (function () {
+    var toggle = $("menu-toggle"), overlay = $("menu-overlay");
+    if (toggle) toggle.addEventListener("click", function () {
+      var open = document.body.classList.toggle("nav-open");
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    });
+    if (overlay) overlay.addEventListener("click", closeMenu);
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") closeMenu();
+    });
+  })();
   Array.prototype.forEach.call(document.querySelectorAll("[data-goto-tab]"), function (el) {
     el.addEventListener("click", function () { showTab(el.getAttribute("data-goto-tab")); });
   });

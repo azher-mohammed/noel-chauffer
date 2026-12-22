@@ -56,7 +56,7 @@ REMOVED = {
         "contacts.html",
         ["Contacts",
          "info@noelchauffer.com",
-         "We reply within 24 hours."],
+         "I am here to help you right now."],
     ),
 }
 

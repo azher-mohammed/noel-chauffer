@@ -62,7 +62,7 @@ SIMPLE_COPY = {
         "so you can just step in and relax.",
     ],
     "static/contacts.html": [
-        "We reply within 24 hours.",
+        "I am here to help you right now.",
         "please add your pickup date and time.",
     ],
     "static/your-rides-in-your-pocket.html": [
@@ -83,7 +83,7 @@ GONE_PHRASES = [
     "choose your experience, and pay by card",
     "The details are also sent to your phone and email",
     "so you can simply step in and relax",
-    "The team replies within 24 hours. For anything about a ride",
+    "I am here to help you right now. For anything about a ride",
 ]
 
 

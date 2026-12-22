@@ -2518,12 +2518,12 @@
       return T("chat.ans_book_app", "Enter your pickup and drop-off, date and time in the Book tab, choose your experience, and pay by card — your chauffeur is assigned right after payment.");
     }
     if (has("hello", "hi", "hey", "salam")) {
-      return T("chat.ans_hello", "Hello, and welcome to Noel Chauffer. Bookings are open — enter your pickup and drop-off in the booking form to see your fare. I can still help with prices, cancellation, waiting time, lost items, or a problem with a ride.");
+      return T("chat.ans_hello", "Hi there, welcome to Noel Chauffer. How can I help you today?");
     }
     if (has("human", "person", "agent", "support", "help")) {
-      return T("chat.ans_human", "You are chatting with the Noel Chauffer team here. The team replies within 24 hours. If your matter is urgent, please describe it here and we will escalate it to the owner.");
+      return T("chat.ans_human", "I am here with you. Tell me what you need, and I will help you right now.");
     }
-    return T("chat.ans_default", "Happy to help. Bookings are open. I can answer questions about prices, cancellation, waiting time, your chauffeur's details, cars, return trips, by-the-hour rides, or lost items — just ask.");
+    return T("chat.ans_default", "I am happy to help. Are you booking a ride, or is it about a ride you already booked?");
   }
   function supportHandleQuestion(q) {
     if (!q) return;

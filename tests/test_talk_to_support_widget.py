@@ -80,6 +80,24 @@ class TalkToSupportCase(unittest.TestCase):
         j = self.ask("I left something in the car", "customer")
         self.assertIn("within 7 days", j["answer"])
 
+
+    def test_clara_answers_like_a_human(self):
+        j = self.ask("How are you?", "customer")
+        self.assertIn("I am good, thanks for asking", j["answer"])
+        self.assertLess(len(j["answer"]), 120)
+        j = self.ask("Hello", "customer")
+        self.assertIn("How can I help you today?", j["answer"])
+        self.assertLess(len(j["answer"]), 120)
+        j = self.ask("I am worried about tomorrow", "customer")
+        self.assertIn("I am sorry", j["answer"])
+        j = self.ask("Something else entirely", "customer")
+        self.assertNotIn("24 hours", j["answer"])
+        self.assertLess(len(j["answer"]), 160)
+        js = read("static/js/customer.js")
+        self.assertIn("I am good, thanks for asking", js)
+        self.assertNotIn("reply within 24", js)
+        self.assertNotIn("replies within 24", read("app.py"))
+
     def test_booking_lead_saved_flagged_for_owner(self):
         resp = self.client.post("/api/support-lead", json={
             "name": "Demo Test", "phone": "5165550100",

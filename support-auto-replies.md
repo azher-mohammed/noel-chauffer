@@ -11,7 +11,7 @@ the same thing.
 - NEVER quote per-mile rates or fares — the site shows no rates; the total
   is shown only inside a booking.
 - NEVER invent a booking, driver, time or price. If the question needs a
-  real booking lookup, say the team will check and reply within 24 hours.
+  real booking lookup, say the team will check it right away.
 - Sign every reply: "Noel Chauffer team".
 
 ## Answers
@@ -66,10 +66,10 @@ Keywords: hello, hi, hey, salam
 
 ### Human / agent
 Keywords: human, person, agent, support, help
-> You are writing to the Noel Chauffer team here. The team replies within 24 hours. If your matter is urgent, please describe it and we will escalate it to the owner.
+> You are writing to the Noel Chauffer team here. I am here to help you right now. If your matter is urgent, please describe it and we will escalate it to the owner.
 
 ### Fallback (no match)
-> Happy to help. I can answer questions about booking a ride, when you see the total, cancellation, waiting time, your chauffeur's details, cars, return trips, by-the-hour rides, or lost items — just ask. The team replies within 24 hours.
+> Happy to help. I can answer questions about booking a ride, when you see the total, cancellation, waiting time, your chauffeur's details, cars, return trips, by-the-hour rides, or lost items — just ask. I am here to help you right now.
 
 ## How it runs
 Gmail itself cannot do this (no vacation reply / filter access from here),

@@ -2855,8 +2855,7 @@ class DriverReferralCredit(db.Model):
 class SupportMessage(db.Model):
     """A typed message from the pre-booking 'Chat with us' widget.
     The widget is available always (no booking, no trip), and its
-    scripted answers promise owner escalation and a reply within 24
-    hours — so typed messages are stored here for the owner
+    scripted answers promise owner escalation and immediate help — so typed messages are stored here for the owner
     dashboard instead of vanishing. Text only, no name/phone/email
     fields; the widget never asks for them. `flagged` marks
     problem/escalation keywords (see SUPPORT_FLAG_KEYWORDS). A new
@@ -7970,19 +7969,23 @@ def _bot_answer(text, booking):
         return any(_re_bot.search(r"\b" + _re_bot.escape(w) + r"(?:s|es)?\b", t)
                    or (len(w) > 5 and w in t) for w in words)
     code = (booking.booking_code if booking else None) or (f"#{booking.id}" if booking else None)
-    ask_code = ("Sure, I can check that for you. Please tell me your booking "
-                "number — it looks like NC-123456 and is in your booking email.")
-    company = ("Noel Chauffer is a luxury pre-booked chauffeur service, open 24 "
-               "hours, serving New York, Long Island, Connecticut and New Jersey "
-               "— including JFK, LaGuardia and Newark airports — with Business "
-               "Class, Business SUV and First Class cars, one-way, round trip "
-               "and by-the-hour rides. You can reach the team at "
-               "info@noelchauffer.com; replies come within 24 hours.")
+    ask_code = ("Of course, I can check that for you. What is your booking "
+                "number? It looks like NC-123456.")
+    company = ("We are a pre-booked chauffeur service in New York, Long "
+               "Island, Connecticut and New Jersey, including JFK, LaGuardia "
+               "and Newark. We are open 24 hours, every day. Where are you "
+               "heading?")
     # General questions first — these must never be blocked by the
     # booking-number gate or swallowed by a ride branch.
+    if has("how are you", "how are u", "how r you", "how is it going",
+           "how are i", "how do you feel"):
+        return ("I am good, thanks for asking. How can I help you today?")
     if has("thank", "thanks", "shukriya"):
-        return ("You are very welcome. Anything else about your ride, just ask "
-                "here — or email info@noelchauffer.com.")
+        return "You are very welcome. Anything else I can do for you?"
+    if has("worried", "stressed", "frustrated", "angry", "upset",
+           "nervous", "scared"):
+        return ("I am sorry you are dealing with that. Tell me what happened, "
+                "and I will help you sort it out.")
     # Owner order 2026-12-15: customer ko profit nahi batana — never
     # reveal profit, margin, driver pay or earnings to a customer.
     if has("profit", "margin", "driver pay", "driver earn", "earnings",
@@ -7998,10 +8001,7 @@ def _bot_answer(text, booking):
     if booking is None and has("hello", "hi", "hey", "salam",
                                "assalamualaikum", "good morning",
                                "good afternoon", "good evening"):
-        return ("Hello, and welcome to Noel Chauffer. How can I help? Ask "
-                "me about booking, prices, cancellation, waiting time — "
-                "or give me your booking number (NC-123456) and I will "
-                "check your ride and where your chauffeur is.")
+        return "Hi there, welcome to Noel Chauffer. How can I help you today?"
     if has("driver phone", "chauffeur phone", "driver number",
            "chauffeur number"):
         if booking is None:
@@ -8052,16 +8052,12 @@ def _bot_answer(text, booking):
                 "team will change it.")
     if has("when are you open", "are you open", "opening hours",
            "what hours", "24/7", "24 hours"):
-        return ("We are open 24 hours, every day. Rides are pre-booked — "
-                "enter pickup, drop-off, date and time in the booking form "
-                "and pay by card to confirm.")
+        return ("We are open 24 hours, every day. Would you like me to help "
+                "you book a ride?")
     if has("services", "what do you offer", "service do you"):
-        return ("We offer pre-booked chauffeur rides: airport transfers to "
-                "and from JFK, LaGuardia and Newark, point-to-point rides, "
-                "round trips, by-the-hour hire, corporate travel and "
-                "weddings — in Business Class, Business SUV and First "
-                "Class. Enter pickup and drop-off in the booking form to "
-                "see one single total before you pay.")
+        return ("We do airport transfers to and from JFK, LaGuardia and "
+                "Newark, point-to-point rides, round trips and by-the-hour "
+                "hire. Where would you like to go?")
     if has("where do you", "service area", "areas", "cities", "cover",
            "serve", "located", "based", "go to connecticut",
            "in new york", "connecticut", "new jersey", "long island",
@@ -8070,17 +8066,14 @@ def _bot_answer(text, booking):
         return company
     if has("phone number", "call you", "whatsapp", "contact", "email",
            "reach you"):
-        return ("The fastest way to reach the team is right here in chat, or by "
-                "email at info@noelchauffer.com — replies come within 24 hours. "
-                "Once your chauffeur accepts your booking, you also see their "
-                "phone number with your ride details.")
+        return ("You can talk to me right here, or email "
+                "info@noelchauffer.com. How can I help?")
     if has("apple pay", "google pay", "card", "cash", "payment",
            "pay", "charged", "hold", "credit", "debit", "amex",
            "declined", "upfront") and not has("charger"):
-        return ("Payment is by card at booking — a hold is placed first and the "
-                "final charge is taken after the ride. Apple Pay and Google Pay "
-                "are also offered at checkout where your device supports them. "
-                "Cash is not taken in the car.")
+        return ("You pay by card when you book. Apple Pay and Google Pay "
+                "work too, where your phone supports them. Cash is not taken "
+                "in the car.")
     if has("child seat", "car seat", "baby seat", "booster"):
         return ("Please write that here with your booking number (NC-123456), "
                 "or add it when you book, and the team will confirm what can be "
@@ -8155,8 +8148,8 @@ def _bot_answer(text, booking):
                 "number and the team will update the ride.")
     if has("lost", "forgot", "belonging", "left my", "left in", "item",
            "left something", "left an", "left a", "left it"):
-        return ("I am sorry to hear that. Please describe the item here as soon "
-                "as you can, and within 7 days"
+        return ("Oh no, I am sorry. Tell me what you left, as soon as you "
+                "can and within 7 days"
                 + (f" for booking {code}." if booking else
                    ", with your booking number (NC-123456) if you have it.")
                 + " The chauffeur checks the car after every ride; unclaimed "
@@ -8165,8 +8158,8 @@ def _bot_answer(text, booking):
     if has("problem", "complaint", "issue", "unhappy", "escalat", "manager",
            "human", "agent", "talk to a person", "real person", "rude",
            "bad experience", "dirty", "unsafe"):
-        return ("I am sorry about that. I have passed this to the owner, who will "
-                "look into it personally. Please write what happened here"
+        return ("I am really sorry about that. I have passed this to the "
+                "owner to look into personally. Tell me what happened here"
                 + (f" for booking {code}." if booking else " with your pickup date and time.")
                 + " You can also email info@noelchauffer.com.")
     if has("wait", "waiting", "waited", "flight", "delayed", "delay",
@@ -8176,11 +8169,9 @@ def _bot_answer(text, booking):
         extra = ""
         if booking and booking.flight_number:
             extra = f" We have flight {booking.flight_number} on booking {code}."
-        return ("Waiting is free for 60 minutes at airports and 15 minutes at "
-                "other pickups; after that it is $1 per minute. A no-show is "
-                "charged the full price. If you share your flight number when "
-                "you book, your chauffeur follows your flight and adjusts to "
-                "your arrival time." + extra)
+        return ("Do not worry — waiting is free for 60 minutes at airports "
+                "and 15 minutes elsewhere, then $1 a minute. If you give us "
+                "your flight number, your chauffeur will follow your flight." + extra)
     # Ride-specific questions need a booking first.
     ride_q = has("where is my", "where is the driver", "my driver",
                  "my chauffeur", "my ride", "my booking", "my pickup",
@@ -8221,9 +8212,9 @@ def _bot_answer(text, booking):
             return (f"The total for booking {code} is ${float(booking.fare_total):.2f} — "
                     f"one single total, no hidden charges. Payment is a card hold at "
                     f"booking and the final charge is taken after the ride.")
-        return ("Enter pickup and drop-off in the booking form, choose your class, "
-                "and you will see one single total before you pay — toll included, "
-                "no breakdown, no hidden charges.")
+        return ("Tell me your pickup and drop-off, and I will help you see "
+                "one single total before you pay — toll included, no hidden "
+                "charges.")
     if has("company", "about you", "who are you", "opening hours", "what hours", "24 hours", "open"):
         return company
     if has("hour", "hours", "hourly"):
@@ -8235,10 +8226,8 @@ def _bot_answer(text, booking):
                 "after paying for the first ride, the return addresses are "
                 "already swapped for you.")
     if has("book", "reserve"):
-        return ("To book: enter pickup, drop-off, date and time, choose your class, "
-                "add your name, phone and email, and pay by card — your chauffeur "
-                "is assigned right after payment, and you then see their name, "
-                "car and plate with live tracking.")
+        return ("Of course. Tell me where we should pick you up, and I will "
+                "take it from there.")
     if booking and has("hello", "hi", "hey", "help", "need"):
         return (f"Sure, how can I help you with booking {code}? I can tell you "
                 f"where your chauffeur is, your pickup time, your ride details, "
@@ -8247,15 +8236,9 @@ def _bot_answer(text, booking):
     if booking:
         return _bot_booking_summary(booking) + " " + _bot_location_text(booking)
     if has("hello", "hi", "hey", "salam", "help"):
-        return ("Hello, and welcome to Noel Chauffer. How can I help? Ask me about "
-                "booking, prices, cancellation, waiting time — or give me your "
-                "booking number (NC-123456) and I will check your ride and "
-                "where your chauffeur is.")
-    return ("Happy to help. I can answer about booking, the total, cancellation, "
-            "waiting time, cars and our company — and with your booking number "
-            "(NC-123456) I can check your ride, pickup time and where your "
-            "chauffeur is. Anything else is passed to the team, who reply "
-            "within 24 hours.")
+        return "Hi there, welcome to Noel Chauffer. How can I help you today?"
+    return ("I am happy to help. Are you booking a ride, or is it about a "
+            "ride you already booked?")
 
 def _driver_bot_answer(text):
     """Front Desk Support, driver side (owner order 2026-12-22).
@@ -8343,7 +8326,7 @@ def _driver_bot_answer(text):
     return ("Happy to help. I can answer about driver registration, "
             "documents, earnings, payout and cancelling a job. Anything "
             "about your own account or a specific job, write it here and "
-            "the owner will check it — replies come within 24 hours. You "
+            "the owner will check it right away. You "
             "can also email info@noelchauffer.com.")
 
 

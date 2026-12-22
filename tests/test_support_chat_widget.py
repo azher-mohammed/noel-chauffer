@@ -16,7 +16,7 @@ separate — do not merge them.
 
 ESCALATION WIRING (agreed 2026-11-15: scripted answers first, Azher
 alerted on big/difficult issues): the widget's scripted answers
-already promised owner escalation + 'team replies within 24 hours',
+already promised owner escalation + 'I am here to help you right now',
 but the widget sent NOTHING to the server. Typed messages are now
 stored via POST /api/support-messages (no login/booking required,
 fail-soft) and listed in the owner dashboard under the owner PIN.
@@ -241,7 +241,7 @@ class SupportChatWidgetCase(unittest.TestCase):
             "book a second one-way ride",
             "Choose the “By the hour” tab in the booking form",
             "open their referral link",
-            "The team replies within 24 hours",
+            "I am here to help you right now",
         ):
             self.assertIn(snippet, js)
 

@@ -2667,10 +2667,10 @@
       return "I can answer about driver registration, documents, earnings, payout and cancelling a job. Anything about your own account, write it here and the owner will check it.";
     }
     if (has("service", "services", "offer")) {
-      return "We offer pre-booked chauffeur rides: airport transfers to and from JFK, LaGuardia and Newark, point-to-point rides, round trips, by-the-hour hire, corporate travel and weddings — in Business Class, Business SUV and First Class.";
+      return "We do airport transfers to and from JFK, LaGuardia and Newark, point-to-point rides, round trips and by-the-hour hire. Where would you like to go?";
     }
     if (has("open", "24/7", "24 hours", "when are you")) {
-      return "We are open 24 hours, every day. Bookings are made in advance in the booking form above.";
+      return "We are open 24 hours, every day. Would you like me to help you book a ride?";
     }
     if (has("paus")) {
       return T("chat.ans_paused", "No — bookings are open. Enter your pickup and drop-off in the booking form to see your fare.");
@@ -2709,12 +2709,12 @@
       return T("chat.ans_book", "Enter your pickup and drop-off, date and time in the booking form above, choose your experience, and pay by card — your chauffeur is assigned right after payment.");
     }
     if (has("hello", "hi", "hey", "salam")) {
-      return T("chat.ans_hello", "Hello, and welcome to Noel Chauffer. Bookings are open — enter your pickup and drop-off in the booking form to see your fare. I can still help with prices, cancellation, waiting time, lost items, or a problem with a ride.");
+      return T("chat.ans_hello", "Hi there, welcome to Noel Chauffer. How can I help you today?");
     }
     if (has("human", "person", "agent", "support", "help")) {
-      return T("chat.ans_human", "You are chatting with the Noel Chauffer team here. The team replies within 24 hours. If your matter is urgent, please describe it here and we will escalate it to the owner.");
+      return T("chat.ans_human", "I am here with you. Tell me what you need, and I will help you right now.");
     }
-    return T("chat.ans_default", "Happy to help. Bookings are open. I can answer questions about prices, cancellation, waiting time, your chauffeur's details, cars, return trips, by-the-hour rides, or lost items — just ask.");
+    return T("chat.ans_default", "I am happy to help. Are you booking a ride, or is it about a ride you already booked?");
   }
   /* Complete front desk (owner order 2026-12-22): Clara Reed
      books the ride for real (creates the booking, NC number,
@@ -2723,16 +2723,16 @@
      over an in-progress capture — saying "I want to cancel my
      booking" mid-booking must never be eaten as a phone number. */
   var BOOKING_STEPS = [
-    ["name", "May I have your full name?"],
-    ["phone", "What is the best phone number for the chauffeur to reach you?"],
+    ["name", "Lovely. May I have your full name?"],
+    ["phone", "Thank you. What is the best phone number for your chauffeur?"],
     ["email", "And your email for the booking confirmation?"],
-    ["pickup", "Where should we pick you up?"],
-    ["dropoff", "And where are you going?"],
+    ["pickup", "Perfect. Where should we pick you up?"],
+    ["dropoff", "Got it. And where are you going?"],
     ["date", "What date is the ride? (for example 12/25/2026)"],
     ["time", "What time should the chauffeur arrive? (for example 5:00 PM)"],
     ["passengers", "How many passengers?"],
     ["bags", "How many bags?"],
-    ["flight", "If this is an airport pickup, what is your flight number? Type skip if not."]
+    ["flight", "Last one — if it is an airport pickup, what is your flight number? Type skip if not."]
   ];
   var bookingCapture = null;
   var claraGreeted = false;
@@ -2915,9 +2915,24 @@
   function handleQuestion(q) {
     if (!q) return;
     addMsg("user", q);
-    if (!claraGreeted) {
-      claraGreeted = true;
-      addMsg("bot", "Hello, I am Clara Reed from Noel Chauffer Support. How can I help you today?");
+    var firstMsg = !claraGreeted;
+    claraGreeted = true;
+    var ql = q.toLowerCase();
+    if (/how are (you|u|i)|how is it going|how do you feel/.test(ql)) {
+      addMsg("bot", firstMsg ? "Hi, I am Clara Reed. I am good, thanks for asking. How can I help you today?" : "I am good, thanks for asking. How can I help you?");
+      return;
+    }
+    if (/^(hi|hello|hey|salam|assalamualaikum)[!. ]*$/.test(ql.trim())) {
+      addMsg("bot", "Hi there, I am Clara Reed from Noel Chauffer Support. How can I help you today?");
+      return;
+    }
+    if (/thank|shukriya/.test(ql) && !bookingCapture && !actionCapture) {
+      addMsg("bot", "You are very welcome. Anything else I can do for you?");
+      return;
+    }
+    if (/worried|stressed|frustrated|angry|upset|nervous/.test(ql) && !bookingCapture && !actionCapture) {
+      addMsg("bot", "I am sorry you are dealing with that. Tell me what happened, and I will help you sort it out.");
+      return;
     }
     if (/^(stop|never mind|forget it)$/i.test(q.trim())) {
       bookingCapture = null; actionCapture = null;
@@ -2947,8 +2962,8 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: q, audience: supportAudience, booking_id: state.bookingId || null })
     }).then(function (r) { return r.json(); })
-      .then(function (j) { addMsg("bot", (j && j.answer) || answer(q)); })
-      .catch(function () { addMsg("bot", answer(q)); });
+      .then(function (j) { var a = (j && j.answer) || answer(q); addMsg("bot", firstMsg ? "Hi, I am Clara Reed. " + a : a); })
+      .catch(function () { addMsg("bot", firstMsg ? "Hi, I am Clara Reed. " + answer(q) : answer(q)); });
   }
   /* Typed messages also reach the owner (owner dashboard, "Support
      messages"), so a problem or lost item is actually seen — the

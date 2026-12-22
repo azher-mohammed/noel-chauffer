@@ -76,6 +76,8 @@ class TalkToSupportCase(unittest.TestCase):
         self.assertNotIn("$", j["answer"])
         j = self.ask("When are you open?", "customer")
         self.assertIn("24 hours", j["answer"])
+        j = self.ask("I left something in the car", "customer")
+        self.assertIn("within 7 days", j["answer"])
 
     def test_booking_lead_saved_flagged_for_owner(self):
         resp = self.client.post("/api/support-lead", json={

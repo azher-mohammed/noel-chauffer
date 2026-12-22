@@ -8134,7 +8134,8 @@ def _bot_answer(text, booking):
                 "needs. You see one single total before you pay. For a "
                 "one-way ride, write the stop here with your booking "
                 "number and the team will update the ride.")
-    if has("lost", "forgot", "belonging", "left my", "left in", "item"):
+    if has("lost", "forgot", "belonging", "left my", "left in", "item",
+           "left something", "left an", "left a", "left it"):
         return ("I am sorry to hear that. Please describe the item here as soon "
                 "as you can, and within 7 days"
                 + (f" for booking {code}." if booking else

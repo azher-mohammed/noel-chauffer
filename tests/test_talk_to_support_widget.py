@@ -59,10 +59,11 @@ class TalkToSupportCase(unittest.TestCase):
         self.assertNotIn(" AI", panel)
         js = read("static/js/customer.js")
         self.assertIn("I am Clara Reed from Noel Chauffer Support", js)
-        self.assertIn("What services do you offer?", js)
+        self.assertNotIn("SUPPORT_CHIPS", js)  # plain, no quick pills
+        self.assertNotIn("support-chat-chips", html)
         css = read("static/css/customer.css")
         self.assertIn("#support-chat-panel .support-head", css)
-        self.assertIn("#0b7a6e", css)
+        self.assertIn("Plain Clara panel", css)
 
     def test_customer_answers_no_rates(self):
         j = self.ask("What is the cancellation rule?", "customer")

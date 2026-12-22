@@ -1359,3 +1359,16 @@ html[dir="rtl"] .noel-lang-search { text-align: right; }
 @media (max-width: 760px) {
   #support-chat-panel { right: 12px; bottom: 76px; }
 }
+
+/* Plain Clara panel (owner order 2026-12-22): clean, no decoration */
+#support-chat-panel { background:#fff; border:1px solid #ddd; border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,.18); }
+#support-chat-panel .support-head { background:#fff; color:#111; border-bottom:1px solid #eee; padding:14px 16px; }
+#support-chat-panel .support-avatar { display:none; }
+#support-chat-panel .support-head b { font-size:17px; }
+#support-chat-panel .support-head p { color:#666; font-size:13px; }
+#support-chat-panel .support-new-chat { background:#f2f2f2; color:#111; padding:7px 12px; font-size:13px; }
+#support-chat-panel .support-close { color:#111; }
+#support-chat-panel .chat-messages { background:#fff; }
+#support-chat-panel .msg.bot { background:#f2f2f2; color:#111; box-shadow:none; }
+#support-chat-panel .msg.user { background:#111; color:#fff; box-shadow:none; }
+#support-chat-panel .chat-form { background:#fff; }

@@ -2607,12 +2607,6 @@
   /* Talk to Support (owner order 2026-12-22): customer support only,
      in place of the old floating buttons. Driver support is separate. */
   var supportAudience = "customer";
-  var SUPPORT_CHIPS = [
-    ["What services do you offer?", "What services do you offer?"],
-    ["How much does it cost?", "How much does it cost?"],
-    ["When are you open?", "When are you open?"],
-    ["I want to book a ride", "I want to book a ride"]
-  ];
   var supportSpeak = false;
   function speakReply(text) {
     if (!supportSpeak || !("speechSynthesis" in window)) return;
@@ -2623,24 +2617,11 @@
       window.speechSynthesis.speak(u);
     } catch (e) { /* voice is optional */ }
   }
-  function renderSupportChips() {
-    var box = $("support-chat-chips");
-    if (!box) return;
-    box.innerHTML = "";
-    SUPPORT_CHIPS.forEach(function (chip) {
-      var b = document.createElement("button");
-      b.type = "button";
-      b.textContent = chip[1];
-      b.addEventListener("click", function () { handleQuestion(chip[0]); });
-      box.appendChild(b);
-    });
-  }
 
   function openChat() {
     show(chatPanel);
     if (!chatOpened) {
       chatOpened = true;
-      renderSupportChips();
       addMsg("bot", "Hello, I am Clara Reed from Noel Chauffer Support. How can I help you today?");
     }
     $("support-chat-input").focus();
@@ -2982,7 +2963,6 @@
   }); }
   $("chat-close").addEventListener("click", closeChat);
   if ($("open-chat-btn")) { $("open-chat-btn").addEventListener("click", openChat); }
-  renderSupportChips();
   if ($("support-new-chat")) { $("support-new-chat").addEventListener("click", function () {
     chatMessages.innerHTML = "";
     bookingCapture = null;

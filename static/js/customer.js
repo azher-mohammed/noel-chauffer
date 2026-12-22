@@ -2604,28 +2604,20 @@
   var chatPanel = $("support-chat-panel");
   var chatMessages = $("support-chat-messages");
   var chatOpened = false;
-  /* Help Desk (owner order 2026-12-22): customer + driver support
-     in place of the old Chat with us / Call buttons. */
+  /* Talk to Support (owner order 2026-12-22): customer support only,
+     in place of the old floating buttons. Driver support is separate. */
   var supportAudience = "customer";
-  var SUPPORT_CHIPS = {
-    customer: [
-      ["How do I book a ride?", "How do I book?"],
-      ["What is the cancellation rule?", "Cancellation rules"],
-      ["What is the waiting time rule?", "Waiting time"],
-      ["I left something in the car", "Lost item"]
-    ],
-    driver: [
-      ["How do I register as a driver?", "Driver registration"],
-      ["What documents do I need?", "Documents"],
-      ["How much can I earn per week?", "Earnings"],
-      ["When is payout sent?", "Payout"]
-    ]
-  };
+  var SUPPORT_CHIPS = [
+    ["How do I book a ride?", "How do I book?"],
+    ["What is the cancellation rule?", "Cancellation rules"],
+    ["What is the waiting time rule?", "Waiting time"],
+    ["I left something in the car", "Lost item"]
+  ];
   function renderSupportChips() {
     var box = $("support-chat-chips");
     if (!box) return;
     box.innerHTML = "";
-    SUPPORT_CHIPS[supportAudience].forEach(function (chip) {
+    SUPPORT_CHIPS.forEach(function (chip) {
       var b = document.createElement("button");
       b.type = "button";
       b.textContent = chip[1];
@@ -2633,26 +2625,13 @@
       box.appendChild(b);
     });
   }
-  function setSupportAudience(audience, greet) {
-    supportAudience = audience === "driver" ? "driver" : "customer";
-    document.querySelectorAll("#front-desk-audience button").forEach(function (b) {
-      var on = b.getAttribute("data-audience") === supportAudience;
-      b.classList.toggle("active", on);
-      b.setAttribute("aria-pressed", on ? "true" : "false");
-    });
-    renderSupportChips();
-    if (greet) {
-      addMsg("bot", supportAudience === "driver"
-        ? "Hello, and welcome to Noel Chauffer driver support. Ask me about registration, documents, earnings, or payout."
-        : "Hello, and welcome to Noel Chauffer. How can I help — booking, cancellation, waiting time, or something about a ride?");
-    }
-  }
 
   function openChat() {
     show(chatPanel);
     if (!chatOpened) {
       chatOpened = true;
-      setSupportAudience(supportAudience, true);
+      renderSupportChips();
+      addMsg("bot", "Hello, and welcome to Noel Chauffer. How can I help — booking, cancellation, waiting time, or something about a ride?");
     }
     $("support-chat-input").focus();
   }
@@ -2771,11 +2750,6 @@
   }); }
   $("chat-close").addEventListener("click", closeChat);
   if ($("open-chat-btn")) { $("open-chat-btn").addEventListener("click", openChat); }
-  document.querySelectorAll("#front-desk-audience button").forEach(function (b) {
-    b.addEventListener("click", function () {
-      setSupportAudience(b.getAttribute("data-audience"), true);
-    });
-  });
   renderSupportChips();
   $("support-chat-form").addEventListener("submit", function (e) {
     e.preventDefault();

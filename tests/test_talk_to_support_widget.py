@@ -44,8 +44,7 @@ class TalkToSupportCase(unittest.TestCase):
         html = read("static/index.html")
         self.assertIn("Talk to Support", html)
         self.assertIn('id="front-desk-fab"', html)
-        self.assertIn('data-audience="customer"', html)
-        self.assertIn('data-audience="driver"', html)
+        self.assertNotIn("data-audience", html)  # customer only, no driver option
         self.assertNotIn("Chat with us", html)
         self.assertNotIn("call-fab", html)
         self.assertNotIn("740", html)

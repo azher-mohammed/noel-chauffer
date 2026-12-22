@@ -2733,13 +2733,16 @@
     }
     return T("chat.ans_default", "Happy to help. Bookings are open. I can answer questions about prices, cancellation, waiting time, your chauffeur's details, cars, return trips, by-the-hour rides, or lost items — just ask.");
   }
-  /* Complete front desk booking capture (owner order 2026-12-22):
-     Clara Reed asks one detail at a time, then saves the lead for
-     owner Alerts. No rate is quoted; card payment in the booking
-     form is what confirms the ride. */
+  /* Complete front desk (owner order 2026-12-22): Clara Reed
+     books the ride for real (creates the booking, NC number,
+     then the class/payment step), cancels/changes by NC + phone,
+     and answers every other intent. A NEW intent always wins
+     over an in-progress capture — saying "I want to cancel my
+     booking" mid-booking must never be eaten as a phone number. */
   var BOOKING_STEPS = [
     ["name", "May I have your full name?"],
     ["phone", "What is the best phone number for the chauffeur to reach you?"],
+    ["email", "And your email for the booking confirmation?"],
     ["pickup", "Where should we pick you up?"],
     ["dropoff", "And where are you going?"],
     ["date", "What date is the ride? (for example 12/25/2026)"],
@@ -2749,59 +2752,208 @@
     ["flight", "If this is an airport pickup, what is your flight number? Type skip if not."]
   ];
   var bookingCapture = null;
+  var actionCapture = null; /* {type: cancel|change, step, data} */
+  function parseDateInput(q) {
+    var m = q.trim().match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (m) return m[3] + "-" + ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(q.trim())) return q.trim();
+    return null;
+  }
+  function parseTimeInput(q) {
+    var m = q.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i);
+    if (!m) return null;
+    var h = parseInt(m[1], 10), min = m[2] ? parseInt(m[2], 10) : 0;
+    if (m[3]) {
+      if (/pm/i.test(m[3]) && h < 12) h += 12;
+      if (/am/i.test(m[3]) && h === 12) h = 0;
+    }
+    if (h > 23 || min > 59) return null;
+    return ("0" + h).slice(-2) + ":" + ("0" + min).slice(-2);
+  }
   function startBookingCapture() {
+    actionCapture = null;
     bookingCapture = { step: 0, data: {} };
-    addMsg("bot", "Of course, I will take your booking details. " + BOOKING_STEPS[0][1]);
+    addMsg("bot", "Of course, I will book that for you. " + BOOKING_STEPS[0][1]);
   }
   function finishBookingCapture() {
     var d = bookingCapture.data;
-    bookingCapture = null;
     if (/^skip$/i.test(d.flight || "")) d.flight = "";
-    fetch("/api/support-lead", {
+    addMsg("bot", "One moment, I am creating your booking…");
+    fetch("/api/bookings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(d)
-    }).then(function (r) { return r.json(); })
-      .then(function () {
-        addMsg("bot", "Thank you, " + d.name + ". I have noted your booking request from " +
-          d.pickup + " to " + d.dropoff + " on " + d.date + " at " + d.time +
-          ". Please complete the online booking and card payment in the form above to confirm it — your chauffeur is assigned right after payment, and you will see one single total before you pay.");
+      body: JSON.stringify({
+        pickup: d.pickup, dropoff: d.dropoff, date: d.isoDate, time: d.isoTime,
+        ride_type: "one_way", customer_name: d.name, phone: d.phone,
+        email: d.email, passengers: parseInt(d.passengers, 10) || 1,
+        flight_number: d.flight || null
+      })
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (!res.ok || !res.j.booking) {
+          var msg = (res.j && res.j.error) || "I could not create the booking.";
+          addMsg("bot", msg + " Please check the pickup and drop-off addresses and tell me the pickup again, or type stop.");
+          bookingCapture.step = 3; /* back to pickup */
+          return;
+        }
+        var b = res.j.booking;
+        bookingCapture = null;
+        /* Bags note for the owner (no bags column on bookings). */
+        fetch("/api/support-lead", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: d.name + " (" + (b.booking_code || b.id) + ")",
+            phone: d.phone, pickup: d.pickup, dropoff: d.dropoff,
+            date: d.date, time: d.time, passengers: d.passengers,
+            bags: d.bags, flight: d.flight })
+        }).catch(function () {});
+        addMsg("bot", "Done, " + d.name + " — your booking is created. Booking number: " +
+          (b.booking_code || ("#" + b.id)) + ". " + d.pickup + " to " + d.dropoff +
+          " on " + d.date + " at " + d.time + ". The single total is $" +
+          Number(b.total).toFixed(2) + ". I am opening the payment step now — " +
+          "choose your class and pay by card to confirm. No sign-in needed, and " +
+          "your chauffeur is assigned right after payment. Your payment link: " +
+          window.location.origin + "/?booking=" + b.id);
+        if ($("bk-name")) $("bk-name").value = d.name;
+        if ($("bk-phone")) $("bk-phone").value = d.phone;
+        if ($("bk-email")) $("bk-email").value = d.email;
+        closeChat();
+        showClassStep(b, d.phone);
       })
       .catch(function () {
-        addMsg("bot", "Thank you, " + d.name + ". Please complete the online booking and card payment in the form above to confirm your ride — your chauffeur is assigned right after payment.");
+        addMsg("bot", "I could not reach the booking service. Please try again in a moment, or use the booking form above.");
       });
   }
   function captureAnswer(q) {
     var key = BOOKING_STEPS[bookingCapture.step][0];
     if (key === "phone" && q.replace(/\D/g, "").length < 7) {
-      addMsg("bot", "That phone number looks too short. Please type the full number.");
-      return;
+      addMsg("bot", "That phone number looks too short. Please type the full number."); return;
+    }
+    if (key === "email" && q.indexOf("@") === -1) {
+      addMsg("bot", "That email does not look right. Please type your full email address."); return;
+    }
+    if (key === "date") {
+      var iso = parseDateInput(q);
+      if (!iso) { addMsg("bot", "Please type the date like 12/25/2026."); return; }
+      bookingCapture.data.isoDate = iso;
+    }
+    if (key === "time") {
+      var isoT = parseTimeInput(q);
+      if (!isoT) { addMsg("bot", "Please type the time like 5:00 PM."); return; }
+      bookingCapture.data.isoTime = isoT;
     }
     bookingCapture.data[key] = q;
     bookingCapture.step += 1;
     if (bookingCapture.step >= BOOKING_STEPS.length) { finishBookingCapture(); return; }
     addMsg("bot", BOOKING_STEPS[bookingCapture.step][1]);
   }
+  /* Cancel / change flow: NC number, then phone verification. */
+  function startActionCapture(type, q) {
+    bookingCapture = null;
+    actionCapture = { type: type, step: "code", data: {} };
+    var m = q.match(/NC[-\s]?(\d{6})/i);
+    if (type === "cancel") {
+      addMsg("bot", "Cancellation is free more than 1 hour before pickup, with a full refund / hold release. Within 1 hour of pickup, the full price applies.");
+    }
+    if (m) {
+      actionCapture.data.booking_code = "NC-" + m[1];
+      actionCapture.step = "phone";
+      addMsg("bot", "Thank you. To verify it is your booking, what phone number did you book with?");
+    } else {
+      addMsg("bot", "Please tell me your booking number — it looks like NC-123456 and is in your booking email.");
+    }
+  }
+  function actionAnswer(q) {
+    var a = actionCapture;
+    if (a.step === "code") {
+      var m = q.match(/NC[-\s]?(\d{6})/i);
+      if (!m) { addMsg("bot", "I need the booking number like NC-123456. You will find it in your booking email."); return; }
+      a.data.booking_code = "NC-" + m[1];
+      a.step = "phone";
+      addMsg("bot", "Thank you. To verify it is your booking, what phone number did you book with?");
+      return;
+    }
+    if (a.step === "phone") {
+      if (q.replace(/\D/g, "").length < 7) {
+        addMsg("bot", "That phone number looks too short. Please type the full number you booked with."); return;
+      }
+      a.data.phone = q;
+      if (a.type === "cancel") { submitAction({}); return; }
+      a.step = "detail";
+      addMsg("bot", "Verified details received. What should I change? For example: new time 6:00 PM, new date 12/26/2026, or new pickup address followed by the address. You can write it in one message.");
+      return;
+    }
+    /* change detail: parse date/time/address from one message */
+    var payload = {};
+    var dm = q.match(/(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4})/);
+    if (dm) payload.date = dm[1];
+    var tm = q.match(/(\d{1,2}(?::\d{2})?\s*(?:am|pm))/i);
+    if (tm) payload.time = tm[1];
+    var pm = q.match(/new pickup(?: address)?[:\s]+(.+)/i);
+    if (pm) payload.pickup = pm[1].trim();
+    var dd = q.match(/new (?:drop-?off|destination)(?: address)?[:\s]+(.+)/i);
+    if (dd) payload.dropoff = dd[1].trim();
+    if (!payload.date && !payload.time && !payload.pickup && !payload.dropoff) {
+      addMsg("bot", "Please write the change like: new time 6:00 PM — or new date 12/26/2026 — or new pickup address, then the address.");
+      return;
+    }
+    submitAction(payload);
+  }
+  function submitAction(extra) {
+    var a = actionCapture;
+    var body = { action: a.type, booking_code: a.data.booking_code, phone: a.data.phone };
+    Object.keys(extra).forEach(function (k) { body[k] = extra[k]; });
+    fetch("/api/support-action", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (res.ok && res.j.answer) {
+          actionCapture = null;
+          addMsg("bot", res.j.answer);
+        } else {
+          addMsg("bot", (res.j && res.j.error) || "I could not do that. Please check the booking number and phone and try again.");
+          if (a.step === "phone") { /* stay, let them retry phone */ }
+        }
+      })
+      .catch(function () { addMsg("bot", "I could not reach the booking service. Please try again in a moment."); });
+  }
+  function detectIntent(q) {
+    var t = q.toLowerCase();
+    if (/\b(cancel|cancellation|refund|money back)\b/.test(t) &&
+        !/rule|policy|what is|how does/.test(t)) return "cancel";
+    if (/\b(change|reschedule|edit|move my|wrong address|wrong time|new time|new date)\b/.test(t) &&
+        /booking|ride|pickup|time|date|address/.test(t)) return "change";
+    if (/\b(book|reserve|appointment)\b/.test(t) &&
+        !/cancel|change|edit|status|where|rule|policy/.test(t)) return "book";
+    if (/services|offer|cost|price|much|open|hours|waiting|wait|lost|forgot|left|complaint|problem|human|person|agent|status|where is|driver|chauffeur/.test(t)) return "faq";
+    return null;
+  }
   function handleQuestion(q) {
     if (!q) return;
     addMsg("user", q);
-    if (bookingCapture) {
-      if (/^(cancel|stop|never mind)$/i.test(q.trim())) {
-        bookingCapture = null;
-        addMsg("bot", "No problem, I have stopped that. How else can I help?");
-        return;
-      }
-      captureAnswer(q);
+    if (/^(stop|never mind|forget it)$/i.test(q.trim())) {
+      bookingCapture = null; actionCapture = null;
+      addMsg("bot", "No problem, I have stopped that. How else can I help?");
       return;
     }
-    if (/book|reserve|appointment/i.test(q) &&
-        !/cancel|change|edit|status|where/i.test(q)) {
-      startBookingCapture();
-      return;
+    var intent = detectIntent(q);
+    /* New intent wins over any in-progress capture, except an
+       answer that is plainly the requested detail (NC code /
+       phone / change detail while in the action flow). */
+    if (actionCapture && intent && intent !== actionCapture.type &&
+        actionCapture.step !== "detail") {
+      actionCapture = null;
+    } else if (actionCapture) {
+      actionAnswer(q); return;
     }
-    /* Ride-aware assistant (2026-12-15): server answers from the
-       real booking (driver status/location, pickup time, ride
-       details, company). Scripted answer is the offline fallback. */
+    if (bookingCapture && intent) {
+      bookingCapture = null; /* fall through to the new intent */
+    } else if (bookingCapture) {
+      captureAnswer(q); return;
+    }
+    if (intent === "cancel") { startActionCapture("cancel", q); return; }
+    if (intent === "change") { startActionCapture("change", q); return; }
+    if (intent === "book") { startBookingCapture(); return; }
     fetch("/api/support-chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -2834,6 +2986,7 @@
   if ($("support-new-chat")) { $("support-new-chat").addEventListener("click", function () {
     chatMessages.innerHTML = "";
     bookingCapture = null;
+    actionCapture = null;
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     addMsg("bot", "Hello, I am Clara Reed from Noel Chauffer Support. How can I help you today?");
     $("support-chat-input").focus();

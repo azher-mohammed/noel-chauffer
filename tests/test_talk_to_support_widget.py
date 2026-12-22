@@ -137,3 +137,77 @@ class TalkToSupportCase(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClaraCompleteFrontDeskCase(TalkToSupportCase):
+    def make_booking(self):
+        resp = self.client.post("/api/bookings", json={
+            "pickup": "JFK Airport", "dropoff": "Times Square, New York",
+            "date": "2027-01-15", "time": "17:00", "ride_type": "one_way",
+            "customer_name": "Demo Test", "phone": "5165550100",
+            "email": "demo@example.com", "passengers": 2,
+            "flight_number": "AA100"})
+        self.assertEqual(resp.status_code, 201, resp.get_data(as_text=True)[:300])
+        return resp.get_json()["booking"]
+
+    def test_clara_booking_created_with_nc_and_total(self):
+        b = self.make_booking()
+        self.assertTrue(b["booking_code"].startswith("NC-"))
+        self.assertEqual(b["status"], "awaiting_payment")
+        self.assertGreater(b["total"], 0)
+
+    def test_cancel_by_nc_and_phone(self):
+        b = self.make_booking()
+        resp = self.client.post("/api/support-action", json={
+            "action": "cancel", "booking_code": b["booking_code"],
+            "phone": "9995550100"})
+        self.assertEqual(resp.status_code, 403)
+        resp = self.client.post("/api/support-action", json={
+            "action": "cancel", "booking_code": b["booking_code"],
+            "phone": "+1 516-555-0100"})
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        j = resp.get_json()
+        self.assertEqual(j["status"], "cancelled")
+        self.assertIn("cancelled", j["answer"])
+        self.assertIn("nothing to refund", j["answer"])
+
+    def test_change_time_by_nc_and_phone(self):
+        b = self.make_booking()
+        resp = self.client.post("/api/support-action", json={
+            "action": "change", "booking_code": b["booking_code"],
+            "phone": "5165550100", "time": "6:00 PM", "date": "01/16/2027"})
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        j = resp.get_json()
+        self.assertIn("updated", j["answer"])
+        self.assertIn("01/16/2027", j["answer"])
+        self.assertIn("6:00 PM", j["answer"])
+
+    def test_driver_details_only_when_real(self):
+        b = self.make_booking()
+        j = self.ask(f"Where is my driver? {b['booking_code']}", "customer")
+        self.assertIn("assigned right after payment", j["answer"])
+        # Assign a real (test) driver row and accept.
+        with app_module.app.app_context():
+            driver = app_module.Driver(
+                name="Test Driver", phone="5165550199",
+                email="driver@example.com", token="test-token-123", car_model="Mercedes E-Class",
+                car_colour="Black", car_year="2024", plate="TEST123")
+            app_module.db.session.add(driver)
+            app_module.db.session.flush()
+            booking = app_module.db.session.get(app_module.Booking, b["id"])
+            booking.accepted_driver_id = driver.id
+            booking.status = "en_route"
+            app_module.db.session.commit()
+        j = self.ask(f"What is the status of {b['booking_code']}?", "customer")
+        self.assertIn("Test", j["answer"])
+        self.assertIn("Mercedes E-Class", j["answer"])
+        self.assertIn("TEST123", j["answer"])
+        self.assertNotIn("Driver,", j["answer"])  # first name only
+
+    def test_intent_reset_in_js(self):
+        js = read("static/js/customer.js")
+        self.assertIn("detectIntent", js)
+        self.assertIn("New intent wins", js)
+        self.assertIn('fetch("/api/bookings"', js)
+        self.assertIn("/api/support-action", js)
+        self.assertIn("showClassStep(b, d.phone)", js)

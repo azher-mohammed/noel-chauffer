@@ -5483,6 +5483,7 @@ def _booking_create_view(booking, referral_code=None):
     rates."""
     view = {
         "id": booking.id,
+        "booking_code": getattr(booking, "booking_code", None),
         "status": booking.status,
         "total": num(booking.fare_total),
         "pickup": booking.pickup,
@@ -7903,10 +7904,20 @@ def _bot_driver_text(booking):
             return ("A chauffeur has not accepted yet. As soon as one accepts, "
                     "you will see their name, phone, car, colour and plate here "
                     "and by phone/email.")
-        return "No chauffeur is assigned to this booking yet."
+        return ("No chauffeur is assigned yet. Your chauffeur is assigned right after payment, and we will update you here and by phone/email with their name, car and plate as soon as a chauffeur accepts.")
     car = " ".join(str(x) for x in (driver.car_year, driver.car_colour, driver.car_model) if x)
-    return (f"Your chauffeur is {driver.name}, driving a {car}, "
-            f"plate {driver.plate}. You can reach them at {driver.phone}.")
+    first = str(driver.name or "").strip().split(" ")[0]
+    parts = [f"Your chauffeur is {first}"]
+    if car:
+        parts.append(f"driving a {car}")
+    if driver.plate:
+        parts.append(f"plate {driver.plate}")
+    text = ", ".join(parts) + "."
+    if driver.phone:
+        # The system already shares the chauffeur phone with the
+        # customer once accepted (tracking page + messages).
+        text += f" You can reach {first} at {driver.phone}."
+    return text
 
 def _bot_location_text(booking):
     if booking is None:
@@ -7999,7 +8010,8 @@ def _bot_answer(text, booking):
     if booking and has("passengers", "flight number on", "what class",
                        "status", "details", "summary", "confirmed") and not has(
                        "driver", "chauffeur", "car", "plate"):
-        return _bot_booking_summary(booking) + " " + _bot_location_text(booking)
+        return (_bot_booking_summary(booking) + " " +
+                _bot_driver_text(booking) + " " + _bot_location_text(booking))
     if has("cancel", "cancellation", "refund", "money back"):
         base = ("Cancellation is free more than 1 hour before pickup, with a "
                 "full refund / hold release. Within 1 hour of pickup, the "
@@ -8418,6 +8430,117 @@ def support_lead():
         return jsonify({"error": "store_failed"}), 500
     return jsonify({"ok": True, "message_id": message_id,
                     "flagged": True}), 200
+
+
+
+@app.route("/api/support-action", methods=["POST"])
+def support_action():
+    """Complete front desk (owner order 2026-12-22): Clara Reed can
+    cancel or change a real booking after NC number + phone match.
+    Cancel applies the normal policy (free >1h, full price <=1h;
+    hourly 24h). Change edits date/time/pickup/drop-off/passengers/
+    flight and recomputes fare on a route change. Terminal rides
+    and phone mismatches are refused; nothing is invented."""
+    data = request.get_json(silent=True) or {}
+    action = str(data.get("action") or "").strip().lower()
+    if action not in ("cancel", "change"):
+        return jsonify({"error": "action must be cancel or change"}), 400
+    booking = _bot_find_booking(data, str(data.get("booking_code") or ""))
+    if booking is None:
+        return jsonify({"error": "Booking not found. Please check the booking number (NC-123456)."}), 404
+    def digits(v):
+        return "".join(ch for ch in str(v or "") if ch.isdigit())
+    given, stored = digits(data.get("phone")), digits(booking.phone)
+    if not given or not stored or given[-10:] != stored[-10:]:
+        return jsonify({"error": "That phone number does not match this booking."}), 403
+    code = booking.booking_code or f"#{booking.id}"
+    if booking.status in ("cancelled", "completed", "no_show"):
+        return jsonify({"error": f"Booking {code} is already {booking.status}."}), 409
+    if action == "cancel":
+        refund, charge_kept, refund_pending, payment_status = _owner_cancel_one(booking, None)
+        paired_id = getattr(booking, "paired_booking_id", None)
+        if paired_id:
+            paired = db.session.get(Booking, paired_id)
+            if paired is not None and paired.status not in ("cancelled", "completed", "no_show"):
+                _owner_cancel_one(paired, None)
+        db.session.commit()
+        if refund:
+            note = "Your payment hold has been released / refunded."
+        elif refund_pending:
+            note = "The refund could not be completed automatically and has been flagged for the owner to finish."
+        elif charge_kept:
+            note = "As this is within the late-cancellation window, the full price applies."
+        else:
+            note = "No payment had been taken, so there is nothing to refund."
+        return jsonify({"ok": True, "action": "cancel", "booking_code": code,
+                        "status": "cancelled", "refund": refund,
+                        "charge_kept": charge_kept,
+                        "refund_pending": refund_pending,
+                        "answer": f"Done — booking {code} is cancelled. {note}"}), 200
+    # change
+    changes = []
+    if data.get("date"):
+        parsed = _parse_owner_date(data.get("date")) or (
+            data["date"] if _re_bot.match(r"^\d{4}-\d{2}-\d{2}$", str(data["date"])) else None)
+        if not parsed:
+            return jsonify({"error": "date must be MM/DD/YYYY"}), 400
+        if booking.date != parsed:
+            booking.date = parsed; changes.append("date")
+    if data.get("time"):
+        parsed = _parse_owner_time(data.get("time")) or (
+            data["time"] if _re_bot.match(r"^\d{2}:\d{2}$", str(data["time"])) else None)
+        if not parsed:
+            return jsonify({"error": "time must be h:mm AM/PM"}), 400
+        if booking.time != parsed:
+            booking.time = parsed; changes.append("time")
+    pickup_dt = _pickup_dt(booking.date, booking.time)
+    if pickup_dt is not None:
+        from zoneinfo import ZoneInfo
+        if pickup_dt < datetime.now(ZoneInfo("America/New_York")).replace(second=0, microsecond=0):
+            db.session.rollback()
+            return jsonify({"error": "That pickup date and time are in the past."}), 400
+    route_changed = False
+    for field in ("pickup", "dropoff"):
+        value = str(data.get(field) or "").strip()
+        if value and getattr(booking, field) != value:
+            setattr(booking, field, value); changes.append(field); route_changed = True
+    if data.get("passengers"):
+        try:
+            pax = int(data["passengers"])
+        except (TypeError, ValueError):
+            return jsonify({"error": "passengers must be a number"}), 400
+        if 1 <= pax <= 20 and booking.passengers != pax:
+            booking.passengers = pax; changes.append("passengers")
+    if data.get("flight_number"):
+        value = normalize_flight_number(data.get("flight_number"))
+        if booking.flight_number != value:
+            booking.flight_number = value; changes.append("flight_number")
+    if route_changed and booking.ride_type != "hourly":
+        miles, pc, dc = geo_module.distance_miles(booking.pickup, booking.dropoff)
+        if miles is None:
+            db.session.rollback()
+            return jsonify({"error": "We could not find one of those addresses. Please check the pickup and drop-off and try again."}), 400
+        booking.miles = Decimal(str(miles))
+        if pc: booking.pickup_lat, booking.pickup_lng = pc
+        if dc: booking.dropoff_lat, booking.dropoff_lng = dc
+        try:
+            recompute_booking_fare(booking)
+        except ValueError as exc:
+            db.session.rollback()
+            return jsonify({"error": str(exc)}), 400
+    if not changes:
+        return jsonify({"ok": True, "action": "change", "booking_code": code,
+                        "changed": [], "answer": f"Booking {code} already has those details, so nothing changed."}), 200
+    add_event(booking.id, "customer_changed",
+              f"Customer changed booking {code} via Talk to Support ({', '.join(changes)}).")
+    db.session.commit()
+    date_us, time_us = _bot_us_datetime(booking)
+    return jsonify({"ok": True, "action": "change", "booking_code": code,
+                    "changed": changes, "status": booking.status,
+                    "total": num(booking.fare_total),
+                    "answer": (f"Done — booking {code} is updated: pickup {date_us} at {time_us} "
+                               f"from {booking.pickup}" + (f" to {booking.dropoff}" if booking.dropoff else "") +
+                               f". The single total is ${float(booking.fare_total):.2f}.")}), 200
 
 
 # --- Owner chatbot (owner order 2026-12-15: "Chatbot owner pe rehna") ---

@@ -2930,6 +2930,35 @@ class OwnerDismissedNotification(db.Model):
                            default=utcnow)
 
 
+
+class FleetVehicle(db.Model):
+    """Owner-managed fleet vehicle (premium dashboard 2026-12-22).
+    Separate from driver-owned cars on Driver rows; assign can copy
+    the vehicle onto a driver. New table, create_all() creates live."""
+    __tablename__ = "fleet_vehicles"
+    id = db.Column(db.Integer, primary_key=True)
+    model = db.Column(db.String(120), nullable=False)
+    year = db.Column(db.Integer, nullable=True)
+    registration = db.Column(db.String(40), nullable=False, default="")
+    colour = db.Column(db.String(60), nullable=False, default="")
+    vehicle_class = db.Column(db.String(20), nullable=False, default="sedan")
+    availability = db.Column(db.String(30), nullable=False, default="available")
+    driver_id = db.Column(db.Integer, nullable=True)
+    maintenance_json = db.Column(db.Text, nullable=False, default="[]")
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class BusinessExpense(db.Model):
+    """Owner-entered business expense (premium dashboard 2026-12-22)."""
+    __tablename__ = "business_expenses"
+    id = db.Column(db.Integer, primary_key=True)
+    date = db.Column(db.String(10), nullable=False)
+    category = db.Column(db.String(80), nullable=False, default="Other")
+    note = db.Column(db.String(300), nullable=False, default="")
+    amount = db.Column(Numeric(10, 2), nullable=False, default=Decimal("0.00"))
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
 def _dismissed_notification_keys():
     try:
         OwnerDismissedNotification.__table__.create(
@@ -11713,6 +11742,382 @@ def owner_summary():
         "total_revenue": num(gross),
         "pending_payments": num(driver_owed),
     })
+
+
+# --- Premium dashboard: Fleet / Customers / Finance (2026-12-22) --------
+# Additive owner-only endpoints. Existing booking/driver/payment data
+# is preserved; fleet and expenses are new tables created by
+# create_all(). Money reuses the profit eligibility rules.
+
+def _fleet_row(v):
+    driver = db.session.get(Driver, v.driver_id) if v.driver_id else None
+    try:
+        maintenance = json.loads(v.maintenance_json or "[]")
+    except Exception:
+        maintenance = []
+    return {"id": v.id, "model": v.model, "year": v.year,
+            "registration": v.registration, "colour": v.colour,
+            "vehicle_class": v.vehicle_class,
+            "availability": v.availability,
+            "driver_id": v.driver_id,
+            "driver_name": driver.name if driver else None,
+            "maintenance": maintenance, "source": "fleet"}
+
+
+def _ensure_premium_tables():
+    FleetVehicle.__table__.create(bind=db.engine, checkfirst=True)
+    BusinessExpense.__table__.create(bind=db.engine, checkfirst=True)
+
+
+@app.route("/api/owner/fleet", methods=["GET"])
+def owner_fleet():
+    error = require_owner()
+    if error:
+        return error
+    _ensure_premium_tables()
+    rows = [_fleet_row(v) for v in FleetVehicle.query.order_by(FleetVehicle.id).all()]
+    known_plates = {(r["registration"] or "").strip().upper() for r in rows if r["registration"]}
+    for d in Driver.query.order_by(Driver.id).all():
+        if (d.plate or "").strip().upper() in known_plates:
+            continue
+        rows.append({"id": None, "model": d.car_model, "year": d.car_year,
+                     "registration": d.plate, "colour": d.car_colour,
+                     "vehicle_class": getattr(d, "vehicle_class", None) or "sedan",
+                     "availability": "available" if d.available else "offline",
+                     "driver_id": d.id, "driver_name": d.name,
+                     "maintenance": [], "source": "driver"})
+    return jsonify({"vehicles": rows})
+
+
+@app.route("/api/owner/fleet", methods=["POST"])
+def owner_fleet_create():
+    error = require_owner()
+    if error:
+        return error
+    _ensure_premium_tables()
+    data = request.get_json(silent=True) or {}
+    model = str(data.get("model") or "").strip()
+    if not model:
+        return err("Vehicle model is required.")
+    try:
+        year = int(data["year"]) if data.get("year") else None
+    except (TypeError, ValueError):
+        return err("Year must be a number.")
+    v = FleetVehicle(
+        model=model[:120], year=year,
+        registration=str(data.get("registration") or "").strip()[:40],
+        colour=str(data.get("colour") or "").strip()[:60],
+        vehicle_class=str(data.get("vehicle_class") or "sedan").strip()[:20],
+        availability=str(data.get("availability") or "available").strip()[:30],
+        driver_id=data.get("driver_id") or None)
+    db.session.add(v)
+    db.session.commit()
+    return jsonify({"vehicle": _fleet_row(v)}), 201
+
+
+@app.route("/api/owner/fleet/<int:vehicle_id>", methods=["PATCH", "PUT", "DELETE"])
+def owner_fleet_update(vehicle_id):
+    error = require_owner()
+    if error:
+        return error
+    _ensure_premium_tables()
+    v = db.session.get(FleetVehicle, vehicle_id)
+    if not v:
+        return err("Vehicle not found.", 404)
+    if request.method == "DELETE":
+        db.session.delete(v)
+        db.session.commit()
+        return jsonify({"ok": True})
+    data = request.get_json(silent=True) or {}
+    for field in ("model", "registration", "colour", "vehicle_class", "availability"):
+        if field in data and str(data[field]).strip():
+            setattr(v, field, str(data[field]).strip())
+    if "year" in data:
+        try:
+            v.year = int(data["year"]) if data["year"] else None
+        except (TypeError, ValueError):
+            return err("Year must be a number.")
+    if "driver_id" in data:
+        v.driver_id = data["driver_id"] or None
+    db.session.commit()
+    return jsonify({"vehicle": _fleet_row(v)})
+
+
+@app.route("/api/owner/fleet/<int:vehicle_id>/maintenance", methods=["POST"])
+def owner_fleet_maintenance(vehicle_id):
+    error = require_owner()
+    if error:
+        return error
+    _ensure_premium_tables()
+    v = db.session.get(FleetVehicle, vehicle_id)
+    if not v:
+        return err("Vehicle not found.", 404)
+    data = request.get_json(silent=True) or {}
+    note = str(data.get("note") or "").strip()
+    if not note:
+        return err("Maintenance note is required.")
+    try:
+        records = json.loads(v.maintenance_json or "[]")
+    except Exception:
+        records = []
+    records.append({"date": str(data.get("date") or _today_ny().isoformat()),
+                    "note": note[:300],
+                    "cost": num(money(data.get("cost") or 0))})
+    v.maintenance_json = json.dumps(records)
+    db.session.commit()
+    return jsonify({"vehicle": _fleet_row(v)})
+
+
+@app.route("/api/owner/fleet/<int:vehicle_id>/assign", methods=["POST"])
+def owner_fleet_assign(vehicle_id):
+    error = require_owner()
+    if error:
+        return error
+    _ensure_premium_tables()
+    v = db.session.get(FleetVehicle, vehicle_id)
+    if not v:
+        return err("Vehicle not found.", 404)
+    data = request.get_json(silent=True) or {}
+    driver = None
+    if data.get("driver_id"):
+        try:
+            driver = db.session.get(Driver, int(data["driver_id"]))
+        except (TypeError, ValueError):
+            return err("driver_id must be an integer.")
+        if not driver:
+            return err("Driver not found.", 404)
+        driver.car_model = v.model
+        driver.car_year = v.year
+        driver.car_colour = v.colour or driver.car_colour
+        driver.plate = v.registration or driver.plate
+        driver.vehicle_class = v.vehicle_class
+    v.driver_id = driver.id if driver else None
+    db.session.commit()
+    return jsonify({"vehicle": _fleet_row(v)})
+
+
+@app.route("/api/owner/customers", methods=["GET"])
+def owner_customers():
+    error = require_owner()
+    if error:
+        return error
+    paid_ids = _profit_paid_booking_ids()
+    grouped = {}
+    for b in Booking.query.order_by(Booking.id).all():
+        key = (b.email or "").strip().lower() or (b.phone or "").strip()
+        c = grouped.setdefault(key, {
+            "name": b.customer_name, "email": b.email, "phone": b.phone,
+            "bookings": 0, "completed": 0, "cancelled": 0,
+            "total_spending": Decimal("0.00"), "last_booking": None,
+            "history": [], "feedback": []})
+        c["name"] = b.customer_name or c["name"]
+        c["bookings"] += 1
+        if b.status == "completed":
+            c["completed"] += 1
+        if b.status == "cancelled":
+            c["cancelled"] += 1
+        if b.id in paid_ids and b.status == "completed":
+            c["total_spending"] += money(b.fare_total) + money(b.waiting_charge)
+        c["last_booking"] = b.date
+        c["history"].append({"id": b.id, "date": b.date, "time": b.time,
+                              "pickup": b.pickup, "dropoff": b.dropoff,
+                              "status": b.status,
+                              "total": num(money(b.fare_total) + money(b.waiting_charge))})
+    customers = []
+    for c in grouped.values():
+        c["vip"] = c["completed"] >= 3 or c["total_spending"] >= Decimal("500")
+        c["total_spending"] = num(c["total_spending"])
+        c["history"] = list(reversed(c["history"]))[:20]
+        customers.append(c)
+    customers.sort(key=lambda c: c["total_spending"], reverse=True)
+    return jsonify({"customers": customers})
+
+
+def _finance_periods():
+    _ensure_premium_tables()
+    paid_ids = _profit_paid_booking_ids()
+    eligible = [b for b in _payout_eligible(Booking.query.all()) if b.id in paid_ids]
+    dated = []
+    for b in eligible:
+        try:
+            dated.append((completion_date(b.completed_at, b.created_at), b))
+        except ValueError:
+            continue
+    today = _today_ny()
+    week = week_for(today)
+    expenses = BusinessExpense.query.order_by(BusinessExpense.date.desc()).all()
+
+    def bucket(pairs, expense_rows):
+        revenue = sum((money(b.fare_total) + money(b.waiting_charge) for _, b in pairs), Decimal("0.00"))
+        driver_pay = sum((money(b.driver_earnings) for _, b in pairs), Decimal("0.00"))
+        pending = sum((money(b.driver_earnings) for _, b in pairs if not b.payout_paid), Decimal("0.00"))
+        expense_total = sum((money(e.amount) for e in expense_rows), Decimal("0.00"))
+        profit = sum((booking_profit(b) for _, b in pairs), Decimal("0.00")) - expense_total
+        return {"revenue": num(revenue), "driver_payments": num(driver_pay),
+                "expenses": num(expense_total), "pending_balances": num(pending),
+                "customer_payments": num(revenue), "profit": num(profit),
+                "rides": len(pairs)}
+
+    def expense_between(start, end):
+        return [e for e in expenses if start.isoformat() <= e.date <= end.isoformat()]
+
+    month_start = today.replace(day=1)
+    return {
+        "daily": bucket([(d, b) for d, b in dated if d == today],
+                        expense_between(today, today)),
+        "weekly": bucket([(d, b) for d, b in dated if week["start"] <= d <= week["end"]],
+                         expense_between(week["start"], week["end"])),
+        "monthly": bucket([(d, b) for d, b in dated if d.year == today.year and d.month == today.month],
+                          expense_between(month_start, today)),
+        "expenses": [{"id": e.id, "date": e.date, "category": e.category,
+                      "note": e.note, "amount": num(e.amount)} for e in expenses],
+    }
+
+
+@app.route("/api/owner/finance", methods=["GET"])
+def owner_finance():
+    error = require_owner()
+    if error:
+        return error
+    return jsonify(_finance_periods())
+
+
+@app.route("/api/owner/finance/expenses", methods=["POST"])
+def owner_finance_expense_create():
+    error = require_owner()
+    if error:
+        return error
+    _ensure_premium_tables()
+    data = request.get_json(silent=True) or {}
+    try:
+        amount = money(data.get("amount"))
+    except Exception:
+        return err("Amount must be a number.")
+    if amount <= 0:
+        return err("Amount must be more than zero.")
+    date_value = _parse_owner_date(data.get("date")) or _today_ny().isoformat()
+    e = BusinessExpense(date=date_value,
+                        category=str(data.get("category") or "Other").strip()[:80],
+                        note=str(data.get("note") or "").strip()[:300],
+                        amount=amount)
+    db.session.add(e)
+    db.session.commit()
+    return jsonify({"expense": {"id": e.id, "date": e.date,
+                                 "category": e.category, "note": e.note,
+                                 "amount": num(e.amount)}}), 201
+
+
+@app.route("/api/owner/finance/expenses/<int:expense_id>", methods=["DELETE"])
+def owner_finance_expense_delete(expense_id):
+    error = require_owner()
+    if error:
+        return error
+    _ensure_premium_tables()
+    e = db.session.get(BusinessExpense, expense_id)
+    if not e:
+        return err("Expense not found.", 404)
+    db.session.delete(e)
+    db.session.commit()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/owner/finance/report", methods=["GET"])
+def owner_finance_report():
+    error = require_owner()
+    if error:
+        return error
+    fmt = (request.args.get("format") or "csv").strip().lower()
+    data = _finance_periods()
+    lines = ["Noel Chauffer financial report", f"Generated,{_today_ny().isoformat()}", "",
+             "Period,Revenue,Driver payments,Expenses,Pending balances,Profit,Rides"]
+    for name in ("daily", "weekly", "monthly"):
+        p = data[name]
+        lines.append(f"{name},{p['revenue']:.2f},{p['driver_payments']:.2f},"
+                     f"{p['expenses']:.2f},{p['pending_balances']:.2f},"
+                     f"{p['profit']:.2f},{p['rides']}")
+    lines += ["", "Expenses", "Date,Category,Note,Amount"]
+    for e in data["expenses"]:
+        note = str(e["note"]).replace(",", " ")
+        lines.append(f"{e['date']},{e['category']},{note},{e['amount']:.2f}")
+    text = "\n".join(lines) + "\n"
+    if fmt == "pdf":
+        # Minimal valid single-page PDF, no extra dependency.
+        esc = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        stream_lines = esc.split("\n")[:45]
+        stream = "BT /F1 11 Tf 50 790 Td " + " ".join(
+            f"({line}) Tj 0 -15 Td" for line in stream_lines) + " ET"
+        objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] "
+            "/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        ]
+        pdf = "%PDF-1.4\n"
+        offsets = []
+        for i, obj in enumerate(objects, 1):
+            offsets.append(len(pdf.encode()))
+            pdf += f"{i} 0 obj\n{obj}\nendobj\n"
+        xref = len(pdf.encode())
+        pdf += f"xref\n0 {len(objects)+1}\n0000000000 65535 f \n"
+        for off in offsets:
+            pdf += f"{off:010d} 00000 n \n"
+        pdf += (f"trailer\n<< /Size {len(objects)+1} /Root 1 0 R >>\n"
+                f"startxref\n{xref}\n%%EOF\n")
+        return Response(pdf, mimetype="application/pdf", headers={
+            "Content-Disposition": "attachment; filename=noel-finance-report.pdf"})
+    return Response(text, mimetype="text/csv", headers={
+        "Content-Disposition": "attachment; filename=noel-finance-report.csv"})
+
+
+@app.route("/api/owner/bookings/<int:booking_id>/accept", methods=["POST"])
+def owner_accept_booking(booking_id):
+    """Owner accepts a booking for a named driver (premium dashboard)."""
+    error = require_owner()
+    if error:
+        return error
+    booking = db.session.get(Booking, booking_id)
+    if not booking:
+        return err("Booking not found.", 404)
+    if booking.status != "offered":
+        return err("Only a paid booking waiting for a driver can be accepted.", 409)
+    data = request.get_json(silent=True) or {}
+    try:
+        driver = db.session.get(Driver, int(data.get("driver_id")))
+    except (TypeError, ValueError):
+        return err("Choose a driver to accept this booking.")
+    if not driver:
+        return err("Driver not found.", 404)
+    if not driver_matches_booking_class(driver, booking, allow_suv_fallback=True):
+        return err("This driver's vehicle class does not match the booking.", 409)
+    if _driver_time_conflict(driver.id, booking):
+        return err("This driver already has a ride at that time.", 409)
+    booking.assigned_driver_id = driver.id
+    booking.accepted_driver_id = driver.id
+    booking.status = "accepted"
+    booking.pickup_reminder_sent_at = None
+    add_event(booking.id, "driver_accepted",
+              f"Owner accepted booking #{booking.id} for driver {driver.name}.")
+    db.session.commit()
+    return jsonify({"booking": _owner_booking_row(booking)})
+
+
+@app.route("/api/owner/bookings/<int:booking_id>/reject", methods=["POST"])
+def owner_reject_booking(booking_id):
+    """Owner rejects a booking: cancel with full refund."""
+    error = require_owner()
+    if error:
+        return error
+    booking = db.session.get(Booking, booking_id)
+    if not booking:
+        return err("Booking not found.", 404)
+    if booking.status in _OWNER_TERMINAL_STATUSES:
+        return err(f"Booking is already {booking.status}.", 409)
+    _owner_cancel_one(booking, True)
+    db.session.commit()
+    return jsonify({"booking": _owner_booking_row(booking)})
+
 
 
 # --- Profit tab (owner decision 2026-11-23, voice call) ----------------------

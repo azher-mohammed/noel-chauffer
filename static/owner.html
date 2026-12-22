@@ -6,7 +6,7 @@
 <title>Noel Chauffer — Owner Dashboard</title>
 <meta name="description" content="Owner-only dashboard for Noel Chauffer.">
 <meta name="robots" content="noindex, nofollow">
-<link rel="stylesheet" href="/static/css/owner.css?v=20261222-alert-delete">
+<link rel="stylesheet" href="/static/css/owner.css?v=20261222-premium">
 </head>
 <body>
 
@@ -34,6 +34,9 @@
         <button type="button" class="tab-btn nav-btn" data-tab="analytics" aria-selected="false"><span class="ico">▥</span>Analytics</button>
         <button type="button" class="tab-btn nav-btn" data-tab="bookings" aria-selected="false"><span class="ico">▤</span>Bookings</button>
         <button type="button" class="tab-btn nav-btn" data-tab="drivers" aria-selected="false"><span class="ico">◎</span>Drivers</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="fleet" aria-selected="false"><span class="ico">🚘</span>Fleet</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="customers" aria-selected="false"><span class="ico">♟</span>Customers</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="finance" aria-selected="false"><span class="ico">▦</span>Finance</button>
         <button type="button" class="tab-btn nav-btn" data-tab="payments" aria-selected="false"><span class="ico">$</span>Payments</button>
         <button type="button" class="tab-btn nav-btn" data-tab="profit" aria-selected="false"><span class="ico">✦</span>Profit</button>
         <button type="button" class="tab-btn nav-btn" data-tab="notifications" aria-selected="false"><span class="ico">♪</span>Notifications<span class="badge hidden" id="nav-notif-badge"></span></button>
@@ -270,6 +273,62 @@
 
       </section>
 
+      <!-- ============ FLEET ============ -->
+      <section class="tab-panel hidden" id="tab-fleet" data-panel="fleet" aria-label="Fleet">
+        <div class="page-head"><div>
+          <h1><span class="gold">Fleet</span> management</h1>
+          <div class="sub">Vehicles, registration, availability, driver assignment and maintenance records. Driver cars are shown too.</div>
+        </div></div>
+        <div class="card sub-block">
+          <h2>Add vehicle</h2>
+          <form id="fleet-form" class="edit-grid" style="margin-top:14px">
+            <div><label for="fleet-model">Model</label><input id="fleet-model" required placeholder="Mercedes-Benz S-Class"></div>
+            <div><label for="fleet-year">Year</label><input id="fleet-year" type="number" min="1990" max="2100" placeholder="2026"></div>
+            <div><label for="fleet-registration">Registration / plate</label><input id="fleet-registration" placeholder="Plate"></div>
+            <div><label for="fleet-colour">Colour</label><input id="fleet-colour" placeholder="Black"></div>
+            <div><label for="fleet-class">Class</label><select id="fleet-class"><option value="sedan">Business</option><option value="suv">Business SUV</option><option value="first">First Class</option></select></div>
+            <div><label for="fleet-availability">Availability</label><select id="fleet-availability"><option value="available">Available</option><option value="maintenance">Maintenance</option><option value="offline">Offline</option></select></div>
+            <div><button type="submit" class="btn">Add vehicle</button></div>
+          </form>
+        </div>
+        <div class="drivers" id="fleet-list"><div class="empty">Loading…</div></div>
+      </section>
+
+      <!-- ============ CUSTOMERS ============ -->
+      <section class="tab-panel hidden" id="tab-customers" data-panel="customers" aria-label="Customers">
+        <div class="page-head"><div>
+          <h1><span class="gold">Customers</span></h1>
+          <div class="sub">Customer database from real bookings — history, contact, total spending and VIP customers.</div>
+        </div></div>
+        <div class="toolbar"><input id="customers-search" type="search" placeholder="Search customers — name, email, phone…" aria-label="Search customers"></div>
+        <div class="drivers" id="customers-list"><div class="empty">Loading…</div></div>
+      </section>
+
+      <!-- ============ FINANCE ============ -->
+      <section class="tab-panel hidden" id="tab-finance" data-panel="finance" aria-label="Finance">
+        <div class="page-head"><div>
+          <h1>Financial <span class="gold">management</span></h1>
+          <div class="sub">Daily, weekly and monthly revenue, driver payments, expenses, customer payments and pending balances.</div>
+        </div>
+        <div class="feed-actions">
+          <a class="btn ghost sm" href="/api/owner/finance/report?format=csv">Download Excel (CSV)</a>
+          <a class="btn ghost sm" href="/api/owner/finance/report?format=pdf">Download PDF</a>
+        </div></div>
+        <div class="cards" id="finance-cards"><div class="empty">Loading…</div></div>
+        <div class="card sub-block">
+          <h2>Add business expense</h2>
+          <form id="expense-form" class="edit-grid" style="margin-top:14px">
+            <div><label for="expense-date">Date</label><input id="expense-date" type="date"></div>
+            <div><label for="expense-category">Category</label><input id="expense-category" placeholder="Fuel, insurance, software…"></div>
+            <div><label for="expense-note">Note</label><input id="expense-note" placeholder="What was it for?"></div>
+            <div><label for="expense-amount">Amount ($)</label><input id="expense-amount" type="number" min="0" step="0.01" required placeholder="0.00"></div>
+            <div><button type="submit" class="btn">Add expense</button></div>
+          </form>
+        </div>
+        <h2 class="section-title">Expenses</h2>
+        <div class="card"><div class="feed" id="expenses-feed"><div class="empty">Loading…</div></div></div>
+      </section>
+
       <!-- ============ PAYMENTS ============ -->
       <section class="tab-panel hidden" id="tab-payments" data-panel="payments" aria-label="Payments">
         <div class="page-head"><div>
@@ -419,6 +478,9 @@
     <button type="button" class="tab-btn bottom-btn" data-tab="analytics" aria-selected="false"><span class="ico">▥</span>Charts</button>
     <button type="button" class="tab-btn bottom-btn" data-tab="bookings" aria-selected="false"><span class="ico">▤</span>Rides</button>
     <button type="button" class="tab-btn bottom-btn" data-tab="drivers" aria-selected="false"><span class="ico">◎</span>Drivers</button>
+    <button type="button" class="tab-btn bottom-btn" data-tab="fleet" aria-selected="false"><span class="ico">🚘</span>Fleet</button>
+    <button type="button" class="tab-btn bottom-btn" data-tab="customers" aria-selected="false"><span class="ico">♟</span>Clients</button>
+    <button type="button" class="tab-btn bottom-btn" data-tab="finance" aria-selected="false"><span class="ico">▦</span>Finance</button>
     <button type="button" class="tab-btn bottom-btn" data-tab="payments" aria-selected="false"><span class="ico">$</span>Pay</button>
     <button type="button" class="tab-btn bottom-btn" data-tab="profit" aria-selected="false"><span class="ico">✦</span>Profit</button>
     <button type="button" class="tab-btn bottom-btn" data-tab="notifications" aria-selected="false"><span class="ico">♪</span>Alerts<span class="badge hidden" id="bottom-notif-badge"></span></button>
@@ -471,6 +533,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="/static/js/owner.js?v=20261222-alert-delete"></script>
+<script src="/static/js/owner.js?v=20261222-premium"></script>
 </body>
 </html>

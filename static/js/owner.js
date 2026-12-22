@@ -143,8 +143,9 @@
   }
 
   /* ---------- Tabs: 8 sections, sidebar + mobile bottom nav ---------- */
-  var TABS = ["overview", "analytics", "bookings", "drivers",
-              "payments", "profit", "notifications", "support"];
+  var TABS = ["overview", "analytics", "bookings", "drivers", "fleet",
+              "customers", "finance", "payments", "profit",
+              "notifications", "support"];
   function showTab(name) {
     if (TABS.indexOf(name) === -1) name = "overview";
     TABS.forEach(function (t) {
@@ -303,6 +304,9 @@
     loadOutbox();
     loadSupportMessages();
     loadDrivers();
+    loadFleet();
+    loadCustomers();
+    loadFinance();
     loadDriverStats();
     loadRemovedDrivers();
     loadDriverReferrals();
@@ -1118,6 +1122,30 @@
       });
       wrap.appendChild(sel);
       wrap.appendChild(assignBtn);
+      var acceptBtn = document.createElement("button");
+      acceptBtn.className = "btn sm"; acceptBtn.type = "button";
+      acceptBtn.textContent = "Accept booking";
+      acceptBtn.addEventListener("click", function () {
+        if (!sel.value) { toast("Choose a driver first."); return; }
+        api("/api/owner/bookings/" + encodeURIComponent(b.id) + "/accept",
+            { body: { driver_id: Number(sel.value) } }).then(function (res) {
+          if (!res.ok) { toast((res.j && res.j.error) || "Could not accept."); return; }
+          toast("Booking accepted."); loadBookings(); loadBookingDetail(b.id);
+        });
+      });
+      wrap.appendChild(acceptBtn);
+      var rejectBtn = document.createElement("button");
+      rejectBtn.className = "btn danger sm"; rejectBtn.type = "button";
+      rejectBtn.textContent = "Reject booking";
+      rejectBtn.addEventListener("click", function () {
+        if (!window.confirm("Reject this booking and refund the customer in full?")) return;
+        api("/api/owner/bookings/" + encodeURIComponent(b.id) + "/reject", { body: {} })
+          .then(function (res) {
+            if (!res.ok) { toast((res.j && res.j.error) || "Could not reject."); return; }
+            toast("Booking rejected."); loadBookings(); loadBookingDetail(b.id);
+          });
+      });
+      wrap.appendChild(rejectBtn);
       if (b.assigned_driver_id) {
         var clearBtn = document.createElement("button");
         clearBtn.className = "btn ghost sm";
@@ -2564,6 +2592,158 @@
     closeConfirm();
     closePinConfirm();
   });
+
+
+  /* ---------- Premium: Fleet / Customers / Finance ---------- */
+  var fleetVehicles = [], allCustomers = [];
+  function loadFleet() {
+    api("/api/owner/fleet").then(function (res) {
+      fleetVehicles = res.ok ? asList(res.j, "vehicles") : [];
+      renderFleet();
+    }).catch(function () { fleetVehicles = []; renderFleet(); });
+  }
+  function renderFleet() {
+    var box = $("fleet-list"); if (!box) return;
+    if (!fleetVehicles.length) { box.innerHTML = '<div class="empty">No vehicles yet. Add one above.</div>'; return; }
+    box.innerHTML = fleetVehicles.map(function (v) {
+      var maint = (v.maintenance || []).map(function (m) {
+        return '<div class="mini-row"><span>' + esc(fmtDate(m.date)) + " · " + esc(m.note) + '</span><span>' + esc(money(m.cost)) + "</span></div>";
+      }).join("");
+      var actions = "";
+      if (v.id) {
+        actions = '<div class="feed-actions">' +
+          '<button type="button" class="btn ghost sm" data-fleet-maint="' + v.id + '">Add maintenance</button>' +
+          '<button type="button" class="btn ghost sm" data-fleet-toggle="' + v.id + '">' +
+          (v.availability === "available" ? "Mark maintenance" : "Mark available") + "</button>" +
+          '<button type="button" class="btn danger sm" data-fleet-delete="' + v.id + '">Delete</button></div>';
+      }
+      return '<div class="card"><div class="driver-top"><div class="avatar">🚘</div><div><h3>' +
+        esc((v.year ? v.year + " " : "") + (v.model || "Vehicle")) + '</h3><div class="avail ' +
+        (v.availability === "available" ? "on" : "off") + '">' + esc(v.availability || "") + "</div></div></div>" +
+        '<div class="kv"><div><span>Registration</span>' + esc(v.registration || "—") + '</div>' +
+        '<div><span>Colour</span>' + esc(v.colour || "—") + '</div>' +
+        '<div><span>Class</span>' + esc(v.vehicle_class || "—") + '</div>' +
+        '<div><span>Driver</span>' + esc(v.driver_name || "Unassigned") + "</div></div>" +
+        (maint ? '<div class="compact-list" style="margin-top:12px">' + maint + "</div>" : "") + actions + "</div>";
+    }).join("");
+    Array.prototype.forEach.call(box.querySelectorAll("[data-fleet-delete]"), function (btn) {
+      btn.addEventListener("click", function () {
+        if (!window.confirm("Delete this fleet vehicle?")) return;
+        api("/api/owner/fleet/" + btn.getAttribute("data-fleet-delete"), { method: "DELETE" })
+          .then(function () { toast("Vehicle deleted."); loadFleet(); });
+      });
+    });
+    Array.prototype.forEach.call(box.querySelectorAll("[data-fleet-toggle]"), function (btn) {
+      btn.addEventListener("click", function () {
+        var id = btn.getAttribute("data-fleet-toggle");
+        var v = fleetVehicles.filter(function (x) { return String(x.id) === id; })[0];
+        api("/api/owner/fleet/" + id, { method: "PATCH", body: { availability: v && v.availability === "available" ? "maintenance" : "available" } })
+          .then(function () { loadFleet(); });
+      });
+    });
+    Array.prototype.forEach.call(box.querySelectorAll("[data-fleet-maint]"), function (btn) {
+      btn.addEventListener("click", function () {
+        var note = window.prompt("Maintenance note (e.g. Oil service)");
+        if (!note) return;
+        var cost = window.prompt("Cost ($) — leave blank for 0") || "0";
+        api("/api/owner/fleet/" + btn.getAttribute("data-fleet-maint") + "/maintenance",
+            { body: { note: note, cost: cost } })
+          .then(function () { toast("Maintenance saved."); loadFleet(); });
+      });
+    });
+  }
+  var fleetForm = $("fleet-form");
+  if (fleetForm) fleetForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    api("/api/owner/fleet", { body: {
+      model: $("fleet-model").value, year: $("fleet-year").value,
+      registration: $("fleet-registration").value, colour: $("fleet-colour").value,
+      vehicle_class: $("fleet-class").value, availability: $("fleet-availability").value
+    } }).then(function (res) {
+      if (!res.ok) { toast((res.j && res.j.error) || "Could not add vehicle."); return; }
+      fleetForm.reset(); toast("Vehicle added."); loadFleet();
+    });
+  });
+
+  function loadCustomers() {
+    api("/api/owner/customers").then(function (res) {
+      allCustomers = res.ok ? asList(res.j, "customers") : [];
+      renderCustomers();
+    }).catch(function () { allCustomers = []; renderCustomers(); });
+  }
+  function renderCustomers() {
+    var box = $("customers-list"); if (!box) return;
+    var q = (($("customers-search") || {}).value || "").toLowerCase();
+    var list = allCustomers.filter(function (c) {
+      return !q || ((c.name || "") + " " + (c.email || "") + " " + (c.phone || "")).toLowerCase().indexOf(q) !== -1;
+    });
+    if (!list.length) { box.innerHTML = '<div class="empty">No customers yet.</div>'; return; }
+    box.innerHTML = list.map(function (c) {
+      var history = (c.history || []).slice(0, 5).map(function (h) {
+        return '<div class="mini-row"><span>' + esc(fmtDate(h.date)) + " · " + esc(h.pickup || "") +
+          (h.dropoff ? " → " + esc(h.dropoff) : "") + '</span>' + statusPill(h.status) + "</div>";
+      }).join("");
+      return '<div class="card"><div class="driver-top"><div class="avatar">' +
+        esc((c.name || "?").charAt(0).toUpperCase()) + '</div><div><h3>' + esc(c.name || "Customer") +
+        (c.vip ? ' <span class="pill paid">VIP</span>' : "") + '</h3><div class="sub">' +
+        esc(c.email || "") + (c.phone ? " · " + esc(c.phone) : "") + "</div></div></div>" +
+        '<div class="kv"><div><span>Bookings</span>' + esc(c.bookings) + '</div>' +
+        '<div><span>Completed</span>' + esc(c.completed) + '</div>' +
+        '<div><span>Cancelled</span>' + esc(c.cancelled) + '</div>' +
+        '<div><span>Total spending</span>' + esc(money(c.total_spending)) + '</div>' +
+        '<div><span>Last booking</span>' + esc(fmtDate(c.last_booking)) + "</div></div>" +
+        (history ? '<div class="compact-list" style="margin-top:12px">' + history + "</div>" : "") + "</div>";
+    }).join("");
+  }
+  var custSearch = $("customers-search");
+  if (custSearch) custSearch.addEventListener("input", renderCustomers);
+
+  function loadFinance() {
+    api("/api/owner/finance").then(function (res) {
+      if (!res.ok) return;
+      renderFinance(res.j || {});
+    }).catch(function () {});
+  }
+  function renderFinance(j) {
+    var box = $("finance-cards"); if (!box) return;
+    box.innerHTML = ["daily", "weekly", "monthly"].map(function (name) {
+      var p = j[name] || {};
+      return '<div class="card stat hero"><div class="label">' + name + ' revenue</div>' +
+        '<div class="value">' + esc(money(p.revenue)) + '</div><div class="delta">Profit ' +
+        esc(money(p.profit)) + " · Driver " + esc(money(p.driver_payments)) +
+        " · Expenses " + esc(money(p.expenses)) + " · Pending " +
+        esc(money(p.pending_balances)) + " · " + esc(p.rides || 0) + " rides</div></div>";
+    }).join("");
+    var feed = $("expenses-feed"); if (!feed) return;
+    var expenses = j.expenses || [];
+    if (!expenses.length) { feed.innerHTML = '<div class="empty">No expenses yet.</div>'; return; }
+    feed.innerHTML = expenses.map(function (e) {
+      return '<div class="feed-item"><div class="grow"><div class="t">' + esc(e.category) +
+        " · " + esc(money(e.amount)) + '</div><div class="d">' + esc(fmtDate(e.date)) +
+        (e.note ? " · " + esc(e.note) : "") + '</div></div>' +
+        '<button type="button" class="notif-delete-btn" data-expense-delete="' + e.id +
+        '" aria-label="Delete expense">🗑</button></div>';
+    }).join("");
+    Array.prototype.forEach.call(feed.querySelectorAll("[data-expense-delete]"), function (btn) {
+      btn.addEventListener("click", function () {
+        if (!window.confirm("Delete this expense?")) return;
+        api("/api/owner/finance/expenses/" + btn.getAttribute("data-expense-delete"), { method: "DELETE" })
+          .then(function () { toast("Expense deleted."); loadFinance(); });
+      });
+    });
+  }
+  var expenseForm = $("expense-form");
+  if (expenseForm) expenseForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    api("/api/owner/finance/expenses", { body: {
+      date: $("expense-date").value, category: $("expense-category").value,
+      note: $("expense-note").value, amount: $("expense-amount").value
+    } }).then(function (res) {
+      if (!res.ok) { toast((res.j && res.j.error) || "Could not add expense."); return; }
+      expenseForm.reset(); toast("Expense added."); loadFinance();
+    });
+  });
+
 
   /* No auto-login on page load (owner decision 2026-11-23): the PIN
      gate is visible by default and the dashboard stays hidden until

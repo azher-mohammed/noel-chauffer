@@ -212,8 +212,8 @@ class OwnerRedesignCase(unittest.TestCase):
     def test_owner_style_rules(self):
         css = read("static/css/owner.css").lower()
         self.assertIn("#d4af37", css)   # champagne gold
-        self.assertIn("#07090f", css)   # luxury black
-        self.assertIn("#0e1428", css)   # dark navy
+        self.assertIn("#050505", css)   # premium black (2026-12-22)
+        self.assertIn("#ffffff", css)   # premium white (2026-12-22)
         self.assertNotIn("#25d366", css)  # no WhatsApp green
         html = read("static/owner.html")
         self.assertIn('<span class="noel">Noel</span>', html)

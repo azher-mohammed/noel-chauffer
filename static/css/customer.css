@@ -90,6 +90,8 @@ input, select, textarea { font: inherit; }
   padding: 10px 18px; border-radius: 2px; letter-spacing: 0.04em; text-decoration: none; white-space: nowrap;
 }
 .header-cta:hover { background: #4a8ac2; }
+.header-call { font-size: 13px; padding: 9px 12px; border-radius: 999px; }
+@media (max-width: 760px) { .header-call { font-size: 12px; padding: 8px 10px; } }
 @media (max-width: 760px) { .main-nav { display: none; } }
 
 /* Hero band + booking form (top of page) */

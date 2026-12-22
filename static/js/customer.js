@@ -2613,8 +2613,13 @@
     try {
       window.speechSynthesis.cancel();
       var u = new SpeechSynthesisUtterance(text);
-      u.lang = "en-US";
+      u.lang = "en-US"; u.rate = 1;
+      var voices = window.speechSynthesis.getVoices() || [];
+      for (var i = 0; i < voices.length; i++) {
+        if (/en[-_]US/i.test(voices[i].lang)) { u.voice = voices[i]; break; }
+      }
       window.speechSynthesis.speak(u);
+      if (window.speechSynthesis.paused) window.speechSynthesis.resume();
     } catch (e) { /* voice is optional */ }
   }
 
@@ -2981,29 +2986,75 @@
     supportSpeak = !supportSpeak;
     this.classList.toggle("active", supportSpeak);
     this.setAttribute("aria-pressed", supportSpeak ? "true" : "false");
-    if (!supportSpeak && "speechSynthesis" in window) window.speechSynthesis.cancel();
-    if (supportSpeak) speakReply("Voice replies are on. I am Clara Reed from Noel Chauffer Support.");
-  }); }
-  if ($("support-mic")) { $("support-mic").addEventListener("click", function () {
-    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      addMsg("bot", "Voice typing is not supported in this browser. Please type your message here.");
+    if (!("speechSynthesis" in window)) {
+      supportSpeak = false;
+      addMsg("bot", "Voice replies are not supported in this browser. Please read my replies here.");
       return;
     }
+    if (!supportSpeak) { window.speechSynthesis.cancel(); return; }
+    /* iOS unlock: speak inside the tap itself. */
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance("Hello, I am Clara Reed from Noel Chauffer Support. Voice replies are on.");
+    u.lang = "en-US"; u.rate = 1;
+    window.speechSynthesis.speak(u);
+    if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+  }); }
+  var supportRec = null;
+  if ($("support-mic")) { $("support-mic").addEventListener("click", function () {
     var btn = this;
-    var rec = new SR();
-    rec.lang = "en-US";
-    rec.interimResults = false;
-    btn.classList.add("active");
-    rec.onresult = function (ev) {
-      var said = ev.results[0][0].transcript;
-      $("support-chat-input").value = said;
-      handleQuestion(said);
-      $("support-chat-input").value = "";
-    };
-    rec.onend = function () { btn.classList.remove("active"); };
-    rec.onerror = function () { btn.classList.remove("active"); };
-    try { rec.start(); } catch (e) { btn.classList.remove("active"); }
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      addMsg("bot", "Voice typing is not supported in this browser. On iPhone, please open noelchauffer.com in Safari and tap the microphone, or type your message here.");
+      return;
+    }
+    if (supportRec) { try { supportRec.stop(); } catch (e) {} return; }
+    function begin() {
+      var rec = new SR();
+      supportRec = rec;
+      rec.lang = "en-US";
+      rec.interimResults = true;
+      rec.continuous = false;
+      btn.classList.add("active");
+      btn.textContent = "🔴";
+      var finalText = "";
+      rec.onresult = function (ev) {
+        var interim = "";
+        for (var i = ev.resultIndex; i < ev.results.length; i++) {
+          if (ev.results[i].isFinal) finalText += ev.results[i][0].transcript;
+          else interim += ev.results[i][0].transcript;
+        }
+        $("support-chat-input").value = finalText || interim;
+      };
+      rec.onerror = function (ev) {
+        var why = ev && ev.error;
+        if (why === "not-allowed" || why === "service-not-allowed") {
+          addMsg("bot", "Microphone permission is blocked. Please allow microphone access for this site in your browser settings, then tap the microphone again. Or type your message here.");
+        } else if (why === "no-speech") {
+          addMsg("bot", "I did not hear anything. Please tap the microphone and speak again, close to the phone.");
+        } else if (why !== "aborted") {
+          addMsg("bot", "Voice typing stopped (" + (why || "error") + "). Please tap the microphone and try again, or type your message here.");
+        }
+      };
+      rec.onend = function () {
+        btn.classList.remove("active"); btn.textContent = "🎤"; supportRec = null;
+        var said = (finalText || $("support-chat-input").value || "").trim();
+        $("support-chat-input").value = "";
+        if (said) handleQuestion(said);
+      };
+      try { rec.start(); } catch (e) {
+        btn.classList.remove("active"); btn.textContent = "🎤"; supportRec = null;
+        addMsg("bot", "Voice typing could not start. Please tap the microphone again, or type your message here.");
+      }
+    }
+    /* Ask mic permission first so iPhone shows the Allow prompt. */
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        begin();
+      }).catch(function () {
+        addMsg("bot", "Microphone permission is blocked. Please allow microphone access for this site in your browser settings, then tap the microphone again. Or type your message here.");
+      });
+    } else { begin(); }
   }); }
   $("support-chat-form").addEventListener("submit", function (e) {
     e.preventDefault();

@@ -7812,7 +7812,9 @@ def driver_chat_send(booking_id):
 # owner dashboard; every typed message is stored either way.
 SUPPORT_FLAG_KEYWORDS = ("problem", "complaint", "issue", "unhappy",
                          "escalat", "manager", "owner",
-                         "lost", "left", "forgot", "belonging", "item")
+                         "lost", "left", "forgot", "belonging", "item",
+                         "urgent", "emergency", "accident", "stuck",
+                         "breakdown", "not paid", "payout missing")
 
 
 def _support_flagged(text):
@@ -8221,24 +8223,113 @@ def _bot_answer(text, booking):
             "chauffeur is. Anything else is passed to the team, who reply "
             "within 24 hours.")
 
+def _driver_bot_answer(text):
+    """Front Desk Support, driver side (owner order 2026-12-22).
+    Deterministic answers from Noel driver rules only: never invents
+    a job, time, status or pay amount for a specific trip. Anything
+    account-specific is passed to the owner via the stored message."""
+    t = (text or "").lower()
+    def has(*words):
+        return any(_re_bot.search(r"\b" + _re_bot.escape(w) + r"(?:s|es)?\b", t)
+                   or (len(w) > 5 and w in t) for w in words)
+    if has("earn", "earning", "earnings", "salary", "income", "how much",
+           "make per", "weekly pay", "per week"):
+        return ("You can make $2,500 per week. Jobs are offered to nearby "
+                "drivers and the first driver to accept gets the job. Your "
+                "earnings for each job are shown in the driver app before "
+                "you accept.")
+    if has("register", "registration", "sign up", "signup", "join",
+           "apply", "become a driver", "drive for"):
+        return ("Register at noelchauffer.com/driver or in the Noel Chauffer "
+                "driver app. Registration is easy: first and last name, your "
+                "car, and photos of your documents. After your documents and "
+                "car are in, registration takes 24 hours, then you are "
+                "complete and good to drive.")
+    if has("document", "documents", "licence", "license", "tlc", "fh-1",
+           "fh1", "insurance", "inspection", "permit", "papers"):
+        return ("Documents are photo-only — just upload clear photos in the "
+                "driver app or at noelchauffer.com/driver, no typed licence "
+                "numbers. In New York / Long Island you need your TLC "
+                "documents, including FH-1 insurance. If a document is "
+                "rejected or expired, upload a new clear photo of it and the "
+                "team will review it.")
+    if has("payout", "paid", "payment", "bank", "mercury", "money",
+           "when do i get"):
+        return ("Driver pay runs Monday to Sunday. Payout is due 14 days "
+                "after the week starts and is sent automatically to your "
+                "bank. You enter your own bank details through the secure "
+                "Mercury link — never send bank details in chat. If a payout "
+                "looks wrong, write the week and amount here and the owner "
+                "will check it.")
+    if has("cancel", "cancellation", "block", "blocked", "48"):
+        return ("If you must cancel inside 2 hours of pickup, give the "
+                "reason in the app. Cancelling for a fault reason (took "
+                "another job, do not want the trip, running late) means a "
+                "48-hour block. A genuine reason — breakdown, accident, "
+                "medical or family emergency — means no block. The job is "
+                "re-offered to another driver right away.")
+    if has("online", "offline", "available", "availability", "go online"):
+        return ("Drivers stay always online in the driver app — there is no "
+                "Go online / offline button. Keep notifications on: job "
+                "offers come with a tone and a phone notification, even "
+                "when the app is closed.")
+    if has("job", "jobs", "offer", "accept", "trip", "ride request",
+           "no jobs", "not getting"):
+        return ("Paid bookings are offered to nearby drivers and the first "
+                "driver to accept gets the job. You see your own earnings "
+                "for the job in the app before you accept. Keep the app "
+                "installed, notifications on, and your documents up to date "
+                "so offers can reach you.")
+    if has("car", "vehicle", "which cars", "model", "suv", "sedan"):
+        return ("Business Class, Business SUV and First Class cars drive "
+                "with Noel Chauffer. Add your car during registration at "
+                "noelchauffer.com/driver and the team confirms its class "
+                "from your documents.")
+    if has("accident", "emergency", "urgent", "breakdown", "stuck",
+           "problem", "complaint", "issue", "owner", "manager",
+           "human", "person", "agent"):
+        return ("I have passed this to the owner as urgent. Please write "
+                "what happened here, with the booking number (NC-123456) "
+                "if it is about a job. You can also email "
+                "info@noelchauffer.com.")
+    if has("hello", "hi", "hey", "salam", "help"):
+        return ("Hello, and welcome to Noel Chauffer driver support. Ask me "
+                "about registration, documents, earnings, payout, or "
+                "cancelling a job — or write your problem here and the "
+                "owner will see it.")
+    if has("thank", "thanks", "shukriya"):
+        return "You are very welcome. Anything else, just ask here."
+    return ("Happy to help. I can answer about driver registration, "
+            "documents, earnings, payout and cancelling a job. Anything "
+            "about your own account or a specific job, write it here and "
+            "the owner will check it — replies come within 24 hours. You "
+            "can also email info@noelchauffer.com.")
+
+
 @app.route("/api/support-chat", methods=["POST"])
 def support_chat():
-    """Ride-aware support assistant: answers from the real booking
+    """Front Desk Support: customer answers from the real booking
     (booking_id from the page, or an NC- code typed in the message),
-    stores the message for the owner like the old widget, and
-    returns the answer to show in the chat."""
+    driver answers from driver rules. Stores the message for the
+    owner (flagged = urgent in owner Alerts) and returns the answer."""
     data = request.get_json(silent=True) or {}
     text, error = _validate_chat_text(data)
     if error:
         return error
-    booking = _bot_find_booking(data, text)
-    answer = _bot_answer(text, booking)
+    audience = "driver" if str(data.get("audience") or "").lower() == "driver" else "customer"
+    booking = None
+    if audience == "driver":
+        answer = _driver_bot_answer(text)
+    else:
+        booking = _bot_find_booking(data, text)
+        answer = _bot_answer(text, booking)
     flagged = _support_flagged(text) or any(
         w in text.lower() for w in ("cancel", "change", "edit", "refund"))
     message_id = None
     try:
         _ensure_support_schema()
-        message = SupportMessage(text=text, flagged=flagged,
+        stored = f"[{audience.capitalize()}] {text}"[:500]
+        message = SupportMessage(text=stored, flagged=flagged,
                                  category=_support_category(text, flagged))
         db.session.add(message)
         db.session.commit()
@@ -8248,6 +8339,7 @@ def support_chat():
         log.warning("support-chat store failed: %s", exc)
     return jsonify({
         "answer": answer,
+        "audience": audience,
         "booking_number": (booking.booking_code if booking else None),
         "status": (booking.status if booking else None),
         "message_id": message_id,

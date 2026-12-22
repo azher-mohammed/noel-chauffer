@@ -1230,3 +1230,34 @@ html[dir="rtl"] .noel-lang-search { text-align: right; }
 .google-pay-btn { display: block; width: 100%; height: 48px; margin: 12px 0; border-radius: 8px; overflow: hidden; cursor: pointer; box-sizing: border-box; }
 .google-pay-btn > div, .google-pay-btn iframe { width: 100% !important; height: 48px !important; border-radius: 8px; }
 .google-pay-btn.hidden { display: none !important; }
+
+/* Front Desk Support (owner order 2026-12-22): black/gold button
+   bottom-right, in place of the old green Chat with us and Call
+   floating buttons. No phone number is shown. */
+.front-desk-fab {
+  position: fixed; right: 20px; bottom: 20px; z-index: 60;
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--black); color: var(--white);
+  border: 1px solid var(--gold); border-radius: 999px;
+  padding: 13px 20px; font-size: 15px; letter-spacing: 0.02em;
+  white-space: nowrap; cursor: pointer;
+  box-shadow: 0 12px 28px rgba(11, 11, 12, 0.32);
+}
+.front-desk-fab:hover { background: #1c1c1e; }
+.front-desk-fab:active { transform: translateY(1px); }
+@media (max-width: 760px) {
+  .front-desk-fab { right: 16px; bottom: 16px; padding: 12px 17px; font-size: 14px; }
+}
+.front-desk-audience {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px 0; background: var(--paper);
+  font-size: 13.5px; color: var(--grey, #555);
+}
+.front-desk-audience button {
+  font-size: 13.5px; border: 1px solid var(--gold);
+  background: var(--white); color: var(--black);
+  border-radius: 999px; padding: 6px 14px; cursor: pointer;
+}
+.front-desk-audience button.active {
+  background: var(--black); color: var(--white);
+}

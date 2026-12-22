@@ -63,7 +63,7 @@
 </script>
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="/static/css/customer.css?v=20261222-nofab">
+<link rel="stylesheet" href="/static/css/customer.css?v=20261222-frontdesk">
 <script src="/static/js/i18n.js?v=20261213-square"></script>
 <script type="application/ld+json">
 {
@@ -901,26 +901,27 @@
     </div>
   </nav>
   <div class="footer-nap">
-    <p>Valley Stream, NY · <a href="tel:+17404018034">Call us: +1 (740) 401-8034</a> · <span data-i18n="foot.email_label">Email:</span> <a href="mailto:info@noelchauffer.com">info@noelchauffer.com</a></p>
+    <p>Valley Stream, NY · <span data-i18n="foot.email_label">Email:</span> <a href="mailto:info@noelchauffer.com">info@noelchauffer.com</a></p>
     <p>© 2026 Noel Chauffer</p>
   </div>
     <p><a href="https://facebook.com/profile.php?id=61597642914942" target="_blank" rel="noopener">Facebook</a> &middot; <a href="https://www.youtube.com/@NoelChauffer" target="_blank" rel="noopener">YouTube</a> &middot; <a href="https://www.instagram.com/noel.chauffer/" target="_blank" rel="noopener">Instagram</a></p>
 </footer>
 
-<div class="chat-panel hidden" id="support-chat-panel" role="dialog" aria-label="Chat with Noel Chauffer">
+<!-- TALK TO SUPPORT (owner order 2026-12-22) -->
+<button class="front-desk-fab" type="button" id="front-desk-fab" aria-haspopup="dialog" aria-label="Open Talk to Support"><span aria-hidden="true">💬</span> Talk to Support</button>
+<div class="chat-panel hidden" id="support-chat-panel" role="dialog" aria-label="Noel Chauffer Talk to Support">
   <div class="chat-head" style="position:relative;">
-    <b>Noel Chauffer</b>
-    <p data-i18n="chat.reply_24">We reply within 24 hours.</p>
-    <button type="button" id="chat-close" aria-label="Close chat">✕</button>
+    <b>Talk to Support</b>
+    <p>Customer and driver support. We reply within 24 hours.</p>
+    <button type="button" id="chat-close" aria-label="Close support">✕</button>
+  </div>
+  <div class="front-desk-audience" id="front-desk-audience" role="group" aria-label="I am a">
+    <span>I am a:</span>
+    <button type="button" data-audience="customer" class="active" aria-pressed="true">Customer</button>
+    <button type="button" data-audience="driver" aria-pressed="false">Driver</button>
   </div>
   <div class="chat-messages" id="support-chat-messages"></div>
-  <div class="chat-chips" id="support-chat-chips">
-    <button type="button" data-q="How do I book a ride?" data-i18n="chat.chip_book">How do I book?</button>
-    <button type="button" data-q="How do I book a ride?">How do I book a ride?</button>
-    <button type="button" data-q="What is the cancellation rule?" data-i18n="chat.chip_cancel">Cancellation rules</button>
-    <button type="button" data-q="What is the waiting time rule?" data-i18n="chat.chip_waiting">Waiting time</button>
-    <button type="button" data-q="I left something in the car" data-i18n="chat.chip_lost">Lost item</button>
-  </div>
+  <div class="chat-chips" id="support-chat-chips"></div>
   <form class="chat-form" id="support-chat-form">
     <input id="support-chat-input" type="text" placeholder="Type your message…" data-i18n-ph="chat.placeholder" autocomplete="off" aria-label="Type your message" data-i18n-aria="chat.placeholder">
     <button type="submit" data-i18n="chat.send">Send</button>
@@ -929,6 +930,6 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/static/js/flight.js"></script>
-<script src="/static/js/customer.js?v=20261222-nofab"></script>
+<script src="/static/js/customer.js?v=20261222-frontdesk"></script>
 </body>
 </html>

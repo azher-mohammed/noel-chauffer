@@ -2604,12 +2604,55 @@
   var chatPanel = $("support-chat-panel");
   var chatMessages = $("support-chat-messages");
   var chatOpened = false;
+  /* Help Desk (owner order 2026-12-22): customer + driver support
+     in place of the old Chat with us / Call buttons. */
+  var supportAudience = "customer";
+  var SUPPORT_CHIPS = {
+    customer: [
+      ["How do I book a ride?", "How do I book?"],
+      ["What is the cancellation rule?", "Cancellation rules"],
+      ["What is the waiting time rule?", "Waiting time"],
+      ["I left something in the car", "Lost item"]
+    ],
+    driver: [
+      ["How do I register as a driver?", "Driver registration"],
+      ["What documents do I need?", "Documents"],
+      ["How much can I earn per week?", "Earnings"],
+      ["When is payout sent?", "Payout"]
+    ]
+  };
+  function renderSupportChips() {
+    var box = $("support-chat-chips");
+    if (!box) return;
+    box.innerHTML = "";
+    SUPPORT_CHIPS[supportAudience].forEach(function (chip) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = chip[1];
+      b.addEventListener("click", function () { handleQuestion(chip[0]); });
+      box.appendChild(b);
+    });
+  }
+  function setSupportAudience(audience, greet) {
+    supportAudience = audience === "driver" ? "driver" : "customer";
+    document.querySelectorAll("#front-desk-audience button").forEach(function (b) {
+      var on = b.getAttribute("data-audience") === supportAudience;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    renderSupportChips();
+    if (greet) {
+      addMsg("bot", supportAudience === "driver"
+        ? "Hello, and welcome to Noel Chauffer driver support. Ask me about registration, documents, earnings, or payout."
+        : "Hello, and welcome to Noel Chauffer. How can I help — booking, cancellation, waiting time, or something about a ride?");
+    }
+  }
 
   function openChat() {
     show(chatPanel);
     if (!chatOpened) {
       chatOpened = true;
-      addMsg("bot", T("chat.greeting", "Hello, and welcome to Noel Chauffer. How can I help — cancellation, waiting time, or something about a ride?"));
+      setSupportAudience(supportAudience, true);
     }
     $("support-chat-input").focus();
   }
@@ -2629,6 +2672,24 @@
       }
       return false;
     };
+    if (supportAudience === "driver") {
+      if (has("earn", "salary", "income", "per week", "how much")) {
+        return "You can make $2,500 per week. Jobs are offered to nearby drivers and the first driver to accept gets the job.";
+      }
+      if (has("register", "sign up", "join", "apply")) {
+        return "Register at noelchauffer.com/driver or in the driver app. After your documents and car are in, registration takes 24 hours, then you are complete and good to drive.";
+      }
+      if (has("document", "licence", "license", "tlc", "insurance", "inspection")) {
+        return "Documents are photo-only — upload clear photos in the driver app or at noelchauffer.com/driver. In New York / Long Island you need your TLC documents, including FH-1 insurance.";
+      }
+      if (has("payout", "paid", "bank", "mercury", "money")) {
+        return "Driver pay runs Monday to Sunday. Payout is due 14 days after the week starts and is sent automatically to your bank through the secure Mercury link.";
+      }
+      if (has("cancel", "block")) {
+        return "Cancelling inside 2 hours of pickup for a fault reason means a 48-hour block. A genuine reason — breakdown, accident, medical or family emergency — means no block.";
+      }
+      return "I can answer about driver registration, documents, earnings, payout and cancelling a job. Anything about your own account, write it here and the owner will check it.";
+    }
     if (has("paus")) {
       return T("chat.ans_paused", "No — bookings are open. Enter your pickup and drop-off in the booking form to see your fare.");
     }
@@ -2682,7 +2743,7 @@
     fetch("/api/support-chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: q, booking_id: state.bookingId || null })
+      body: JSON.stringify({ text: q, audience: supportAudience, booking_id: state.bookingId || null })
     }).then(function (r) { return r.json(); })
       .then(function (j) { addMsg("bot", (j && j.answer) || answer(q)); })
       .catch(function () { addMsg("bot", answer(q)); });
@@ -2702,20 +2763,23 @@
     }).catch(function () { /* widget answers work with or without the server */ });
   }
 
-  if ($("chat-fab")) { $("chat-fab").addEventListener("click", function () {
+  if ($("front-desk-fab")) { $("front-desk-fab").addEventListener("click", function () {
     if (chatPanel.classList.contains("hidden")) { openChat(); } else { closeChat(); }
   }); }
   $("chat-close").addEventListener("click", closeChat);
   if ($("open-chat-btn")) { $("open-chat-btn").addEventListener("click", openChat); }
+  document.querySelectorAll("#front-desk-audience button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      setSupportAudience(b.getAttribute("data-audience"), true);
+    });
+  });
+  renderSupportChips();
   $("support-chat-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var input = $("support-chat-input");
     var q = input.value.trim();
     input.value = "";
     handleQuestion(q);
-  });
-  document.querySelectorAll("#support-chat-chips button").forEach(function (chip) {
-    chip.addEventListener("click", function () { handleQuestion(chip.getAttribute("data-q")); });
   });
 
   /* Tracking deep link (owner 2026-12-13): /?booking=<id> reopens

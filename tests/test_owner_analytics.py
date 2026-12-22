@@ -463,6 +463,47 @@ class OwnerAnalyticsCase(unittest.TestCase):
         self.assertEqual(data, {"notifications": [], "urgent_count": 0,
                                 "unread_support": 0})
 
+    def test_delete_alert_card_keeps_underlying_record(self):
+        # 🗑 on an alert card (owner 2026-12-22): the card leaves
+        # both feeds, the booking event itself is kept.
+        bid = self.make_booking(completed_day=self.today)
+        with app_module.app.app_context():
+            ev = app_module.BookingEvent(
+                booking_id=bid, type="customer_cancelled",
+                message="Customer cancelled booking.")
+            app_module.db.session.add(ev)
+            app_module.db.session.commit()
+            event_id = ev.id
+        key = f"booking-event-{event_id}"
+        # Owner-only.
+        self.assertEqual(self.client.post(
+            "/api/owner/notifications/delete",
+            json={"id": key}).status_code, 401)
+        self.owner_login()
+        notes = self.client.get(
+            "/api/owner/notifications").get_json()["notifications"]
+        self.assertIn(key, [n["id"] for n in notes])
+        resp = self.client.post("/api/owner/notifications/delete",
+                                json={"id": key})
+        self.assertEqual(resp.status_code, 200)
+        # Idempotent second delete.
+        self.assertEqual(self.client.post(
+            "/api/owner/notifications/delete",
+            json={"id": key}).status_code, 200)
+        notes = self.client.get(
+            "/api/owner/notifications").get_json()["notifications"]
+        self.assertNotIn(key, [n["id"] for n in notes])
+        alerts = self.client.get("/api/owner/alerts").get_json()
+        self.assertNotIn(event_id, [a["id"] for a in alerts])
+        with app_module.app.app_context():
+            self.assertIsNotNone(
+                app_module.db.session.get(
+                    app_module.BookingEvent, event_id))
+        # Unknown keys are refused.
+        self.assertEqual(self.client.post(
+            "/api/owner/notifications/delete",
+            json={"id": "bogus-1"}).status_code, 400)
+
     # -- removed destructive endpoints ---------------------------------------------
     def test_removed_endpoints_404_and_data_survives(self):
         driver_id = self.make_driver()

@@ -1555,6 +1555,40 @@
     return "♪";
   }
 
+  /* 🗑 delete button on each alert/notification card (owner
+     2026-12-22). Deletes only that card; the booking/support
+     record behind it is kept. */
+  function deleteAlertButton(key) {
+    if (!key) return "";
+    return '<button type="button" class="notif-delete-btn" ' +
+      'data-delete-notification="' + esc(String(key)) + '" ' +
+      'aria-label="Delete this alert" title="Delete">🗑</button>';
+  }
+  document.addEventListener("click", function (ev) {
+    var btn = ev.target.closest
+      ? ev.target.closest("[data-delete-notification]") : null;
+    if (!btn) return;
+    var key = btn.getAttribute("data-delete-notification");
+    if (!window.confirm("Delete this alert?")) return;
+    btn.disabled = true;
+    api("/api/owner/notifications/delete", { body: { id: key } })
+      .then(function (res) {
+        if (res.ok) {
+          var row = btn.closest(".feed-item, .mini-row");
+          if (row) row.remove();
+          loadNotifications();
+          loadAlerts();
+        } else {
+          btn.disabled = false;
+          window.alert("Could not delete this alert. Please try again.");
+        }
+      })
+      .catch(function () {
+        btn.disabled = false;
+        window.alert("Could not delete this alert. Please try again.");
+      });
+  });
+
   function loadNotifications() {
     api("/api/owner/notifications")
       .then(function (res) {
@@ -1605,7 +1639,8 @@
               (detail ? '<div class="d">' + esc(detail) + "</div>" : "") +
               (n.booking_id ? '<div class="d">Booking #' + esc(String(n.booking_id)) + "</div>" : "") +
             "</div>" +
-            "<time>" + esc(fmtWhen(n.created_at)) + "</time></div>";
+            "<time>" + esc(fmtWhen(n.created_at)) + "</time>" +
+            deleteAlertButton(n.id) + "</div>";
         }).join("");
       })
       .catch(function () {
@@ -1629,7 +1664,9 @@
           return '<div class="feed-item"><div class="feed-ico">▤</div>' +
             '<div class="grow"><div class="body">' + esc(text) + "</div>" +
             '<div class="d">' + esc(ref.replace(/^ · /, "")) + "</div></div>" +
-            "<time>" + esc(fmtWhen(when)) + "</time></div>";
+            "<time>" + esc(fmtWhen(when)) + "</time>" +
+            deleteAlertButton(a.id ? "booking-event-" + a.id : "") +
+            "</div>";
         }).join("");
       })
       .catch(function () { $("alerts-feed").innerHTML = '<div class="empty">Could not load alerts.</div>'; });

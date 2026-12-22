@@ -299,6 +299,14 @@ td .sub { margin-top: 2px; font-size: 12.5px; }
 .feed-item .body { white-space: pre-wrap; word-break: break-word; font-size: 14.5px; }
 .feed-item .ch { font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold2); margin-bottom: 3px; }
 .feed-item time, .feed-item .when { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.notif-delete-btn {
+  flex: 0 0 auto; width: 44px; height: 44px; margin-top: -8px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: 1px solid var(--line-soft);
+  border-radius: 12px; font-size: 18px; cursor: pointer;
+}
+.notif-delete-btn:active { background: rgba(255, 107, 107, .15); }
+.notif-delete-btn:disabled { opacity: .45; }
 .urgent-tag { color: var(--red); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; font-weight: 700; }
 .feed-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
 .reply-box { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }

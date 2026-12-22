@@ -45,6 +45,7 @@ import hashlib
 import hmac
 import logging
 import os
+import re
 import secrets
 import string
 import uuid
@@ -2913,6 +2914,32 @@ class DriverSupportTicket(db.Model):
     replied_at = db.Column(db.DateTime(timezone=True), nullable=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
+
+class OwnerDismissedNotification(db.Model):
+    """One owner notification/alert the owner deleted from the
+    dashboard (owner decision 2026-12-22: 🗑 button on each alert
+    card). Notifications are built live from other records
+    (booking events, documents, payouts, support), so deleting an
+    alert records its stable key here and the feeds skip it — the
+    underlying booking/document/support record is never deleted.
+    A new table, so create_all() creates it on the live DB too."""
+    __tablename__ = "owner_dismissed_notifications"
+    id = db.Column(db.Integer, primary_key=True)
+    notification_key = db.Column(db.String(120), nullable=False,
+                                 unique=True, index=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False,
+                           default=utcnow)
+
+
+def _dismissed_notification_keys():
+    try:
+        OwnerDismissedNotification.__table__.create(
+            bind=db.engine, checkfirst=True)
+        return {row.notification_key for row in
+                OwnerDismissedNotification.query.all()}
+    except Exception:
+        db.session.rollback()
+        return set()
 
 
 def _ensure_support_schema():
@@ -12653,11 +12680,42 @@ def owner_alerts():
     error = require_owner()
     if error:
         return error
+    dismissed = _dismissed_notification_keys()
     events = (BookingEvent.query.order_by(BookingEvent.id.desc()).limit(200).all())
     return jsonify([{
         "id": e.id, "type": e.type, "message": e.message,
         "booking_id": e.booking_id, "created_at": iso(e.created_at),
-    } for e in events])
+    } for e in events
+        if f"booking-event-{e.id}" not in dismissed])
+
+
+# Stable keys the notifications feed issues (see owner_notifications).
+_NOTIFICATION_KEY_RE = re.compile(
+    r"^(document|payout|support|driver-support|booking-event|"
+    r"document-flag)-[A-Za-z0-9][A-Za-z0-9-]*$")
+
+
+@app.route("/api/owner/notifications/delete", methods=["POST"])
+def owner_notification_delete():
+    """Delete one alert/notification card from the owner dashboard
+    (🗑 button, owner decision 2026-12-22). Records the card's key
+    as dismissed so it leaves the notifications and booking-alerts
+    feeds; the underlying record is kept. Idempotent."""
+    error = require_owner()
+    if error:
+        return error
+    data = request.get_json(silent=True) or {}
+    key = str(data.get("id") or "").strip()
+    if not _NOTIFICATION_KEY_RE.match(key):
+        return err("Unknown notification.", 400)
+    OwnerDismissedNotification.__table__.create(
+        bind=db.engine, checkfirst=True)
+    if not OwnerDismissedNotification.query.filter_by(
+            notification_key=key).first():
+        db.session.add(OwnerDismissedNotification(
+            notification_key=key))
+        db.session.commit()
+    return jsonify({"ok": True, "deleted": key})
 
 
 @app.route("/api/owner/outbox", methods=["GET"])
@@ -13350,6 +13408,10 @@ def owner_notifications():
                         f"{f.detail or f.reason}"),
         })
 
+    # Alerts the owner deleted with the 🗑 button stay deleted.
+    dismissed = _dismissed_notification_keys()
+    items = [item for item in items
+             if item[2].get("id") not in dismissed]
     epoch = datetime.min.replace(tzinfo=timezone.utc)
     items.sort(key=lambda item: (item[0], -(item[1] or epoch).timestamp()))
     notifications = [row for _rank, _dt, row in items]

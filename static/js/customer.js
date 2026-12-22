@@ -2702,9 +2702,9 @@
     }).catch(function () { /* widget answers work with or without the server */ });
   }
 
-  $("chat-fab").addEventListener("click", function () {
+  if ($("chat-fab")) { $("chat-fab").addEventListener("click", function () {
     if (chatPanel.classList.contains("hidden")) { openChat(); } else { closeChat(); }
-  });
+  }); }
   $("chat-close").addEventListener("click", closeChat);
   if ($("open-chat-btn")) { $("open-chat-btn").addEventListener("click", openChat); }
   $("support-chat-form").addEventListener("submit", function (e) {

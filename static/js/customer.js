@@ -2733,6 +2733,7 @@
     ["flight", "If this is an airport pickup, what is your flight number? Type skip if not."]
   ];
   var bookingCapture = null;
+  var claraGreeted = false;
   var actionCapture = null; /* {type: cancel|change, step, data} */
   function parseDateInput(q) {
     var m = q.trim().match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
@@ -2912,6 +2913,10 @@
   function handleQuestion(q) {
     if (!q) return;
     addMsg("user", q);
+    if (!claraGreeted) {
+      claraGreeted = true;
+      addMsg("bot", "Hello! I am Clara Reed from Noel Chauffer Support. How can I help you today?");
+    }
     if (/^(stop|never mind|forget it)$/i.test(q.trim())) {
       bookingCapture = null; actionCapture = null;
       addMsg("bot", "No problem, I have stopped that. How else can I help?");
@@ -2967,6 +2972,7 @@
     chatMessages.innerHTML = "";
     bookingCapture = null;
     actionCapture = null;
+    claraGreeted = true;
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     addMsg("bot", "Hello, I am Clara Reed from Noel Chauffer Support. How can I help you today?");
     $("support-chat-input").focus();

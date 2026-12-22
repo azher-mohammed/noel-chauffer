@@ -6,7 +6,7 @@
 <title>Noel Chauffer — Owner Dashboard</title>
 <meta name="description" content="Owner-only dashboard for Noel Chauffer.">
 <meta name="robots" content="noindex, nofollow">
-<link rel="stylesheet" href="/static/css/owner.css?v=20261222-premium">
+<link rel="stylesheet" href="/static/css/owner.css?v=20261222-photo">
 </head>
 <body>
 
@@ -28,23 +28,23 @@
 <div class="hidden" id="dashboard">
   <div class="layout">
     <aside class="sidebar">
-      <div class="brand"><img class="wordmark-logo" src="/static/img/logo-noel-photo.jpg" alt="Noel Chauffer" width="80" height="34"><small>Owner Dashboard</small></div>
+      <div class="brand crown-brand"><div class="crown">♛</div><div class="crown-noel">NOEL</div><div class="crown-chauffer">CHAUFFEUR</div></div>
       <nav aria-label="Dashboard sections">
-        <button type="button" class="tab-btn nav-btn active" data-tab="overview" aria-selected="true"><span class="ico">◆</span>Overview</button>
-        <button type="button" class="tab-btn nav-btn" data-tab="analytics" aria-selected="false"><span class="ico">▥</span>Analytics</button>
+        <button type="button" class="tab-btn nav-btn active" data-tab="overview" aria-selected="true"><span class="ico">⌂</span>Dashboard</button>
         <button type="button" class="tab-btn nav-btn" data-tab="bookings" aria-selected="false"><span class="ico">▤</span>Bookings</button>
         <button type="button" class="tab-btn nav-btn" data-tab="drivers" aria-selected="false"><span class="ico">◎</span>Drivers</button>
         <button type="button" class="tab-btn nav-btn" data-tab="fleet" aria-selected="false"><span class="ico">🚘</span>Fleet</button>
         <button type="button" class="tab-btn nav-btn" data-tab="customers" aria-selected="false"><span class="ico">♟</span>Customers</button>
-        <button type="button" class="tab-btn nav-btn" data-tab="finance" aria-selected="false"><span class="ico">▦</span>Finance</button>
-        <button type="button" class="tab-btn nav-btn" data-tab="payments" aria-selected="false"><span class="ico">$</span>Payments</button>
-        <button type="button" class="tab-btn nav-btn" data-tab="profit" aria-selected="false"><span class="ico">✦</span>Profit</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="payments" aria-selected="false"><span class="ico">▦</span>Payments</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="finance" aria-selected="false"><span class="ico">▥</span>Reports</button>
         <button type="button" class="tab-btn nav-btn" data-tab="notifications" aria-selected="false"><span class="ico">♪</span>Notifications<span class="badge hidden" id="nav-notif-badge"></span></button>
-        <button type="button" class="tab-btn nav-btn" data-tab="support" aria-selected="false"><span class="ico">✉</span>Support<span class="badge hidden" id="nav-support-badge"></span></button>
+        <button type="button" class="tab-btn nav-btn" data-tab="analytics" aria-selected="false"><span class="ico">⚙</span>Settings</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="support" aria-selected="false"><span class="ico">?</span>Support<span class="badge hidden" id="nav-support-badge"></span></button>
+        <button type="button" class="tab-btn nav-btn nav-extra" data-tab="profit" aria-selected="false"><span class="ico">✦</span>Profit</button>
       </nav>
       <div class="foot">
-        Signed in as <b>Owner</b><br>PIN session
-        <button type="button" id="logout-btn" class="btn ghost sm logout-btn">Log out</button>
+        
+        <button type="button" id="logout-btn" class="btn ghost sm logout-btn">Log Out</button>
       </div>
     </aside>
 
@@ -52,80 +52,84 @@
 
       <!-- ============ OVERVIEW ============ -->
       <section class="tab-panel" id="tab-overview" data-panel="overview" aria-label="Overview">
-        <div class="page-head">
-          <div>
-            <h1 id="overview-greeting">Overview</h1>
-            <div class="sub" id="overview-date">Noel Chauffer at a glance</div>
+        <div class="photo-top">
+          <div><h1>Welcome, Azher</h1><div class="sub">Here's your business overview</div>
+          <div class="sub small" id="overview-date"></div><span class="hidden" id="overview-greeting"></span></div>
+          <div class="photo-top-actions">
+            <button type="button" class="pill-btn" data-goto-tab="analytics">▦ Last 30 Days ▾</button>
+            <button type="button" class="bell-btn" data-goto-tab="notifications" aria-label="Notifications">♪<span class="badge hidden" id="top-notif-badge"></span></button>
+            <div class="owner-avatar" aria-hidden="true">A</div>
+            <button type="button" class="btn ghost sm mobile-logout" data-logout>Log Out</button>
           </div>
-          <button type="button" class="btn ghost sm mobile-logout" data-logout>Log out</button>
         </div>
-
-        <div class="formula-box">
-          <div class="formula-title">How the maths works — every figure below comes from the real booking records</div>
-          <div class="formula-line"><strong>Profit per ride</strong> = fare total + waiting charge − driver pay − tax</div>
-          <div class="formula-line"><strong>Driver pay</strong> = slab pay for the ride&apos;s miles and vehicle class + toll (toll is entered per ride)</div>
-          <div class="formula-line"><strong>Weekly driver pay</strong> — weeks run 7 days from Monday 11/16/2026 (week 1 = 11/16/2026–11/22/2026, week 2 = 11/23/2026–11/29/2026, …). Each week&apos;s pay is due <strong>14 days after that week starts</strong>: week 1 due 11/30/2026, week 2 due 12/07/2026, week 3 due 12/14/2026, and so on.</div>
-          <div class="formula-line"><strong>Total revenue</strong> = customer payments received (fare + waiting, not refunded). <strong>Pending payments</strong> = driver earnings still owed on completed, unpaid rides.</div>
+        <div class="hero-banner">
+          <div class="hero-text"><div class="hero-title">Noel Chauffer</div>
+          <div class="hero-tag">Drive Excellence. Deliver Luxury.</div></div>
+          <img class="hero-car" src="/static/img/car-first.jpg" alt="Black luxury chauffeur car">
         </div>
-
-        <div class="cards" id="overview-cards">
-          <div class="card stat hero"><div class="label"><span class="ico">$</span>Today's Revenue</div><div class="value" id="card-today-revenue">—</div><div class="delta">Completed &amp; paid today</div></div>
-          <div class="card stat hero"><div class="label"><span class="ico">✦</span>Today's Net Profit</div><div class="value" id="card-today-profit">—</div><div class="delta">After driver share · tolls excluded</div></div>
-          <div class="card stat"><div class="label"><span class="ico">▤</span>Total Bookings</div><div class="value" id="card-total-bookings">—</div><div class="delta">All time</div></div>
-          <div class="card stat"><div class="label"><span class="ico">✓</span>Completed Rides</div><div class="value" id="card-completed-rides">—</div><div class="delta">Paid &amp; not refunded</div></div>
-          <div class="card stat"><div class="label"><span class="ico">➤</span>Active Rides</div><div class="value" id="card-active-rides">—</div><div class="delta">Upcoming &amp; in progress</div></div>
-          <div class="card stat"><div class="label"><span class="ico">◎</span>Available Drivers</div><div class="value" id="card-available-drivers">—</div><div class="delta">Online now</div></div>
-          <div class="card stat"><div class="label"><span class="ico">◷</span>Pending Driver Payments</div><div class="value" id="card-pending-payments">—</div><div class="delta" id="card-pending-hint">Unpaid driver earnings</div></div>
+        <div class="photo-stats">
+          <div class="card stat photo-stat"><div class="pico">▤</div><div class="label">Total Bookings</div><div class="value" id="sum-total-bookings">—</div></div>
+          <div class="card stat photo-stat"><div class="pico">✓</div><div class="label">Today's Bookings</div><div class="value" id="sum-today-bookings">—</div></div>
+          <div class="card stat photo-stat"><div class="pico">🚘</div><div class="label">Upcoming Rides</div><div class="value" id="sum-upcoming">—</div></div>
+          <div class="card stat photo-stat"><div class="pico green">✓</div><div class="label">Completed Rides</div><div class="value" id="sum-completed">—</div></div>
+          <div class="card stat photo-stat"><div class="pico red">✕</div><div class="label">Cancelled</div><div class="value" id="sum-cancelled">—</div></div>
+          <div class="card stat photo-stat"><div class="pico">$</div><div class="label">Total Revenue</div><div class="value" id="sum-revenue">—</div></div>
         </div>
-
-        <div class="cards totals-cards" id="totals-cards">
-          <div class="card stat"><div class="label">Total bookings</div><div class="value" id="sum-total-bookings">—</div><div class="delta">All rides on record</div></div>
-          <div class="card stat"><div class="label">Today&apos;s bookings</div><div class="value" id="sum-today-bookings">—</div><div class="delta">Pickup date is today</div></div>
-          <div class="card stat"><div class="label">Upcoming</div><div class="value" id="sum-upcoming">—</div><div class="delta">Active rides, today or later</div></div>
-          <div class="card stat"><div class="label">Completed</div><div class="value" id="sum-completed">—</div><div class="delta">Finished rides</div></div>
-          <div class="card stat"><div class="label">Cancelled</div><div class="value" id="sum-cancelled">—</div><div class="delta">Cancelled rides</div></div>
-          <div class="card stat"><div class="label">Total revenue</div><div class="value" id="sum-revenue">—</div><div class="delta">Customer payments received</div></div>
-          <div class="card stat"><div class="label">Pending payments</div><div class="value" id="sum-pending">—</div><div class="delta">Driver earnings still owed</div></div>
-        </div>
-
-        <div class="summary-strip card" aria-label="All-time summary">
-          <div><span class="label">Gross (all time)</span><strong id="sum-gross">—</strong><span class="hint" id="sum-gross-hint">Customer payments</span></div>
-          <div><span class="label">Profit (all time)</span><strong id="sum-profit">—</strong><span class="hint">After driver share and tolls</span></div>
-          <div><span class="label">Driver owed</span><strong id="sum-owed">—</strong><span class="hint">Unpaid driver earnings</span></div>
-          <div><span class="label">Rides</span><strong id="sum-rides">—</strong><span class="hint" id="sum-rides-hint"></span></div>
-        </div>
-
-        <div class="grid2">
+        <div class="photo-grid">
           <div class="card">
-            <div class="chart-head"><h2 id="overview-chart-title">Revenue &amp; profit</h2>
-              <div class="legend"><span><i style="background:var(--gold)"></i>Revenue</span><span><i style="background:var(--green)"></i>Net profit</span></div></div>
+            <div class="chart-head"><h2 id="overview-chart-title">Monthly Earnings</h2></div>
+            <div class="monthly-amount" id="monthly-amount">—</div>
             <div id="overview-chart"><div class="empty">Loading…</div></div>
           </div>
           <div class="card">
-            <div class="chart-head"><h2>Where each dollar goes</h2></div>
-            <div id="overview-donut"><div class="empty">Loading…</div></div>
-            <div class="legend center"><span><i style="background:var(--green)"></i>Net profit</span><span><i style="background:var(--gold)"></i>Driver share (incl. tolls)</span></div>
-            <p class="zero-note">Tolls collected for the driver are inside the driver share — never counted as business profit.</p>
+            <div class="chart-head"><h2>Booking Status</h2></div>
+            <div id="booking-status-donut"><div class="empty">Loading…</div></div>
+            <div id="booking-status-legend" class="status-legend"></div>
+          </div>
+          <div class="card">
+            <div class="chart-head"><h2>Quick Actions</h2></div>
+            <div class="quick-actions">
+              <a class="quick-btn" href="/" target="_blank" rel="noopener">▤ New Booking</a>
+              <button type="button" class="quick-btn" data-goto-tab="bookings">🚘 Assign Driver</button>
+              <button type="button" class="quick-btn" data-goto-tab="fleet">🚘 Manage Fleet</button>
+              <button type="button" class="quick-btn" data-goto-tab="finance">▦ View Reports</button>
+            </div>
           </div>
         </div>
-
-        <div class="grid2b">
+        <div class="photo-grid2">
           <div class="card">
-            <div class="chart-head"><h2>Latest rides</h2>
-              <button type="button" class="btn ghost sm" data-goto-tab="bookings">View all bookings →</button></div>
-            <div class="compact-list" id="today-list"><div class="empty">Loading…</div></div>
+            <div class="chart-head"><h2>Recent Bookings</h2>
+              <button type="button" class="btn ghost sm" data-goto-tab="bookings">View All →</button></div>
+            <div class="table-wrap"><div id="today-list"><div class="empty">Loading…</div></div></div>
           </div>
-          <div>
-            <div class="card">
-              <div class="chart-head"><h2>Needs attention</h2></div>
-              <div class="compact-list" id="attention-list"><div class="empty">Loading…</div></div>
-            </div>
-            <div class="card" style="margin-top:16px">
-              <div class="chart-head"><h2>Latest alerts</h2>
-                <button type="button" class="btn ghost sm" data-goto-tab="notifications">Notification center</button></div>
-              <div class="compact-list" id="dash-alerts"><div class="empty">Loading…</div></div>
-            </div>
+          <div class="card">
+            <div class="chart-head"><h2>Top Drivers</h2>
+              <button type="button" class="btn ghost sm" data-goto-tab="drivers">View All →</button></div>
+            <div id="top-drivers"><div class="empty">Loading…</div></div>
           </div>
+        </div>
+        <div class="grid2b" style="margin-top:16px">
+          <div class="card"><div class="chart-head"><h2>Needs attention</h2></div>
+            <div class="compact-list" id="attention-list"><div class="empty">Loading…</div></div></div>
+          <div class="card"><div class="chart-head"><h2>Latest alerts</h2>
+            <button type="button" class="btn ghost sm" data-goto-tab="notifications">Notification center</button></div>
+            <div class="compact-list" id="dash-alerts"><div class="empty">Loading…</div></div></div>
+        </div>
+        <details class="card" style="margin-top:16px"><summary>How the maths works — Today's Revenue, Today's Net Profit</summary>
+          <div class="formula-line"><strong>Profit per ride</strong> = fare total + waiting charge − driver pay − tax. <strong>Total revenue</strong> = customer payments received. <strong>Pending payments</strong> = driver earnings still owed.</div>
+          <div class="summary-strip" style="margin-top:12px">
+            <div><span class="label">Gross (all time)</span><strong id="sum-gross">—</strong><span class="hint" id="sum-gross-hint">Customer payments</span></div>
+            <div><span class="label">Profit (all time)</span><strong id="sum-profit">—</strong><span class="hint">After driver share and tolls</span></div>
+            <div><span class="label">Driver owed</span><strong id="sum-owed">—</strong><span class="hint">Unpaid driver earnings</span></div>
+            <div><span class="label">Rides</span><strong id="sum-rides">—</strong><span class="hint" id="sum-rides-hint"></span></div>
+          </div>
+        </details>
+        <div class="hidden" aria-hidden="true">
+          <span id="card-today-revenue"></span><span id="card-today-profit"></span>
+          <span id="card-total-bookings"></span><span id="card-completed-rides"></span>
+          <span id="card-active-rides"></span><span id="card-available-drivers"></span>
+          <span id="card-pending-payments"></span><span id="card-pending-hint"></span>
+          <span id="sum-pending"></span><div id="overview-donut"></div>
         </div>
       </section>
 
@@ -533,6 +537,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="/static/js/owner.js?v=20261222-premium"></script>
+<script src="/static/js/owner.js?v=20261222-photo"></script>
 </body>
 </html>

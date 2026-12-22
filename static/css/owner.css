@@ -434,3 +434,60 @@ td .sub { margin-top: 2px; font-size: 12.5px; }
   .sidebar { width: 200px; flex-basis: 200px; }
   main.wrap { padding: 24px 20px 70px; }
 }
+
+/* ===== Photo layout 2026-12-22: black/gold crown dashboard ===== */
+body{background:#000}
+.sidebar{width:210px;flex-basis:210px;background:linear-gradient(180deg,#0a0a0a,#000 70%);border-right:1px solid rgba(201,164,92,.35)}
+.crown-brand{text-align:center;border-bottom:1px solid rgba(201,164,92,.25);padding-bottom:18px}
+.crown{color:var(--gold2);font-size:30px;line-height:1}
+.crown-noel{font-family:Georgia,serif;font-size:34px;letter-spacing:.18em;color:var(--gold2);line-height:1.1}
+.crown-chauffer{font-family:Georgia,serif;font-size:13px;letter-spacing:.42em;color:var(--gold)}
+.nav-btn{border-radius:8px}
+.nav-btn.active{background:linear-gradient(90deg,#e6c98a,#c9a45c);color:#171207;font-weight:700;box-shadow:none}
+.nav-btn.active .ico{color:#171207}
+.sidebar .foot .logout-btn{background:transparent;border:1px solid var(--gold);color:var(--gold2);border-radius:10px}
+.wrap{max-width:1500px;margin:0 auto;width:100%}
+.photo-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:14px}
+.photo-top h1{font-size:28px}
+.photo-top-actions{display:flex;gap:10px;align-items:center}
+.pill-btn{background:#111;border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:999px;padding:9px 16px}
+.bell-btn{position:relative;background:#111;border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:50%;width:42px;height:42px}
+.bell-btn .badge{position:absolute;top:-4px;right:-4px;margin:0}
+.owner-avatar{width:42px;height:42px;border-radius:50%;background:linear-gradient(180deg,var(--gold2),var(--gold));color:#171207;display:flex;align-items:center;justify-content:center;font-weight:800;border:2px solid var(--gold2)}
+.hero-banner{position:relative;overflow:hidden;border:1px solid rgba(201,164,92,.45);border-radius:16px;min-height:170px;margin-bottom:16px;background:linear-gradient(90deg,#000 30%,rgba(0,0,0,.55)),url('/static/img/airport.jpg') center/cover}
+.hero-text{position:relative;z-index:2;padding:34px 30px}
+.hero-title{font-family:Georgia,serif;font-size:42px;color:var(--gold2)}
+.hero-tag{font-family:Georgia,serif;font-style:italic;font-size:20px;color:#fff}
+.hero-car{position:absolute;right:0;top:0;height:100%;width:52%;object-fit:cover;mask-image:linear-gradient(90deg,transparent,#000 35%);-webkit-mask-image:linear-gradient(90deg,transparent,#000 35%)}
+.photo-stats{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-bottom:16px}
+.photo-stat{background:linear-gradient(160deg,#141414,#0a0a0a);border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:16px}
+.photo-stat .pico{color:var(--gold2);font-size:22px;margin-bottom:8px}
+.photo-stat .pico.green{color:var(--green)} .photo-stat .pico.red{color:var(--red)}
+.photo-stat .label{color:#ddd;font-size:13px}
+.photo-stat .value{font-size:26px;font-weight:750}
+.photo-grid{display:grid;grid-template-columns:1.5fr 1fr .85fr;gap:14px;margin-bottom:16px}
+.photo-grid2{display:grid;grid-template-columns:2fr 1fr;gap:14px}
+.monthly-amount{font-size:34px;font-weight:800}
+.quick-actions{display:flex;flex-direction:column;gap:10px}
+.quick-btn{display:block;width:100%;text-align:left;background:transparent;border:1px solid rgba(201,164,92,.55);color:#fff;border-radius:10px;padding:12px 16px;text-decoration:none}
+.quick-btn:hover{background:var(--gold-dim)}
+.status-legend{margin-top:8px}
+.status-row{display:flex;gap:8px;align-items:center;padding:4px 0;color:#ddd}
+.status-row i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.status-row span{margin-left:auto;color:var(--muted)}
+.recent-table{width:100%;border-collapse:collapse;font-size:13.5px}
+.recent-table th,.recent-table td{padding:9px 8px;border-bottom:1px solid rgba(255,255,255,.07);text-align:left;vertical-align:top}
+.recent-table th{color:var(--muted);font-weight:600}
+.top-driver{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+.top-driver .avatar{width:44px;height:44px;flex:0 0 44px}
+.td-name{font-weight:650}
+@media(max-width:1100px){.photo-stats{grid-template-columns:repeat(3,1fr)}.photo-grid{grid-template-columns:1fr 1fr}.photo-grid2{grid-template-columns:1fr}}
+@media(max-width:760px){
+ .sidebar{display:none}
+ .photo-stats{grid-template-columns:repeat(2,1fr)}
+ .photo-grid{grid-template-columns:1fr}
+ .photo-top h1{font-size:22px}.pill-btn{display:none}
+ .hero-title{font-size:30px}.hero-tag{font-size:16px}.hero-car{width:65%;opacity:.75}
+ .wrap{padding-bottom:96px}
+ .recent-table th:nth-child(3),.recent-table td:nth-child(3),.recent-table th:nth-child(4),.recent-table td:nth-child(4){display:none}
+}

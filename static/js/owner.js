@@ -209,13 +209,70 @@
     var box = $("today-list");
     if (!box) return;
     if (!list.length) { box.innerHTML = '<div class="empty">No bookings yet.</div>'; return; }
-    box.innerHTML = list.slice(0, 5).map(function (b) {
-      var f = breakdownFields(b);
-      var route = b.route || ((b.pickup || "") + (b.dropoff ? " → " + b.dropoff : ""));
-      return '<div class="mini-row"><div><div>' + esc(route) + '</div><div class="sub">' +
-        esc(whenLabel(b)) + " · " + esc(b.customer_name || b.name || "") + "</div></div>" +
-        '<div style="text-align:right;white-space:nowrap;"><div>' + statusPill(b.status) + "</div>" +
-        '<div class="sub">' + esc(money(f.paid)) + "</div></div></div>";
+    var rows = list.slice(0, 5).map(function (b) {
+      var route = b.route || "";
+      var pickup = b.pickup || (route.split("→")[0] || "").trim();
+      var drop = b.dropoff || b.drop_off || (route.split("→")[1] || "").trim();
+      var num = b.booking_number || b.number || (b.id ? "#" + b.id : "—");
+      return "<tr><td>" + esc(num) + "</td><td>" + esc(b.customer_name || b.name || "—") +
+        "</td><td>" + esc(pickup || "—") + "</td><td>" + esc(drop || "—") +
+        "</td><td>" + esc(whenLabel(b)) + "</td><td>" + statusPill(b.status) +
+        '</td><td><button type="button" class="btn ghost sm" data-goto-tab="bookings">View</button></td></tr>';
+    }).join("");
+    box.innerHTML = '<table class="recent-table"><thead><tr><th>#</th><th>Customer</th><th>Pickup</th><th>Drop-off</th><th>Time</th><th>Status</th><th>Action</th></tr></thead><tbody>' + rows + "</tbody></table>";
+    Array.prototype.forEach.call(box.querySelectorAll("[data-goto-tab]"), function (el) {
+      el.addEventListener("click", function () { showTab(el.getAttribute("data-goto-tab")); });
+    });
+  }
+
+  function renderTopDrivers() {
+    var box = $("top-drivers");
+    if (!box) return;
+    if (!allDrivers.length) { box.innerHTML = '<div class="empty">No drivers registered yet.</div>'; return; }
+    var ranked = allDrivers.slice().sort(function (a, b) {
+      var sa = driverStats[String(a.id)] || {}, sb = driverStats[String(b.id)] || {};
+      return numOr(sb.completed_rides) - numOr(sa.completed_rides) ||
+             numOr(sb.total_earnings) - numOr(sa.total_earnings);
+    }).slice(0, 5);
+    box.innerHTML = ranked.map(function (d) {
+      var st = driverStats[String(d.id)] || {};
+      return '<div class="top-driver"><div class="avatar"><span>' + esc(driverInitials(d.name)) + "</span>" +
+        '<img src="/api/owner/drivers/' + encodeURIComponent(d.id) + '/photo" alt="" onerror="this.remove()"></div>' +
+        "<div><div class=\"td-name\">" + esc(d.name || "Driver") + '</div><div class="sub">' +
+        numOr(st.completed_rides) + " Rides | " + esc(money(st.total_earnings || 0)) + "</div></div></div>";
+    }).join("");
+  }
+
+  function renderBookingStatus(completed, upcoming, cancelled) {
+    var box = $("booking-status-donut"), leg = $("booking-status-legend");
+    if (!box) return;
+    completed = numOr(completed); upcoming = numOr(upcoming); cancelled = numOr(cancelled);
+    var total = completed + upcoming + cancelled;
+    var parts = [["Completed", completed, "#3ecf8e"], ["Upcoming", upcoming, "#6db3ff"], ["Cancelled", cancelled, "#ff8a3d"]];
+    var cx = 110, cy = 110, r = 86, ir = 58, out = "";
+    if (!total) {
+      out = '<circle cx="110" cy="110" r="72" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="28"/>';
+    } else {
+      var a0 = -Math.PI / 2;
+      parts.forEach(function (pt) {
+        if (!pt[1]) return;
+        var a1 = a0 + 2 * Math.PI * pt[1] / total;
+        if (a1 - a0 >= 2 * Math.PI - 0.0001) a1 = a0 + 2 * Math.PI - 0.0001;
+        function P(a, rr) { return (cx + rr * Math.cos(a)).toFixed(1) + "," + (cy + rr * Math.sin(a)).toFixed(1); }
+        var large = (a1 - a0) > Math.PI ? 1 : 0;
+        out += '<path d="M' + P(a0, r) + " A" + r + "," + r + " 0 " + large + " 1 " + P(a1, r) +
+          " L" + P(a1, ir) + " A" + ir + "," + ir + " 0 " + large + " 0 " + P(a0, ir) +
+          ' Z" fill="' + pt[2] + '"><title>' + pt[0] + " " + pt[1] + "</title></path>";
+        a0 = a1;
+      });
+    }
+    box.innerHTML = '<svg class="chart" viewBox="0 0 220 220" style="max-width:220px;margin:auto" role="img" aria-label="Booking status">' + out +
+      '<text x="110" y="108" text-anchor="middle" fill="#fff" font-size="26" font-weight="700">' + total + '</text>' +
+      '<text x="110" y="130" text-anchor="middle" class="axis">Total</text></svg>';
+    if (leg) leg.innerHTML = parts.map(function (pt) {
+      var pct = total ? Math.round(pt[1] * 100 / total) : 0;
+      return '<div class="status-row"><i style="background:' + pt[2] + '"></i>' + pt[0] +
+        " <span>" + pt[1] + " (" + pct + "%)</span></div>";
     }).join("");
   }
 
@@ -320,7 +377,7 @@
     var now = new Date();
     var h = now.getHours();
     var word = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-    $("overview-greeting").innerHTML = esc(word) + ', <span class="gold">Azher</span>';
+    /* Welcome heading is static in photo layout */
     var days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     $("overview-date").textContent = days[now.getDay()] + ", " +
       String(now.getMonth() + 1).padStart(2, "0") + "/" +
@@ -440,6 +497,7 @@
     setVal("sum-cancelled", cancelled);
     setMoney("sum-revenue", pick(inner, ["total_revenue", "gross", "gross_revenue", "revenue"]));
     setMoney("sum-pending", pick(inner, ["pending_payments", "driver_owed", "driver_payable", "owed_to_drivers"]));
+    renderBookingStatus(completed, pick(inner, ["upcoming", "upcoming_rides"]), cancelled);
     /* Pending-payments card falls back to driver_owed until the
        analytics cards arrive. */
     if (!analyticsCards) {
@@ -539,7 +597,8 @@
         : fmtDate(j.from) + " – " + fmtDate(j.to);
     }
     $("analytics-range-note").textContent = rangeName + (span ? " · " + span : "");
-    $("overview-chart-title").textContent = "Revenue & profit — " + rangeName.toLowerCase();
+    $("overview-chart-title").textContent = "Monthly Earnings";
+    var ma = $("monthly-amount"); if (ma) ma.textContent = money(totals.revenue);
 
     var daily = asList(j, "series_daily").map(function (d) {
       return { label: fmtDateShort(d.date), title: fmtDate(d.date),
@@ -1644,7 +1703,7 @@
               return p === "urgent" || p === "high";
             }).length;
         attention.urgent = urgent;
-        setBadge(["nav-notif-badge", "bottom-notif-badge"], urgent);
+        setBadge(["nav-notif-badge", "bottom-notif-badge", "top-notif-badge"], urgent);
         if (j.unread_support !== undefined && j.unread_support !== null) {
           setBadge(["nav-support-badge", "bottom-support-badge"], Number(j.unread_support));
         }
@@ -2344,7 +2403,7 @@
             driverStats[String(s.driver_id)] = s;
           });
         }
-        if (allDrivers.length) renderDrivers();
+        if (allDrivers.length) { renderDrivers(); renderTopDrivers(); }
       })
       .catch(function () { /* cards show $0 / 0 until stats load */ });
   }
@@ -2396,7 +2455,7 @@
       .then(function (res) {
         if (!res.ok) throw new Error("drivers");
         allDrivers = asList(res.j, "drivers");
-        renderDrivers();
+        renderDrivers(); renderTopDrivers();
       })
       .catch(function () {
         $("drivers-list").innerHTML = '<div class="empty">Could not load drivers.</div>';

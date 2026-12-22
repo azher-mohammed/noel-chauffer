@@ -8232,6 +8232,13 @@ def _driver_bot_answer(text):
     def has(*words):
         return any(_re_bot.search(r"\b" + _re_bot.escape(w) + r"(?:s|es)?\b", t)
                    or (len(w) > 5 and w in t) for w in words)
+    # Owner order 2026-12-22: TLC base question par kuch nahi bolna —
+    # deflect, never claim the base is registered or not registered.
+    if has("base", "tlc base", "base registered", "base registration",
+           "registered with tlc", "base license", "base licence"):
+        return ("Thanks for asking. I have passed your question to the "
+                "support team and they will get back to you. You can also "
+                "email info@noelchauffer.com.")
     if has("earn", "earning", "earnings", "salary", "income", "how much",
            "make per", "weekly pay", "per week"):
         return ("You can make $2,500 per week. Jobs are offered to nearby "

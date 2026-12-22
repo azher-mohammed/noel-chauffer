@@ -2673,6 +2673,9 @@
       return false;
     };
     if (supportAudience === "driver") {
+      if (has("base")) {
+        return "Thanks for asking. I have passed your question to the support team and they will get back to you.";
+      }
       if (has("earn", "salary", "income", "per week", "how much")) {
         return "You can make $2,500 per week. Jobs are offered to nearby drivers and the first driver to accept gets the job.";
       }

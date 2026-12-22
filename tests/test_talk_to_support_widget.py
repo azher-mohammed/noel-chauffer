@@ -69,6 +69,13 @@ class TalkToSupportCase(unittest.TestCase):
         j = self.ask("When is payout sent?", "driver")
         self.assertIn("14 days", j["answer"])
 
+    def test_driver_tlc_base_question_deflected(self):
+        j = self.ask("Is your base registered with TLC?", "driver")
+        self.assertIn("support team", j["answer"])
+        self.assertNotIn("registered", j["answer"].lower().replace(
+            "your question", ""))
+        self.assertNotIn("yes", j["answer"].lower())
+
     def test_urgent_driver_message_flagged_for_owner(self):
         j = self.ask("Urgent: accident on the way to pickup", "driver")
         self.assertIn("passed this to the owner as urgent", j["answer"])

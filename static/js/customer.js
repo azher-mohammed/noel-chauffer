@@ -2108,8 +2108,8 @@
                 total: { amount: String(Number(total).toFixed(2)), label: "Noel Chauffer" }
               });
               state.squarePayments.applePay(req).then(function (applePay) {
-                show($("pay-apple-pay"));
-                document.getElementById("pay-apple-pay").addEventListener("click", function (event) {
+                show($("pay-apple-pay-wrap"));
+                document.getElementById("pay-apple-pay-wrap").addEventListener("click", function (event) {
                   event.preventDefault();
                     applePay.tokenize().then(function (result) {
                       if (result.status !== "OK") {
@@ -2120,7 +2120,7 @@
                         .then(function (res) { return handlePayResponse(res, false); });
                     });
                   });
-              }).catch(function () { hide($("pay-apple-pay")); });
+              }).catch(function () { hide($("pay-apple-pay-wrap")); });
               /* Google Pay (Square Web Payments SDK, owner
                  2026-12-14): web only — iOS app uses Apple Pay.
                  Shown only when browser/account supports it; token
@@ -2130,9 +2130,9 @@
                 total: { amount: String(Number(total).toFixed(2)), label: "Noel Chauffer" }
               });
               state.squarePayments.googlePay(gReq).then(function (googlePay) {
-                show($("pay-google-pay"));
-                return googlePay.attach("#pay-google-pay", { buttonColor: "black", buttonType: "long", buttonSizeMode: "fill", buttonRadius: 8 }).then(function () {
-                  document.getElementById("pay-google-pay").addEventListener("click", function (event) {
+                show($("pay-google-pay-wrap"));
+                return googlePay.attach("#pay-google-pay", { buttonColor: "black", buttonType: "short", buttonSizeMode: "fill", buttonRadius: 8 }).then(function () {
+                  document.getElementById("pay-google-pay-wrap").addEventListener("click", function (event) {
                     event.preventDefault();
                     googlePay.tokenize().then(function (result) {
                       if (result.status !== "OK") {
@@ -2144,8 +2144,8 @@
                     });
                   });
                 });
-              }).catch(function () { hide($("pay-google-pay")); });
-            } catch (e) { hide($("pay-apple-pay")); hide($("pay-google-pay")); }
+              }).catch(function () { hide($("pay-google-pay-wrap")); });
+            } catch (e) { hide($("pay-apple-pay-wrap")); hide($("pay-google-pay-wrap")); }
             show($("pay-save-card-row"));
             submit.disabled = false;
             loadSavedCards();

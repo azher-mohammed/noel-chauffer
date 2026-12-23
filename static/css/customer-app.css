@@ -727,9 +727,16 @@ html[dir="rtl"] .noel-lang-search { text-align: right; }
    Pay is attached with buttonSizeMode "fill" + buttonRadius 8 so
    Square's rendered button fills this box instead of its own
    smaller static size. */
-.apple-pay-btn { -webkit-appearance: -apple-pay-button; -apple-pay-button-type: buy; -apple-pay-button-style: black; display: block; width: 100%; height: 48px; margin: 12px 0; border: 0; border-radius: 8px; cursor: pointer; box-sizing: border-box; }
+/* Owner 2026-12-23: "Pay with" (not "Buy with"). Official wallet
+   buttons only render Buy/logo variants, so the black bar carries
+   our "Pay with" label beside the plain/short official logo button;
+   the whole bar is clickable and tokenizes as before. */
+.wallet-pay-wrap { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 48px; margin: 12px 0; background: #000; border-radius: 8px; cursor: pointer; box-sizing: border-box; }
+.wallet-pay-wrap.hidden { display: none !important; }
+.wallet-pay-label { color: #fff; font-size: 21px; font-weight: 500; letter-spacing: -0.01em; pointer-events: none; }
+.apple-pay-btn { -webkit-appearance: -apple-pay-button; -apple-pay-button-type: plain; -apple-pay-button-style: black; display: block; width: 92px; height: 48px; margin: 0; border: 0; border-radius: 8px; cursor: pointer; box-sizing: border-box; }
 .apple-pay-btn.hidden { display: none !important; }
 
-.google-pay-btn { display: block; width: 100%; height: 48px; margin: 12px 0; border-radius: 8px; overflow: hidden; cursor: pointer; box-sizing: border-box; }
+.google-pay-btn { display: block; width: 74px; height: 48px; margin: 0; border-radius: 8px; overflow: hidden; cursor: pointer; box-sizing: border-box; }
 .google-pay-btn > div, .google-pay-btn iframe { width: 100% !important; height: 48px !important; border-radius: 8px; }
 .google-pay-btn.hidden { display: none !important; }

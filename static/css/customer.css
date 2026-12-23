@@ -814,16 +814,27 @@ body.in-booking-flow .footer-cols { display: none; }
 .booking-card .field input, .booking-card .field select { background: transparent; border: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.45); border-radius: 0; padding: 8px 2px; color: #fff; color-scheme: dark; box-shadow: none; }
 .booking-card .field input::placeholder { color: #c6c6c6; }
 .booking-card .field input:focus, .booking-card .field select:focus { outline: none; border-bottom-color: #fff; box-shadow: none; }
-/* Autofill (owner 2026-12-23): tapping the email box / browser
-   autofill painted a light box over the dark booking card. Keep
-   it background-like: dark fill, white text, no light flash. */
+/* Autofill (owner 2026-12-23): iPhone autofill painted a white /
+   light-blue box over the name, phone and email fields on the dark
+   booking card. Keep it background-like: dark fill, white text, no
+   light flash. Stronger rule (standard :autofill too, !important,
+   color-scheme on the card) because the plain rule did not take
+   effect on the owner's iPhone. */
+.booking-card { color-scheme: dark; }
 .booking-card .field input:-webkit-autofill,
 .booking-card .field input:-webkit-autofill:hover,
 .booking-card .field input:-webkit-autofill:focus,
-.booking-card .field input:-webkit-autofill:active {
-  -webkit-box-shadow: 0 0 0 1000px #2b2b2c inset;
-  box-shadow: 0 0 0 1000px #2b2b2c inset;
-  -webkit-text-fill-color: #fff;
+.booking-card .field input:-webkit-autofill:active,
+.booking-card .field input:autofill,
+#bk-name:-webkit-autofill, #bk-phone:-webkit-autofill,
+#bk-email:-webkit-autofill, #class-name:-webkit-autofill,
+#class-phone:-webkit-autofill, #class-email:-webkit-autofill {
+  background-color: #2b2b2c !important;
+  background-image: none !important;
+  -webkit-box-shadow: 0 0 0 1000px #2b2b2c inset !important;
+  box-shadow: 0 0 0 1000px #2b2b2c inset !important;
+  -webkit-text-fill-color: #fff !important;
+  color: #fff !important;
   caret-color: #fff;
   transition: background-color 9999s ease-in-out 0s;
 }

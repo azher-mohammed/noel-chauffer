@@ -10960,6 +10960,118 @@ def _clean_support_category(value):
     return category if category in DRIVER_SUPPORT_CATEGORIES else "other"
 
 
+def _auto_driver_support_reply(driver, category, message):
+    """Automatic first reply for a driver support ticket (owner
+    order 2026-12-22: driver support should answer automatically).
+    Rule-based from the driver's real account state — never invents
+    a job, price or payment date, never reveals customer price or
+    profit, and gives no TLC base registration-status answer. The
+    ticket stays unread for the owner (read_at untouched), so the
+    owner still sees it and can reply again over this text."""
+    first = ((driver.name if driver else "") or "").strip().split(" ")[0]
+    hello = f"Hello {first}, " if first else "Hello, "
+    text = (message or "").lower()
+    if category == "emergency" or "emergency" in text:
+        body = ("thank you for alerting us. If anyone is in danger, "
+                "please call 911 first. Your alert has been flagged "
+                "urgent for the team, who will follow up with you.")
+    elif "tlc" in text and "base" in text:
+        body = ("thank you for asking. I cannot confirm base "
+                "registration details here. Your question has been "
+                "passed to the team, who will reply to you.")
+    elif any(w in text for w in ("online", "no job", "not get",
+                                 "didn't get", "didnt get", "no ride",
+                                 "no booking", "available")):
+        suspended = driver_suspension_end(driver) if driver else None
+        if suspended and suspended > utcnow():
+            body = ("thank you for checking. Your account is "
+                    "temporarily paused, so job offers are not being "
+                    "sent right now. Please check the notice in your "
+                    "app for when it lifts, and keep notifications on.")
+        elif driver is not None and not driver.available:
+            body = ("thank you for checking. You are showing as not "
+                    "available in our system right now, so job offers "
+                    "cannot reach you. Please open the app, make sure "
+                    "you are available, and keep notifications on.")
+        else:
+            body = ("thank you for checking. Yes, you are online and "
+                    "active in our system. You have not received a "
+                    "job yet because there has not been a booking "
+                    "for you in your area during this time — it is "
+                    "not a problem with your account. Please keep "
+                    "the app notifications turned on so you do not "
+                    "miss a job when one comes in. Thank you for "
+                    "your patience.")
+    elif category == "payment" or any(w in text for w in (
+            "pay", "payout", "earning", "money", "bank", "deposit")):
+        body = ("thank you for writing. Driver payouts are due 14 "
+                "days after the Monday–Sunday week starts. Please "
+                "check the Earnings section in your app for your "
+                "weeks and amounts. If a due payout has not arrived, "
+                "reply here with the week and the team will check it.")
+    elif category == "document" or any(w in text for w in (
+            "document", "licence", "license", "insurance",
+            "registration", "expir")):
+        body = ("thank you for writing. Please upload a clear photo "
+                "of the document in the Documents section of your "
+                "app and enter its expiry date. If it is rejected, "
+                "the reason shows in the app — re-upload a clear, "
+                "full photo and the team will review it.")
+    elif category == "account" or any(w in text for w in (
+            "login", "sign in", "password", "account", "phone number")):
+        body = ("thank you for writing. Please sign in with the "
+                "same phone number or email you registered with. If "
+                "you still cannot get in, reply here with what the "
+                "app shows and the team will help you.")
+    elif category in ("ride", "booking", "passenger") or any(
+            w in text for w in ("passenger", "customer", "pickup",
+                                "cancel")):
+        body = ("thank you for writing. Your message about this "
+                "ride has been noted for the team. Please keep the "
+                "app open for updates, and reply here if anything "
+                "changes at pickup.")
+    else:
+        body = ("thank you for writing. Your message has been "
+                "received and passed to the team, who will reply "
+                "here. Please keep the app notifications turned on.")
+    return hello + body + "\n— Noel Chauffer Support"
+
+
+def _apply_auto_driver_reply(ticket, driver):
+    """Fill reply_text automatically if none yet. Emergency tickets
+    stay open/flagged for the owner; others move to replied.
+    read_at is never set, so the owner still sees the ticket."""
+    if ticket.reply_text:
+        return False
+    ticket.reply_text = _auto_driver_support_reply(
+        driver, ticket.category, ticket.message)
+    ticket.replied_at = utcnow()
+    if ticket.category != "emergency" and not ticket.flagged:
+        ticket.status = "replied"
+    return True
+
+
+def _auto_reply_open_driver_tickets(driver_id=None):
+    """Backfill automatic replies on open, unreplied driver tickets
+    (e.g. one sent before this existed). Scoped to one driver when
+    driver_id is given. Fail-soft: never blocks the caller."""
+    try:
+        query = DriverSupportTicket.query.filter(
+            DriverSupportTicket.status == "open",
+            DriverSupportTicket.reply_text.is_(None))
+        if driver_id is not None:
+            query = query.filter_by(driver_id=driver_id)
+        changed = False
+        for ticket in query.limit(200).all():
+            driver = db.session.get(Driver, ticket.driver_id)
+            changed = _apply_auto_driver_reply(ticket, driver) or changed
+        if changed:
+            db.session.commit()
+    except Exception as exc:
+        log.warning("driver auto-reply sweep failed: %s", exc)
+        db.session.rollback()
+
+
 @app.route("/api/drivers/me/cancelled-rides", methods=["GET"])
 def driver_cancelled_rides():
     """The signed-in driver's own cancelled bookings, newest pickup
@@ -11071,6 +11183,7 @@ def driver_support_create():
         driver_id=driver.id, driver_name=driver.name, category=category,
         message=message.strip()[:4000], status="open",
         flagged=(category == "emergency"))
+    _apply_auto_driver_reply(ticket, driver)
     db.session.add(ticket)
     db.session.commit()
     return jsonify({"ok": True,
@@ -11084,6 +11197,7 @@ def driver_support_list():
     driver, error = require_driver()
     if error:
         return error
+    _auto_reply_open_driver_tickets(driver_id=driver.id)
     tickets = (DriverSupportTicket.query
                .filter_by(driver_id=driver.id)
                .order_by(DriverSupportTicket.id.desc())
@@ -11141,6 +11255,7 @@ def driver_emergency_alert():
         status="open", flagged=True,
         booking_id=booking.id if booking else None,
         latitude=coords["latitude"], longitude=coords["longitude"])
+    _apply_auto_driver_reply(ticket, driver)
     db.session.add(ticket)
     if booking is not None:
         add_event(booking.id, "emergency_alert",
@@ -13978,6 +14093,7 @@ def owner_notifications():
     error = require_owner()
     if error:
         return error
+    _auto_reply_open_driver_tickets()
     try:
         _ensure_support_schema()
     except Exception as exc:

@@ -256,7 +256,8 @@ class DriverPortalV2Case(unittest.TestCase):
         self.assertEqual(resp.status_code, 201)
         ticket = resp.get_json()["ticket"]
         self.assertEqual(ticket["category"], "payment")
-        self.assertEqual(ticket["status"], "open")
+        self.assertEqual(ticket["status"], "replied")  # auto-reply 2026-12-22
+        self.assertTrue(ticket["reply_text"])
         self.assertFalse(ticket["flagged"])
 
         resp = self.client.post(
@@ -280,7 +281,7 @@ class DriverPortalV2Case(unittest.TestCase):
         # Owner sees it, replies, driver reads the reply.
         self.owner_login()
         owner = self.client.get("/api/owner/driver-support").get_json()
-        self.assertEqual(owner["open_count"], 2)
+        self.assertEqual(owner["open_count"], 0)  # auto-replied
         row = [t for t in owner["tickets"] if t["id"] == ticket["id"]][0]
         self.assertEqual(row["driver_id"], driver_id)
         self.assertEqual(row["driver_name"], "Portal Driver")

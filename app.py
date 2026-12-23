@@ -6352,10 +6352,33 @@ def contact_otp_send():
         expires_at=utcnow() + timedelta(minutes=OTP_EXPIRY_MINUTES))
     db.session.add(row)
     db.session.commit()
-    body = (f"Your Noel Chauffer verification code is {code}. "
-            f"It expires in {OTP_EXPIRY_MINUTES} minutes.")
+    body = (f"Your Noel Chauffer sign-in code is {code}. "
+            f"It expires in {OTP_EXPIRY_MINUTES} minutes.\n\n"
+            f"Copy code: {code}\n\n"
+            "If you did not request this code, you can ignore this email.")
     if channel == "email":
-        status = send_email(destination, "Your Noel Chauffer verification code", body)
+        # Blacklane-style code email (owner order 2026-12-23):
+        # subject "Your Noel Chauffer sign-in code" and the code
+        # big and clear in the body so the customer can copy it
+        # easily (Gmail shows its "Copy code" chip for this).
+        html = (
+            "<div style=\"font-family:Arial,Helvetica,sans-serif;"
+            "max-width:480px;margin:0 auto;padding:32px 24px;"
+            "color:#111\">"
+            "<p style=\"font-size:22px;margin:0 0 8px\">"
+            "<strong>Noel</strong> "
+            "<span style=\"color:#b8860b\"><strong>Chauffer</strong></span></p>"
+            "<p style=\"font-size:16px;line-height:1.5;margin:0 0 24px\">"
+            "Your sign-in code is:</p>"
+            f"<p style=\"font-size:40px;font-weight:bold;letter-spacing:8px;"
+            f"text-align:center;background:#f4f4f4;border-radius:12px;"
+            f"padding:20px 12px;margin:0 0 24px\">{code}</p>"
+            f"<p style=\"font-size:14px;line-height:1.5;color:#444;margin:0\">"
+            f"This code expires in {OTP_EXPIRY_MINUTES} minutes. "
+            "If you did not request this code, you can ignore this email.</p>"
+            "</div>")
+        status = send_email(destination, "Your Noel Chauffer sign-in code",
+                            body, html=html)
     else:
         status = send_sms(destination, body)
     if status != (EMAIL_SENT if channel == "email" else SMS_SENT):

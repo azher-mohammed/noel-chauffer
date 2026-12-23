@@ -32,6 +32,7 @@ class ContactOtpCase(unittest.TestCase):
         self.sent = []
         def fake_email(to, subject, body, html=None):
             self.sent.append((to, body))
+            self.sent_meta = (subject, html)
             return "sent"
         p = mock.patch.object(app_module, "send_email", fake_email)
         p.start(); self.addCleanup(p.stop)
@@ -50,7 +51,14 @@ class ContactOtpCase(unittest.TestCase):
         self.assertEqual(r.get_json()["expires_in_minutes"], 5)
         self.assertEqual(self.sent[-1][0], "test@example.com")
         self.assertIn("expires in 5 minutes", self.sent[-1][1])
+        # Blacklane-style code email (owner order 2026-12-23):
+        # exact subject, code big/clear in HTML for copying.
+        subject, html = self.sent_meta
+        self.assertEqual(subject, "Your Noel Chauffer sign-in code")
         code = self.code_from_email()
+        self.assertIn("Copy code: " + code, self.sent[-1][1])
+        self.assertIn(code, html)
+        self.assertIn("font-size:40px", html)
         self.assertEqual(len(code), 6)
         bad = self.client.post("/api/contact-otp/verify",
                                json={"channel": "email",

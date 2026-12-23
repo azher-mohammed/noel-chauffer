@@ -99,6 +99,12 @@ class PickupTypeTest(unittest.TestCase):
         # Owner order 2026-12-23: the choice comes before Date.
         self.assertLess(html.index('id="field-pickup-type"'),
                         html.index('id="bk-date"'))
+        # Owner order 2026-12-23: Flight number also before Date,
+        # after the Inside/Curbside choice.
+        self.assertLess(html.index('id="field-pickup-type"'),
+                        html.index('id="field-flight"'))
+        self.assertLess(html.index('id="field-flight"'),
+                        html.index('id="bk-date"'))
         # Owner order 2026-12-23: tapping one option hides the
         # other; only the chosen one stays visible.
         customer_js = open(os.path.join(root, "static/js/customer.js")).read()

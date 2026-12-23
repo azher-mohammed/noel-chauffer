@@ -292,6 +292,14 @@
               </button>
             </div>
           </div>
+          <!-- Flight number (Blacklane-style, owner decision
+               2026-11-22): shown only when an airport is picked
+               (pickup or drop-off), before the Date field
+               (owner order 2026-12-23). -->
+          <div class="field hidden" id="field-flight">
+            <label for="bk-flight" data-i18n="form.flight_number">Flight number</label>
+            <input id="bk-flight" name="flight_number" type="text" autocomplete="off" placeholder="e.g. LH202, BA2490" data-i18n-ph="form.flight_ph" maxlength="20">
+          </div>
           <div class="field-row">
             <div class="field field-wide field-date">
               <label for="bk-date" data-i18n="form.date">Date</label>
@@ -302,13 +310,6 @@
                    customer.js; the server still blocks past dates. -->
               <div class="date-picker hidden" id="bk-date-picker" role="dialog" aria-label="Choose a date" data-i18n-aria="form.choose_date"></div>
             </div>
-          </div>
-          <!-- Flight number (Blacklane-style, owner decision
-               2026-11-22): shown between Date and Pickup time only
-               when an airport is picked (pickup or drop-off). -->
-          <div class="field hidden" id="field-flight">
-            <label for="bk-flight" data-i18n="form.flight_number">Flight number</label>
-            <input id="bk-flight" name="flight_number" type="text" autocomplete="off" placeholder="e.g. LH202, BA2490" data-i18n-ph="form.flight_ph" maxlength="20">
           </div>
           <div class="field-row">
             <div class="field field-wide field-time">

@@ -438,7 +438,7 @@ class FreeFeaturesCase(unittest.TestCase):
         row = self.client.get(f"/api/owner/bookings/{booking['id']}").get_json()
         self.assertTrue(approx(row["extra_distance_charge"], "0"))
         self.assertTrue(approx(row["extra_miles"], "0"))
-        self.assertTrue(approx(row["driver_earnings"], "95.00"))
+        self.assertTrue(approx(row["driver_earnings"], "85.00"))
 
     def test_extra_miles_rejected_for_hourly_and_bad_values(self):
         _, token = self.register_driver()

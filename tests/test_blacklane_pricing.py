@@ -184,10 +184,10 @@ class TestBlacklaneEnginePure(unittest.TestCase):
         r = compute_blacklane_one_way(D("10"), "first",
                                       "Times Square", "Rockefeller Center")
         self.assertEqual(r["total"], D("272.92"))
-        self.assertEqual(r["driver_earnings"], D("110.00"))
-        self.assertEqual(r["profit"], D("162.92"))
+        self.assertEqual(r["driver_earnings"], D("60.00"))
+        self.assertEqual(r["profit"], D("212.92"))
         self.assertFalse(r["first_class_driver_pay_tbd"])
-        for cls, slab in (("sedan", "80.00"), ("suv", "90.00")):
+        for cls, slab in (("sedan", "60.00"), ("suv", "60.00")):
             got = compute_blacklane_one_way(
                 D("10"), cls, "Times Square", "Rockefeller Center")
             self.assertEqual(got["driver_earnings"], D(slab), cls)
@@ -202,14 +202,14 @@ class TestBlacklaneEnginePure(unittest.TestCase):
         r = compute_blacklane_one_way(D("17.9"), "sedan",
                                       "JFK Airport", "Times Square",
                                       toll=D("7.46"))
-        self.assertEqual(r["driver_earnings"], D("102.46"))
+        self.assertEqual(r["driver_earnings"], D("92.46"))
         self.assertEqual(r["toll"], D("7.46"))
         self.assertEqual(r["total"], D("201.33"))
-        self.assertEqual(r["profit"], D("98.87"))
+        self.assertEqual(r["profit"], D("108.87"))
         s = compute_blacklane_one_way(D("17.9"), "suv",
                                       "JFK Airport", "Times Square",
                                       toll=D("7.46"))
-        self.assertEqual(s["driver_earnings"], D("137.46"))
+        self.assertEqual(s["driver_earnings"], D("92.46"))
 
     def test_referral_discount_comes_off_the_total_only(self):
         # 1.08 mi sedan: the $100 flat is the BASE FARE only (owner
@@ -224,7 +224,7 @@ class TestBlacklaneEnginePure(unittest.TestCase):
         self.assertEqual(r["base"], D("100.00"))
         self.assertEqual(r["referral_discount"], D("5.74"))
         self.assertEqual(r["total"], D("109.14"))
-        self.assertEqual(r["driver_earnings"], D("80.00"))
+        self.assertEqual(r["driver_earnings"], D("60.00"))
 
     def test_flat_short_ride_charges_fees_on_top_of_flat_base(self):
         # Owner decision 2026-11-21 ~18:48 EST ("Haan waise hi
@@ -543,7 +543,7 @@ class BlacklaneApiCase(unittest.TestCase):
         self.assertEqual(legacy_sedan["total"],
                          161.10 + legacy_sedan["toll"])
         self.assertEqual(legacy_sedan["driver_earnings"],
-                         95.00 + legacy_sedan["toll"])
+                         85.00 + legacy_sedan["toll"])
         # Blacklane-style: interpolated base $167.79 + fees $26.08.
         black_sedan = body["blacklane"]["sedan"]
         self.assertEqual(black_sedan["base"], 167.79)
@@ -558,9 +558,9 @@ class BlacklaneApiCase(unittest.TestCase):
         # 17.9 mi -> 10-20 slab $150, $0.00 map toll.
         black_first = body["blacklane"]["first"]
         self.assertIsNotNone(black_first["total"])
-        self.assertEqual(black_first["driver_earnings"], 150.00)
+        self.assertEqual(black_first["driver_earnings"], 85.00)
         self.assertEqual(black_first["profit"],
-                         round(black_first["total"] - 150.00, 2))
+                         round(black_first["total"] - 85.00, 2))
         self.assertFalse(black_first["first_class_driver_pay_tbd"])
         self.assertIn("slab", body["first_class_driver_pay"])
         self.assertFalse(body["snapshot_fallback"])
@@ -605,9 +605,9 @@ class BlacklaneApiCase(unittest.TestCase):
         self.assertEqual(body["legacy"], {})
         self.assertEqual(set(body["blacklane"]), {"first"})
         first = body["blacklane"]["first"]
-        self.assertEqual(first["driver_earnings"], 150.00)
+        self.assertEqual(first["driver_earnings"], 85.00)
         self.assertEqual(first["profit"],
-                         round(first["total"] - 150.00, 2))
+                         round(first["total"] - 85.00, 2))
         self.assertFalse(first["first_class_driver_pay_tbd"])
 
     def test_preview_unresolvable_address_is_400(self):
@@ -738,7 +738,7 @@ class BlacklaneApiCase(unittest.TestCase):
             row = app_module.db.session.get(app_module.Booking, booking["id"])
             self.assertEqual(row.fare, D("167.79"))
             self.assertEqual(row.tax, D("14.89"))
-            self.assertEqual(row.driver_earnings, D("95.00") + row.toll)
+            self.assertEqual(row.driver_earnings, D("85.00") + row.toll)
 
     def test_select_first_class_allowed_in_blacklane_mode(self):
         # First Class is OPEN since owner decision 2026-11-20 ~03:00 EST
@@ -808,7 +808,7 @@ class BlacklaneApiCase(unittest.TestCase):
                 row.vehicle_class = "first"
                 app_module.recompute_booking_fare(row)
                 app_module.db.session.commit()
-                self.assertEqual(row.driver_earnings, D("150.00"))
+                self.assertEqual(row.driver_earnings, D("85.00"))
                 self.assertEqual(row.vehicle_class, "first")
                 self.assertIsNotNone(row.fare_total)
 

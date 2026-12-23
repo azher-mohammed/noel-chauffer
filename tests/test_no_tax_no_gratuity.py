@@ -176,8 +176,8 @@ class NoTaxNoGratuityCase(unittest.TestCase):
     # -- quote -> charge -> stored record -> owner breakdown ----------------
     def test_full_booking_flow_sedan_and_suv(self):
         for vehicle_class, total, fare, driver, profit in (
-                ("sedan", "162.00", "162.00", "95.00", "67.00"),
-                ("suv", "180.00", "180.00", "130.00", "50.00")):
+                ("sedan", "162.00", "162.00", "85.00", "77.00"),
+                ("suv", "180.00", "180.00", "85.00", "95.00")):
             booking = self.book()
             # Quote: both class totals are fare-only totals.
             self.assertTrue(approx(booking["class_totals"]["sedan"], "162.00"), booking)

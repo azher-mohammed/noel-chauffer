@@ -241,7 +241,7 @@ class PayoutApiCase(unittest.TestCase):
         self.assertEqual(body["completed_rides"], 2)
         # Amounts are shown to the driver (owner decision 2026-12-07):
         # $95.00 per ride, $190.00 total.
-        self.assertEqual(D(str(body["total_earnings"])), D("190.00"))
+        self.assertEqual(D(str(body["total_earnings"])), D("170.00"))
         weeks = body["weeks"]
         self.assertEqual(len(weeks), 2)
         # Newest week first.
@@ -249,14 +249,14 @@ class PayoutApiCase(unittest.TestCase):
         self.assertEqual((weeks[0]["start"], weeks[0]["end"], weeks[0]["due_date"]),
                          ("2026-11-30", "2026-12-06", "2026-12-14"))
         self.assertEqual(weeks[0]["ride_count"], 1)
-        self.assertEqual(D(str(weeks[0]["total_earnings"])), D("95.00"))
+        self.assertEqual(D(str(weeks[0]["total_earnings"])), D("85.00"))
         self.assertEqual(weeks[0]["status"], "unpaid")
         self.assertIs(weeks[0]["paid"], False)
         self.assertEqual(weeks[1]["index"], 0)
         self.assertEqual((weeks[1]["start"], weeks[1]["end"], weeks[1]["due_date"]),
                          ("2026-11-16", "2026-11-22", "2026-11-30"))
         self.assertEqual(weeks[1]["ride_count"], 1)
-        self.assertEqual(D(str(weeks[1]["total_earnings"])), D("95.00"))
+        self.assertEqual(D(str(weeks[1]["total_earnings"])), D("85.00"))
         # Per-ride list is kept, with week + payout info per ride.
         rides = {r["id"]: r for r in body["rides"]}
         self.assertEqual(rides[b1]["week_start"], "2026-11-16")
@@ -266,14 +266,14 @@ class PayoutApiCase(unittest.TestCase):
         self.assertIs(rides[b1]["payout_paid"], False)
         self.assertEqual(rides[b2]["week_start"], "2026-11-30")
         self.assertEqual(rides[b2]["due_date"], "2026-12-14")
-        self.assertEqual(D(str(rides[b1]["earnings"])), D("95.00"))
-        self.assertEqual(D(str(rides[b2]["earnings"])), D("95.00"))
+        self.assertEqual(D(str(rides[b1]["earnings"])), D("85.00"))
+        self.assertEqual(D(str(rides[b2]["earnings"])), D("85.00"))
         # The same money is still visible to the owner: $95 in each week.
         self.owner_login()
         payouts = self.client.get("/api/owner/payouts").get_json()
         by_week = {p["index"]: p for p in payouts}
-        self.assertEqual(D(str(by_week[0]["total_earnings"])), D("95.00"))
-        self.assertEqual(D(str(by_week[2]["total_earnings"])), D("95.00"))
+        self.assertEqual(D(str(by_week[0]["total_earnings"])), D("85.00"))
+        self.assertEqual(D(str(by_week[2]["total_earnings"])), D("85.00"))
 
     def test_multiple_rides_sum_in_one_week(self):
         _driver, token = self.register_driver()
@@ -285,12 +285,12 @@ class PayoutApiCase(unittest.TestCase):
                                headers={"X-Driver-Token": token}).get_json()
         self.assertEqual(len(body["weeks"]), 1)
         self.assertEqual(body["weeks"][0]["ride_count"], 2)
-        self.assertEqual(D(str(body["weeks"][0]["total_earnings"])), D("275.00"))
-        self.assertEqual(D(str(body["total_earnings"])), D("275.00"))
+        self.assertEqual(D(str(body["weeks"][0]["total_earnings"])), D("265.00"))
+        self.assertEqual(D(str(body["total_earnings"])), D("265.00"))
         self.owner_login()
         payouts = self.client.get("/api/owner/payouts").get_json()
         # One-way $95.00 + 3h hourly sedan driver $180.00 = $275.00.
-        self.assertEqual(D(str(payouts[0]["total_earnings"])), D("275.00"))
+        self.assertEqual(D(str(payouts[0]["total_earnings"])), D("265.00"))
 
     def test_boundary_completion_dates_split_weeks(self):
         _driver, token = self.register_driver()
@@ -380,8 +380,8 @@ class PayoutApiCase(unittest.TestCase):
         week0 = [w for w in body["weeks"] if w["index"] == 0][0]
         self.assertEqual(week0["status"], "unpaid")
         self.assertEqual(week0["ride_count"], 2)
-        self.assertEqual(D(str(week0["total_earnings"])), D("190.00"))
-        self.assertEqual(D(str(self.owner_summary()["driver_owed"])), D("95.00"))
+        self.assertEqual(D(str(week0["total_earnings"])), D("170.00"))
+        self.assertEqual(D(str(self.owner_summary()["driver_owed"])), D("85.00"))
 
     # -- owed math ---------------------------------------------------------
     def test_owed_counts_only_unpaid_completed_trips(self):
@@ -392,15 +392,15 @@ class PayoutApiCase(unittest.TestCase):
         self.backdate_completion(b2, _utc(2026, 12, 1))    # week 2
         self.owner_login()
         summary = self.owner_summary()
-        self.assertEqual(D(str(summary["driver_owed"])), D("190.00"))
+        self.assertEqual(D(str(summary["driver_owed"])), D("170.00"))
         self.assertEqual(D(str(summary["profit"])),
                          D(str(summary["gross"])) - D(str(summary["driver_owed"])))
         self.client.post("/api/owner/payouts/mark-paid",
                          json={"driver_id": driver["id"], "week_index": 0})
         summary = self.owner_summary()
-        self.assertEqual(D(str(summary["driver_owed"])), D("95.00"))
+        self.assertEqual(D(str(summary["driver_owed"])), D("85.00"))
         self.assertEqual(D(str(summary["profit"])),
-                         D(str(summary["gross"])) - D("95.00"))
+                         D(str(summary["gross"])) - D("85.00"))
         self.client.post("/api/owner/payouts/mark-paid",
                          json={"driver_id": driver["id"], "week_index": 2})
         self.assertEqual(D(str(self.owner_summary()["driver_owed"])), D("0.00"))
@@ -494,14 +494,14 @@ class PayoutApiCase(unittest.TestCase):
         w0_d1 = by_key[(d1["id"], 0)]
         self.assertEqual(w0_d1["driver_name"], d1["name"])
         self.assertEqual(w0_d1["due_date"], "2026-11-30")
-        self.assertEqual(D(str(w0_d1["total_earnings"])), D("95.00"))
+        self.assertEqual(D(str(w0_d1["total_earnings"])), D("85.00"))
         self.assertEqual(w0_d1["status"], "unpaid")
         self.assertEqual([r["id"] for r in w0_d1["rides"]], [b1])
         w2_d1 = by_key[(d1["id"], 2)]
         self.assertEqual(w2_d1["due_date"], "2026-12-14")
         w0_d2 = by_key[(d2["id"], 0)]
         self.assertEqual(w0_d2["driver_name"], d2["name"])
-        self.assertEqual(D(str(w0_d2["total_earnings"])), D("95.00"))
+        self.assertEqual(D(str(w0_d2["total_earnings"])), D("85.00"))
 
 
 if __name__ == "__main__":

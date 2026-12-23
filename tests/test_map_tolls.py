@@ -492,7 +492,7 @@ class MapTollBookingCase(unittest.TestCase):
         # Your earnings shows on the offer card BEFORE Accept
         # (owner order 2026-12-12): slab $95.00 + toll $7.46.
         self.assertTrue(approx(offers[0]["toll"], "7.46"), offers[0])
-        self.assertTrue(approx(offers[0]["earnings"], "102.46"), offers[0])
+        self.assertTrue(approx(offers[0]["earnings"], "92.46"), offers[0])
         self.assertTrue(approx(self.stored_toll(booking["id"]), "7.46"))
         forbidden = {"miles", "fare", "total", "gratuity", "tax", "profit"}
         self.assertFalse(forbidden & set(offers[0]))
@@ -508,7 +508,7 @@ class MapTollBookingCase(unittest.TestCase):
         offers = self.offers(token)
         self.assertEqual(len(offers), 1)
         self.assertTrue(approx(offers[0]["toll"], "0.00"), offers[0])
-        self.assertTrue(approx(offers[0]["earnings"], "95.00"), offers[0])
+        self.assertTrue(approx(offers[0]["earnings"], "85.00"), offers[0])
         self.assertTrue(approx(self.stored_toll(booking["id"]), "0.00"))
 
     def test_owner_can_still_adjust_map_toll(self):

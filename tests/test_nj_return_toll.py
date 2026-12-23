@@ -293,7 +293,7 @@ class NjTollBookingCase(unittest.TestCase):
         # earnings = slab $95.00 + $16.79 = $111.79 (owner
         # orders 2026-12-12).
         self.assertTrue(approx(offers[0]["toll"], "16.79"), offers[0])
-        self.assertTrue(approx(offers[0]["earnings"], "111.79"), offers[0])
+        self.assertTrue(approx(offers[0]["earnings"], "101.79"), offers[0])
         self.assertTrue(approx(self.stored_toll(booking["id"]), "16.79"))
         forbidden = {"miles", "fare", "total", "gratuity", "tax", "profit"}
         self.assertFalse(forbidden & set(offers[0]))

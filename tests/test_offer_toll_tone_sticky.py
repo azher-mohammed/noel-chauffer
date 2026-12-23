@@ -196,8 +196,8 @@ class OfferTollToneCase(unittest.TestCase):
     def test_pricing_split_matches_card(self):
         # The example card: 20-mile SUV, $130 slab pay + $16 toll.
         result = pricing.compute_one_way(20, toll=16, vehicle_class="suv")
-        self.assertEqual(float(result["driver_earnings"]), 146.00)
-        self.assertEqual(float(result["driver_earnings"] - result["toll"]), 130.00)
+        self.assertEqual(float(result["driver_earnings"]), 101.00)
+        self.assertEqual(float(result["driver_earnings"] - result["toll"]), 85.00)
 
     # -- the job stays until the driver accepts -----------------------------
     def test_old_offer_still_listed_until_accepted(self):

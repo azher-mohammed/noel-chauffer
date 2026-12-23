@@ -371,10 +371,10 @@ class PausedCase(unittest.TestCase):
         # ($80/$90, owner decision 2026-11-20), not per mile.
         sedan = compute_one_way(D("10"), toll=D("0"), vehicle_class="sedan")
         self.assertEqual(sedan["total"], D("90.00"))
-        self.assertEqual(sedan["driver_earnings"], D("80.00"))
+        self.assertEqual(sedan["driver_earnings"], D("60.00"))
         suv = compute_one_way(D("10"), toll=D("0"), vehicle_class="suv")
         self.assertEqual(suv["total"], D("100.00"))
-        self.assertEqual(suv["driver_earnings"], D("90.00"))
+        self.assertEqual(suv["driver_earnings"], D("60.00"))
 
     # -- static customer/driver surfaces --------------------------------------
     def test_static_pages_show_live_prices_and_no_paused_notice(self):

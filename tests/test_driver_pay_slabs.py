@@ -60,8 +60,7 @@ D = Decimal
 # decision 2026-11-20 ~06:35-06:37 EST); from 40-50 on, every slab
 # is +$20 per class over the previous one (30-40 is the base).
 FULL_TABLE = [
-    (5, 80, 80, 100),
-    (10, 80, 90, 110), (20, 95, 130, 150), (30, 125, 160, 190),
+    (12, 60, 60, 60), (24, 85, 85, 85), (30, 125, 125, 125),
     (40, 140, 160, 200), (50, 160, 180, 220), (60, 180, 200, 240),
     (70, 200, 220, 260), (80, 220, 240, 280), (90, 240, 260, 300),
     (100, 260, 280, 320), (110, 280, 300, 340), (120, 300, 320, 360),
@@ -79,8 +78,8 @@ FULL_TABLE = [
 
 
 class TestSlabTable(unittest.TestCase):
-    def test_table_has_41_slabs_to_400_miles(self):
-        self.assertEqual(len(DRIVER_PAY_SLABS), 41)
+    def test_table_has_40_slabs_to_400_miles(self):
+        self.assertEqual(len(DRIVER_PAY_SLABS), 40)
         self.assertEqual(DRIVER_PAY_MAX_MILES, D("400"))
         self.assertEqual(DRIVER_PAY_SLABS[-1][0], D("400"))
 
@@ -93,17 +92,14 @@ class TestSlabTable(unittest.TestCase):
 
     def test_boundaries_are_inclusive_on_the_upper_end(self):
         # miles <= bound belongs to that slab; just past it moves up.
-        # The 1-5 / 5-10 split (owner decision 2026-11-20 ~06:35 EST):
-        # at 5.0 SUV is $80 and First $100; at 5.1 they are $90/$110.
-        self.assertEqual(driver_slab_pay(D("5.0"), "suv"), D("80"))
-        self.assertEqual(driver_slab_pay(D("5.1"), "suv"), D("90"))
-        self.assertEqual(driver_slab_pay(D("5.0"), "first"), D("100"))
-        self.assertEqual(driver_slab_pay(D("5.1"), "first"), D("110"))
-        self.assertEqual(driver_slab_pay(D("10.0"), "sedan"), D("80"))
-        self.assertEqual(driver_slab_pay(D("10.1"), "sedan"), D("95"))
-        self.assertEqual(driver_slab_pay(D("20.0"), "suv"), D("130"))
-        self.assertEqual(driver_slab_pay(D("20.1"), "suv"), D("160"))
-        self.assertEqual(driver_slab_pay(D("30.0"), "first"), D("190"))
+        # Owner order 2026-12-23: 0-12 $60, 13-24 $85, 25-30 $125,
+        # same for all classes; 30+ unchanged.
+        for cls in ("sedan", "suv", "first"):
+            self.assertEqual(driver_slab_pay(D("12.0"), cls), D("60"), cls)
+            self.assertEqual(driver_slab_pay(D("12.1"), cls), D("85"), cls)
+            self.assertEqual(driver_slab_pay(D("24.0"), cls), D("85"), cls)
+            self.assertEqual(driver_slab_pay(D("24.1"), cls), D("125"), cls)
+            self.assertEqual(driver_slab_pay(D("30.0"), cls), D("125"), cls)
         self.assertEqual(driver_slab_pay(D("30.1"), "first"), D("200"))
         self.assertEqual(driver_slab_pay(D("40.0"), "sedan"), D("140"))
         self.assertEqual(driver_slab_pay(D("40.1"), "sedan"), D("160"))
@@ -112,37 +108,33 @@ class TestSlabTable(unittest.TestCase):
         self.assertEqual(driver_slab_pay(D("400.0"), "sedan"), D("860"))
 
     def test_mid_slab_rides_pay_the_flat_slab_amount(self):
-        # 2.0 mi: 1-5 slab (Business $80, SUV $80, First $100).
-        self.assertEqual(driver_slab_pay(D("2.0"), "sedan"), D("80"))
-        self.assertEqual(driver_slab_pay(D("2.0"), "suv"), D("80"))
-        self.assertEqual(driver_slab_pay(D("2.0"), "first"), D("100"))
-        # 7.3 mi (home -> JFK) and 10.0 mi: 5-10 slab, same pay
-        # whatever the exact miles inside the slab.
-        for miles in ("7.3", "10.0"):
-            self.assertEqual(driver_slab_pay(D(miles), "sedan"), D("80"), miles)
-            self.assertEqual(driver_slab_pay(D(miles), "suv"), D("90"), miles)
-            self.assertEqual(driver_slab_pay(D(miles), "first"), D("110"), miles)
-        # 25 mi: 20-30 slab.
-        self.assertEqual(driver_slab_pay(D("25.0"), "sedan"), D("125"))
-        self.assertEqual(driver_slab_pay(D("25.0"), "suv"), D("160"))
-        self.assertEqual(driver_slab_pay(D("25.0"), "first"), D("190"))
+        # 2.0 mi and 10.0 mi: 0-12 slab, $60 all classes.
+        for miles in ("2.0", "7.3", "10.0", "12.0"):
+            for cls in ("sedan", "suv", "first"):
+                self.assertEqual(driver_slab_pay(D(miles), cls), D("60"), miles)
+        # 18 mi: 13-24 slab, $85 all classes.
+        for cls in ("sedan", "suv", "first"):
+            self.assertEqual(driver_slab_pay(D("18.0"), cls), D("85"), cls)
+        # 25 mi: 25-30 slab, $125 all classes.
+        for cls in ("sedan", "suv", "first"):
+            self.assertEqual(driver_slab_pay(D("25.0"), cls), D("125"), cls)
         # 250 mi: 240-250 slab (generated tail, +$20 a slab).
         self.assertEqual(driver_slab_pay(D("250.0"), "sedan"), D("560"))
         self.assertEqual(driver_slab_pay(D("250.0"), "suv"), D("580"))
         self.assertEqual(driver_slab_pay(D("250.0"), "first"), D("620"))
 
-    def test_suv_equal_at_20_30_and_30_40_is_the_owner_numbers(self):
-        # SUV is $160 at BOTH 20-30 and 30-40 — the owner's own
-        # dictated numbers; equal is fine, do NOT "fix" it.
-        self.assertEqual(driver_slab_pay(D("25.0"), "suv"), D("160"))
+    def test_30_plus_unchanged(self):
+        # 30+ baqi same (owner order 2026-12-23).
+        self.assertEqual(driver_slab_pay(D("35.0"), "sedan"), D("140"))
         self.assertEqual(driver_slab_pay(D("35.0"), "suv"), D("160"))
+        self.assertEqual(driver_slab_pay(D("35.0"), "first"), D("200"))
 
     def test_toll_is_added_on_top_of_the_slab(self):
         r = compute_one_way(D("18.0"), toll=D("18.50"))
-        self.assertEqual(r["driver_earnings"], D("113.50"))
+        self.assertEqual(r["driver_earnings"], D("103.50"))
         self.assertEqual(r["total"], D("180.50"))
         r = compute_one_way(D("20.0"), toll=D("16.00"), vehicle_class="suv")
-        self.assertEqual(r["driver_earnings"], D("146.00"))
+        self.assertEqual(r["driver_earnings"], D("101.00"))
         # Profit still total - driver earnings.
         self.assertEqual(r["profit"], r["total"] - r["driver_earnings"])
 

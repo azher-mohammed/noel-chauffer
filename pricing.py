@@ -124,11 +124,12 @@ BOOKING_FEE = Decimal("0")
 # $100 at ~06:36 EST before he corrected it to $80).
 # From 40-50 on, every slab is +$20 per class over
 # the previous one.
+# Owner order 2026-12-23: 0-12 mi $60, 13-24 mi $85,
+# 25-30 mi $125 — same for Business/SUV/First; 30+ unchanged.
 _DRIVER_PAY_SLAB_ANCHORS = (
-    (5, 80, 80, 100),
-    (10, 80, 90, 110),
-    (20, 95, 130, 150),
-    (30, 125, 160, 190),
+    (12, 60, 60, 60),
+    (24, 85, 85, 85),
+    (30, 125, 125, 125),
     (40, 140, 160, 200),
 )
 

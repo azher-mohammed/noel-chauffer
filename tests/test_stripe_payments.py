@@ -566,10 +566,10 @@ class StripeLiveCase(unittest.TestCase):
         body = resp.get_json()
         payout = body["instant_payout"]
         # Driver earnings $95.00 (10-20 slab); 1.5% fee $1.43; driver receives $93.57.
-        self.assertTrue(approx(payout["amount"], "95.00"), payout)
-        self.assertTrue(approx(payout["fee"], "1.43"), payout)
-        self.assertTrue(approx(payout["net"], "93.57"), payout)
-        self.assertTrue(approx(body["driver_receives"], "93.57"))
+        self.assertTrue(approx(payout["amount"], "85.00"), payout)
+        self.assertTrue(approx(payout["fee"], "1.28"), payout)
+        self.assertTrue(approx(payout["net"], "83.72"), payout)
+        self.assertTrue(approx(body["driver_receives"], "83.72"))
         self.assertEqual(payout["booking_ids"], [booking["id"]])
         # The ride is marked paid, so the weekly cycle never pays twice.
         earnings = self.client.get("/api/drivers/me/earnings",

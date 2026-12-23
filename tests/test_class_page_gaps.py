@@ -183,7 +183,7 @@ class TestFaresUnchanged(unittest.TestCase):
         r = compute_blacklane_one_way(D("17.9"), "sedan",
                                       "JFK Airport", "Times Square",
                                       toll=D("7.46"))
-        self.assertEqual(r["driver_earnings"], D("102.46"))
+        self.assertEqual(r["driver_earnings"], D("92.46"))
 
 
 if __name__ == "__main__":

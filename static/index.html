@@ -272,6 +272,26 @@
             <ul class="places-list hidden" id="bk-dropoff-list" role="listbox" aria-label="Drop-off address suggestions"></ul>
             <p class="field-error hidden" id="bk-dropoff-error" role="alert">This field is required</p>
           </div>
+          <!-- Airport pickup choice (owner order 2026-12-23):
+               shown only when the pickup is an airport, before
+               the Date field (owner order 2026-12-23). Inside =
+               chauffeur meets the customer inside the terminal
+               with a name board; Curbside = meet outside at the
+               curb. Same price either way; the driver sees the
+               choice on the job automatically. -->
+          <div class="field hidden" id="field-pickup-type">
+            <label id="pickup-type-label">How should your chauffeur meet you?</label>
+            <div class="pickup-type-options" role="radiogroup" aria-labelledby="pickup-type-label">
+              <button type="button" class="pickup-type-option" id="pickup-type-inside" data-pickup-type="inside" role="radio" aria-checked="false">
+                <b>Inside pickup</b>
+                <span>Your chauffeur meets you inside the terminal with a name board</span>
+              </button>
+              <button type="button" class="pickup-type-option selected" id="pickup-type-curbside" data-pickup-type="curbside" role="radio" aria-checked="true">
+                <b>Curbside pickup</b>
+                <span>Meet your chauffeur outside at the curb</span>
+              </button>
+            </div>
+          </div>
           <div class="field-row">
             <div class="field field-wide field-date">
               <label for="bk-date" data-i18n="form.date">Date</label>
@@ -289,25 +309,6 @@
           <div class="field hidden" id="field-flight">
             <label for="bk-flight" data-i18n="form.flight_number">Flight number</label>
             <input id="bk-flight" name="flight_number" type="text" autocomplete="off" placeholder="e.g. LH202, BA2490" data-i18n-ph="form.flight_ph" maxlength="20">
-          </div>
-          <!-- Airport pickup choice (owner order 2026-12-23):
-               shown only when the pickup is an airport. Inside =
-               chauffeur meets the customer inside the terminal
-               with a name board; Curbside = meet outside at the
-               curb. Same price either way; the driver sees the
-               choice on the job automatically. -->
-          <div class="field hidden" id="field-pickup-type">
-            <label id="pickup-type-label">How should your chauffeur meet you?</label>
-            <div class="pickup-type-options" role="radiogroup" aria-labelledby="pickup-type-label">
-              <button type="button" class="pickup-type-option" id="pickup-type-inside" data-pickup-type="inside" role="radio" aria-checked="false">
-                <b>Inside pickup</b>
-                <span>Your chauffeur meets you inside the terminal with a name board</span>
-              </button>
-              <button type="button" class="pickup-type-option selected" id="pickup-type-curbside" data-pickup-type="curbside" role="radio" aria-checked="true">
-                <b>Curbside pickup</b>
-                <span>Meet your chauffeur outside at the curb</span>
-              </button>
-            </div>
           </div>
           <div class="field-row">
             <div class="field field-wide field-time">

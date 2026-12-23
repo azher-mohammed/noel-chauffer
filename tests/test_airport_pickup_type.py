@@ -96,6 +96,9 @@ class PickupTypeTest(unittest.TestCase):
         self.assertIn("Inside pickup", html)
         self.assertIn("Curbside pickup", html)
         self.assertIn('id="field-pickup-type"', html)
+        # Owner order 2026-12-23: the choice comes before Date.
+        self.assertLess(html.index('id="field-pickup-type"'),
+                        html.index('id="bk-date"'))
         driver_js = open(os.path.join(root, "static/js/driver.js")).read()
         self.assertIn("pickupTypeHtml", driver_js)
         self.assertIn("Meet the customer inside the terminal", driver_js)

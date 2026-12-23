@@ -890,6 +890,29 @@ def classify_endpoint(text, details=None):
     }
 
 
+def tax_rate_for_pickup(text, details=None):
+    """(rate, label) for the customer-paid tax at a pickup.
+
+    Owner order 2026-12-23: tax is taken from the customer, shown
+    as its own line, and for a New York City pickup it is the New
+    York City tax at the rate already in this file (NYC_TAX_RATE
+    8.875%). Other pickups keep their existing county/state rate
+    from classify_endpoint — no rate is invented here. Unknown
+    state: rate 0, plain "Sales tax" label.
+    """
+    info = classify_endpoint(text, details)
+    rate = info["tax_rate"]
+    if rate is None:
+        return Decimal("0"), "Sales tax"
+    if info["tax_county"] == "NYC":
+        return rate, "New York City tax"
+    if info["tax_county"]:
+        return rate, info["tax_county"] + " tax"
+    if info["state"]:
+        return rate, info["state"] + " tax"
+    return rate, "Sales tax"
+
+
 def blacklane_fees(pickup, dropoff, base):
     """Fee breakdown for a base fare, from two classified endpoints.
 

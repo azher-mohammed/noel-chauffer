@@ -113,6 +113,7 @@ from pricing import (
 from blacklane_pricing import (
     blacklane_class_label,
     compute_blacklane_one_way,
+    tax_rate_for_pickup,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -4382,6 +4383,20 @@ def driver_matches_booking_class(driver, booking, allow_suv_fallback=False):
     return False
 
 
+def _hourly_tax(pickup_text):
+    """(rate, label) customer-paid tax for an hourly pickup.
+
+    Owner order 2026-12-23: tax from the customer, separate line;
+    a New York City pickup pays New York City tax (8.875% in
+    blacklane_pricing). Geocoder details win, text fallback else.
+    """
+    try:
+        details = geo_module.geocode_address(pickup_text)
+    except Exception:
+        details = None
+    return tax_rate_for_pickup(pickup_text, details)
+
+
 def _recomputed_breakdown(booking):
     """Pricing breakdown recomputed from miles/hours + toll + class.
 
@@ -4389,7 +4404,8 @@ def _recomputed_breakdown(booking):
     """
     if booking.ride_type == "hourly":
         return compute_hourly(booking.hours or Decimal("0"),
-                              booking.vehicle_class or "sedan")
+                              booking.vehicle_class or "sedan",
+                              tax_rate=_hourly_tax(booking.pickup)[0])
     if booking_vehicle_class(booking) == "first":
         # First Class has no legacy rate at all (the legacy engine
         # only knows sedan/suv): recompute it with the Blacklane
@@ -4946,7 +4962,8 @@ def recompute_booking_fare(booking, referral=None):
     referral_flag = referral if referral is not None else booking_referral_discount_applies(booking)
     if booking.ride_type == "hourly":
         result = compute_hourly(booking.hours or Decimal("0"),
-                                booking.vehicle_class or "sedan")
+                                booking.vehicle_class or "sedan",
+                                tax_rate=_hourly_tax(booking.pickup)[0])
     else:
         if pricing_mode() == "blacklane":
             # Pass the RAW stored class (booking_vehicle_class()
@@ -5435,6 +5452,16 @@ def guide_how_much_is_a_black_car_page():
 
 # ------------------------------------------------------- place search ------
 
+@app.route("/api/tax-rate", methods=["GET"])
+def tax_rate_lookup():
+    """Customer-paid tax rate + label for a pickup (owner order
+    2026-12-23: tax separate line; New York City pickup = New York
+    City tax 8.875%). Used by the hourly breakdown before booking."""
+    pickup = (request.args.get("pickup") or "").strip()[:300]
+    rate, label = _hourly_tax(pickup)
+    return jsonify({"tax_rate": num(rate), "tax_label": label})
+
+
 @app.route("/api/places/search", methods=["GET"])
 def place_search():
     """USA-only address suggestions for the booking form (no API key).
@@ -5689,6 +5716,8 @@ def _booking_create_view(booking, referral_code=None):
                     "ny_congestion": num(v["fees"]["ny_congestion"]),
                     "mta_congestion": num(v["fees"]["mta_congestion"]),
                     "sales_tax": num(v["fees"]["sales_tax"]),
+                    "tax_label": tax_rate_for_pickup(
+                        booking.pickup, pickup_details)[1],
                     "black_car_fee": num(v["fees"]["black_car_fee"]),
                     "toll": num(v["toll"]),
                     "referral_discount": num(v["referral_discount"]),
@@ -5705,18 +5734,22 @@ def _booking_create_view(booking, referral_code=None):
     elif booking.ride_type == "hourly":
         # Hourly rides get a breakdown too (owner decision
         # 2026-11-21 ~18:56 EST: every ride, one-way and hourly).
-        # The hourly rate is all-in — taxes and tolls are inside
-        # the per-hour rate — so the base fare is the full
-        # hours x rate total and the fee lines are $0.00.
+        # Owner order 2026-12-23: tax from the customer, separate
+        # line — a New York City pickup pays New York City tax
+        # 8.875%. Total unchanged: base + tax = total.
+        _tax_rate, _tax_label = _hourly_tax(booking.pickup)
         _hourly = {}
         for _cls in ("sedan", "suv", "first"):
-            _h = compute_hourly(booking.hours or Decimal("0"), _cls)
+            _h = compute_hourly(booking.hours or Decimal("0"), _cls,
+                                tax_rate=_tax_rate)
             _hourly[_cls] = {
-                "base": num(_h["total"]),
+                "base": num(_h["base"]),
                 "airport_access": num(0),
                 "ny_congestion": num(0),
                 "mta_congestion": num(0),
-                "sales_tax": num(0),
+                "sales_tax": num(_h["tax"]),
+                "tax_label": _tax_label,
+                "tax_rate": num(_tax_rate),
                 "black_car_fee": num(0),
                 "toll": num(0),
                 "referral_discount": num(0),
@@ -6545,7 +6578,8 @@ def create_booking():
         booking.hours = hours_dec
         booking.miles = None
         booking.vehicle_class = vehicle_class
-        result = compute_hourly(hours_dec, vehicle_class)
+        result = compute_hourly(hours_dec, vehicle_class,
+                               tax_rate=_hourly_tax(booking.pickup)[0])
     else:
         if not booking.dropoff:
             return err("dropoff is required for one-way rides.")

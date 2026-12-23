@@ -422,13 +422,24 @@ def compute_extra_distance(extra_miles, vehicle_class="sedan") -> dict:
     }
 
 
-def compute_hourly(hours, vehicle_class="sedan") -> dict:
-    """Return fare breakdown for an hourly ride. All-in, Blacklane-style:
-    no fee, no gratuity, no tax — taxes and tolls are inside the
-    per-class hourly rate. Customer rate and driver pay are both per
-    class (customer Business $109.16/hr, SUV $134.73/hr, First
-    $171.66/hr; driver Business $60/hr, SUV $70/hr, First $90/hr).
-    25 miles of travel included per hour booked."""
+def compute_hourly(hours, vehicle_class="sedan", tax_rate=None) -> dict:
+    """Return fare breakdown for an hourly ride.
+
+    Customer rate and driver pay are both per class (customer
+    Business $109.16/hr, SUV $134.73/hr, First $171.66/hr; driver
+    Business $60/hr, SUV $70/hr, First $90/hr). 25 miles of travel
+    included per hour booked. Tolls stay inside the rate.
+
+    Owner order 2026-12-23: tax is taken from the customer and
+    written as its own separate line ("Haan alag likho"), for a
+    New York City pickup the New York City tax. The hourly total
+    does not change: the tax the customer pays is split out of
+    the all-in total (base = total / (1 + tax_rate), tax = total
+    - base), so Base fare + Tax = Total to the cent and Noel does
+    not absorb the tax. tax_rate is the pickup rate from
+    blacklane_pricing.tax_rate_for_pickup; None/0 = no tax line
+    amount ($0.00).
+    """
     vehicle_class = (vehicle_class or "sedan").strip().lower()
     if vehicle_class not in HOURLY_CUSTOMER_RATES:
         raise ValueError("vehicle_class must be sedan, suv or first.")
@@ -437,20 +448,29 @@ def compute_hourly(hours, vehicle_class="sedan") -> dict:
     driver_rate = HOURLY_DRIVER_RATES[vehicle_class]
     total = money(rate * hours)
     driver_earnings = money(driver_rate * hours)
+    tax_rate = Decimal(str(tax_rate)) if tax_rate else Decimal("0")
+    if tax_rate > 0:
+        base = money(total / (Decimal("1") + tax_rate))
+        tax = money(total - base)
+    else:
+        base = total
+        tax = Decimal("0.00")
     return {
         "hours": hours,
         "hourly_rate": rate,
         "driver_hourly_rate": driver_rate,
         "miles_included": hours * HOURLY_MILES_PER_HOUR,
-        "fare": total,
+        "fare": base,
+        "base": base,
         "toll": Decimal("0.00"),
         "booking_fee": Decimal("0.00"),
-        "subtotal": total,
+        "subtotal": base,
         "gratuity": Decimal("0.00"),
-        "tax": Decimal("0.00"),
+        "tax": tax,
+        "tax_rate": tax_rate,
         "total": total,
         "driver_earnings": driver_earnings,
-        "profit": money(total - driver_earnings),
+        "profit": money(total - driver_earnings - tax),
         "vehicle_class": vehicle_class,
     }
 

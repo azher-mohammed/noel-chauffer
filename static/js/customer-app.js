@@ -44,6 +44,8 @@
     /* Blacklane-style hourly (owner decision 2026-11-20): the class
        the customer picked on the form for a By-the-hour ride. */
     hourlyClass: "sedan",
+    hourlyTaxRate: 0.08875,
+    hourlyTaxLabel: "New York City tax",
     classBooking: null,
     classPhone: "",
     /* Compulsory customer sign-in (owner decision 2026-11-22):
@@ -131,22 +133,23 @@
       if (el) el.textContent = "$" + (hourlyTotalCents(cls, h) / 100).toFixed(2);
     });
     var note = $("ca-hr-miles-note");
-    if (note) note.textContent = T("class.hourly_miles_note", "Includes " + (h * HOURLY_MILES_PER_HOUR) + " miles of travel (" + HOURLY_MILES_PER_HOUR + " miles per hour) — taxes and tolls included.", { miles: h * HOURLY_MILES_PER_HOUR, mph: HOURLY_MILES_PER_HOUR });
+    if (note) note.textContent = T("class.hourly_miles_note", "Includes " + (h * HOURLY_MILES_PER_HOUR) + " miles of travel (" + HOURLY_MILES_PER_HOUR + " miles per hour) — tolls included. Tax is shown separately below.", { miles: h * HOURLY_MILES_PER_HOUR, mph: HOURLY_MILES_PER_HOUR });
     paintHourlyBreakdown();
   }
-  /* Hourly price breakdown (owner decision 2026-11-21 ~18:56 EST:
-     every ride gets a breakdown, one-way and hourly). The hourly
-     rate is all-in — taxes and tolls are inside the per-hour rate —
-     so the breakdown is Base fare (hours x rate) + Total. */
+  /* Hourly price breakdown: owner order 2026-12-23 tax from the customer, separate line. New York City pickup = New York City tax 8.875%. Total unchanged: base + tax = total. */
   function paintHourlyBreakdown() {
     var box = $("ca-hourly-class-breakdown");
     if (!box) return;
     var h = parseInt($("ca-hours").value, 10);
     if (isNaN(h) || h < 2) h = 2;
     if (h > 24) h = 24;
-    var total = hourlyTotalCents(state.hourlyClass, h) / 100;
-    box.innerHTML = '<div class="breakdown-row"><span>' + T("class.base_fare", "Base fare") + '</span><span>' + esc(money(total)) + '</span></div>'
-      + '<div class="breakdown-row breakdown-total"><span>' + T("class.total", "Total") + '</span><span>' + esc(money(total)) + '</span></div>';
+    var totalCents = hourlyTotalCents(state.hourlyClass, h);
+    var rate = Number(state.hourlyTaxRate) || 0;
+    var baseCents = rate > 0 ? Math.round(totalCents / (1 + rate)) : totalCents;
+    var taxCents = totalCents - baseCents;
+    box.innerHTML = '<div class="breakdown-row"><span>' + T("class.base_fare", "Base fare") + '</span><span>' + esc(money(baseCents / 100)) + '</span></div>'
+      + '<div class="breakdown-row"><span>' + esc(state.hourlyTaxLabel || "Sales tax") + '</span><span>' + esc(money(taxCents / 100)) + '</span></div>'
+      + '<div class="breakdown-row breakdown-total"><span>' + T("class.total", "Total") + '</span><span>' + esc(money(totalCents / 100)) + '</span></div>';
   }
   function paintHourlyClassSelection() {
     ["sedan", "suv", "first"].forEach(function (cls) {
@@ -971,6 +974,11 @@
      its values kept; nothing was created, so nothing is cancelled. */
   function showHourlyClassStep(payload) {
     state.pendingPayload = payload;
+    fetch("/api/tax-rate?pickup=" + encodeURIComponent(payload.pickup || ""))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j.tax_rate != null) { state.hourlyTaxRate = Number(j.tax_rate); state.hourlyTaxLabel = j.tax_label || "Sales tax"; paintHourlyBreakdown(); }
+      }).catch(function () {});
     $("ca-hourly-class-trip-summary").textContent =
       T("form.by_hour", "By the hour") + " · " + payload.hours + T("class.hour_suffix", " hour(s)") + T("status.pickup_prefix", " · Pickup: ") + payload.pickup;
     $("ca-hourly-class-error").textContent = "";
@@ -1112,7 +1120,7 @@
     var rows = [[T("class.base_fare", "Base fare"), money(b.base)]];
     if (Number(b.airport_access) > 0) rows.push([T("class.airport_fee", "Airport access fee"), money(b.airport_access)]);
     if (Number(b.black_car_fee) > 0) rows.push([T("class.black_car_fee", "Black car fee"), money(b.black_car_fee)]);
-    if (Number(b.sales_tax) > 0) rows.push([T("class.sales_tax", "Sales tax"), money(b.sales_tax)]);
+    rows.push([b.tax_label || T("class.sales_tax", "Sales tax"), money(b.sales_tax || 0)]);
     if (Number(b.ny_congestion) > 0) rows.push([T("class.ny_congestion", "NY State congestion surcharge"), money(b.ny_congestion)]);
     if (Number(b.mta_congestion) > 0) rows.push([T("class.mta_congestion", "MTA congestion surcharge"), money(b.mta_congestion)]);
     if (Number(b.toll) > 0) rows.push([T("class.toll", "Toll"), money(b.toll)]);

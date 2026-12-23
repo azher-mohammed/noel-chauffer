@@ -3934,12 +3934,6 @@
   function derivedNotifications() {
     var items = [];
     var d = state.driver || {};
-    (state.offers || []).forEach(function (o) {
-      items.push({ title: "New ride request",
-        body: [o.pickup, o.dropoff].filter(Boolean).join(" → ") +
-          (o.date ? " · " + usDate(o.date) + (o.time ? " " + usTime(o.time) : "") : ""),
-        kind: "warn", screen: "rides" });
-    });
     (d.expired_docs || []).forEach(function (x) {
       items.push({ title: "Document expired",
         body: x.label + " expired " + usDate(x.expires_on) + ". Upload a new document to go online again.",
@@ -3950,10 +3944,6 @@
         body: x.label + " expires " + usDate(x.expires_on) + " (in " + x.days_left + " days).",
         kind: "warn", screen: "documents" });
     });
-    if (suspensionEnd()) {
-      items.push({ title: "Driver app paused",
-        body: "You will not get job offers until the pause lifts.", kind: "bad", screen: "home" });
-    }
     return items;
   }
   function notificationCard(n) {
@@ -3987,8 +3977,10 @@
         var list = Array.isArray(res.j) ? res.j : (res.j.notifications || []);
         var screenByType = { offers: "rides", pickup_reminder: "trip",
           document_expiring: "documents", document_expired: "documents",
-          support_reply: "support", payout_due: "earnings", payout_overdue: "earnings" };
-        state.notifications = list.map(function (n) {
+          payout_due: "earnings", payout_overdue: "earnings" };
+        state.notifications = list.filter(function (n) {
+          return String(n.type || "").indexOf("document_") === 0;
+        }).map(function (n) {
           return { title: n.title || n.heading || "Notification",
                    body: n.body || n.message || n.text || "",
                    kind: n.priority === "urgent" ? "bad" : (n.kind || n.level || "info"),

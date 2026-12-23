@@ -11512,8 +11512,9 @@ def driver_notifications():
     offers count, the next upcoming pickup (urgent within the
     1-hour reminder window), expired/expiring documents, documents
     the owner rejected in review, unpaid payout weeks due within
-    3 days or overdue, and owner replies on the driver's support
-    tickets. Urgent first, then newest. Earnings figures are the
+    3 days or overdue. Support chat replies are NOT alerts (owner
+    2026-12-23): they live only in the separate Support chat.
+    Urgent first, then newest. Earnings figures are the
     driver's own pay only."""
     driver, error = require_driver()
     if error:
@@ -11654,21 +11655,11 @@ def driver_notifications():
             "ride_count": len(members),
         })
 
-    # Owner replies on the driver's own support tickets.
-    replied = (DriverSupportTicket.query
-               .filter(DriverSupportTicket.driver_id == driver.id,
-                       DriverSupportTicket.reply_text.isnot(None))
-               .order_by(DriverSupportTicket.id.desc())
-               .limit(20).all())
-    for ticket in replied:
-        add("normal", ticket.replied_at or ticket.created_at, {
-            "id": f"support-reply-{ticket.id}",
-            "type": "support_reply",
-            "title": "Support reply",
-            "message": ticket.reply_text,
-            "ticket_id": ticket.id,
-            "category": ticket.category,
-        })
+    # Alerts = document expiry items only (owner 2026-12-23).
+    # Support chatting stays in the separate Help chat; offers,
+    # pickups and payouts keep their own screens/badges.
+    items = [item for item in items
+             if item[2].get("type", "").startswith("document_")]
 
     epoch = datetime.min.replace(tzinfo=timezone.utc)
     items.sort(key=lambda item: (item[0], -(item[1] or epoch).timestamp()))
@@ -11678,7 +11669,7 @@ def driver_notifications():
         "urgent_count": sum(1 for n in notifications
                             if n["priority"] == "urgent"),
         "offers_count": offers_count,
-        "support_reply_count": len(replied),
+        "support_reply_count": 0,
     })
 
 

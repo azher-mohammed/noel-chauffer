@@ -97,8 +97,8 @@
       <button type="button" data-screen="earnings"><span class="ico">&#9673;</span>Earnings</button>
       <button type="button" data-screen="history"><span class="ico">&#9776;</span>Ride History</button>
       <button type="button" data-screen="documents"><span class="ico">&#9782;</span>My Documents</button>
-      <button type="button" data-screen="notifications"><span class="ico">&#9834;</span>Notifications<span class="nav-badge hidden" id="badge-alerts"></span></button>
-      <button type="button" data-screen="support"><span class="ico">&#9993;</span>Support</button>
+      <button type="button" data-screen="notifications"><span class="ico">&#9834;</span>Alerts<span class="nav-badge hidden" id="badge-alerts"></span></button>
+      <button type="button" data-screen="support"><span class="ico">&#9993;</span>Help</button>
       <button type="button" data-screen="profile"><span class="ico">&#9684;</span>My Profile</button>
     </nav>
     <button class="btn-chat side-chat" type="button" data-chat-us>Chat with us</button>
@@ -116,8 +116,8 @@
       <button type="button" data-screen="history" role="menuitem">Ride History</button>
       <button type="button" data-screen="documents" role="menuitem">Documents</button>
       <button type="button" data-screen="earnings" role="menuitem">Earnings</button>
-      <button type="button" data-screen="notifications" role="menuitem">Notifications</button>
-      <button type="button" data-screen="support" role="menuitem">Support</button>
+      <button type="button" data-screen="notifications" role="menuitem">Alerts</button>
+      <button type="button" data-screen="support" role="menuitem">Help</button>
       <button type="button" data-screen="tax" role="menuitem">Tax info</button>
       <button type="button" data-screen="profile" role="menuitem">Profile</button>
     </div>
@@ -394,7 +394,7 @@
       <button class="btn-primary quick-btn" type="button" data-goto="rides">Ride requests</button>
       <button class="btn-primary quick-btn" type="button" data-goto="earnings">Earnings</button>
       <button class="btn-primary quick-btn" type="button" data-goto="documents">Documents</button>
-      <button class="btn-ghost quick-btn" type="button" data-goto="support">Support</button>
+      <button class="btn-ghost quick-btn" type="button" data-goto="support">Help</button>
       <button class="btn-chat quick-btn" type="button" data-chat-us>Chat with us</button>
     </div>
     <div class="section-title">New ride requests</div>
@@ -403,8 +403,8 @@
       <div class="big">✦</div>
       <p>No job offers right now.<br>New jobs will appear here when you are available.</p>
     </div>
-    <div class="section-title">Notifications</div>
-    <div id="home-notifications"><div class="empty-state"><p>No notifications right now.</p></div></div>
+    <div class="section-title">Alerts</div>
+    <div id="home-notifications"><div class="empty-state"><p>No alerts right now.</p></div></div>
   </section>
 
   <!-- ============ MY RIDES ============ -->
@@ -445,14 +445,15 @@
 
   <!-- ============ NOTIFICATIONS ============ -->
   <section class="screen hidden" id="screen-notifications">
-    <h2 class="page-title"><span class="gold-word">Notifications</span></h2>
+    <h2 class="page-title"><span class="gold-word">Alerts</span></h2>
+    <p class="mut">Document expiry alerts only. For chatting, tap Help.</p>
     <div id="notifications-list"></div>
-    <div class="empty-state hidden" id="notifications-empty"><div class="big">✦</div><p>No notifications right now.</p></div>
+    <div class="empty-state hidden" id="notifications-empty"><div class="big">✦</div><p>No alerts right now.</p></div>
   </section>
 
   <!-- ============ SUPPORT (chat, owner 2026-12-23) ============ -->
   <section class="screen hidden" id="screen-support">
-    <h2 class="page-title">Driver <span class="gold-word">Support</span></h2>
+    <h2 class="page-title"><span class="gold-word">Help</span></h2>
     <div class="portal-card support-chat-card">
       <div class="support-chat-head">
         <div class="support-avatar" aria-hidden="true">CR</div>

@@ -390,12 +390,14 @@ class DriverPortalV2Case(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         data = resp.get_json()
         types = {n["type"] for n in data["notifications"]}
-        self.assertTrue({"offers", "pickup_reminder", "document_expiring",
-                         "support_reply"} <= types, types)
-        self.assertTrue(types & {"payout_due", "payout_overdue"}, types)
+        # Alerts are document expiry items only: no support chat,
+        # offers, pickups or payouts in the feed.
+        self.assertIn("document_expiring", types)
+        self.assertTrue(all(t.startswith("document_") for t in types),
+                        types)
         self.assertEqual(data["offers_count"], 1)
-        self.assertEqual(data["support_reply_count"], 1)
-        self.assertGreaterEqual(data["urgent_count"], 1)
+        self.assertEqual(data["support_reply_count"], 0)
+        self.assertEqual(data["urgent_count"], 0)
         for note in data["notifications"]:
             for key in ("id", "type", "title", "message", "priority",
                         "created_at"):

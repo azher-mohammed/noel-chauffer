@@ -1020,7 +1020,11 @@
     return h + ":" + mi;
   }
 
-  /* ---------- Contact verification codes (2026-12-20) ---------- */
+  /* ---------- Email verification code (owner 2026-12-23) ----------
+     A 6-digit code is emailed to the customer, valid 5 minutes.
+     Typing the full code verifies it at once; the same button
+     then offers Resend code (30-second wait between sends, the
+     server also limits sends). SMS comes later. */
   function otpDestination(channel) {
     return $(channel === "email" ? "bk-email" : "bk-phone").value.trim();
   }
@@ -1033,17 +1037,47 @@
         if (!r.ok) throw new Error(j.error || "Something went wrong.");
         return j; }); });
   }
+  var otpResendTimer = null;
   function otpSend(channel) {
     var dest = otpDestination(channel);
-    if (!dest) { otpStatus(channel === "email" ?
-      "Enter your email first." : "Enter your phone number first."); return; }
+    if (!dest || (channel === "email" && dest.indexOf("@") < 0)) {
+      otpStatus(channel === "email" ?
+        "Enter your email first." : "Enter your phone number first.");
+      return;
+    }
+    var btn = $(channel === "email" ? "otp-email-send" : "otp-phone-send");
+    if (btn) btn.disabled = true;
     otpStatus("Sending code...");
     otpPost("/api/contact-otp/send", { channel: channel, destination: dest })
-      .then(function () {
-        otpStatus("Code sent. Enter it and tap View options.");
+      .then(function (j) {
+        var mins = j.expires_in_minutes || 5;
+        otpStatus(channel === "email" ?
+          "Code sent to your email. It is valid for " + mins +
+            " minutes — enter the 6-digit code." :
+          "Code sent. It is valid for " + mins + " minutes.");
         $(channel === "email" ? "otp-email-code" : "otp-phone-code").focus();
+        /* Resend code option: after a short wait the button
+           becomes Resend code so a fresh code can be asked for. */
+        if (btn) {
+          var wait = 30;
+          btn.textContent = "Resend code (" + wait + "s)";
+          clearInterval(otpResendTimer);
+          otpResendTimer = setInterval(function () {
+            wait -= 1;
+            if (wait <= 0) {
+              clearInterval(otpResendTimer);
+              btn.disabled = false;
+              btn.textContent = "Resend code";
+            } else {
+              btn.textContent = "Resend code (" + wait + "s)";
+            }
+          }, 1000);
+        }
       })
-      .catch(function (e) { otpStatus(e.message); });
+      .catch(function (e) {
+        otpStatus(e.message);
+        if (btn) { btn.disabled = false; btn.textContent = "Resend code"; }
+      });
   }
   function otpVerify(channel) {
     var dest = otpDestination(channel);
@@ -1057,6 +1091,7 @@
       .then(function (j) {
         state.otpTokens[channel] = j.verification_token;
         state.otpDestinations[channel] = dest;
+        otpStatus(channel === "email" ? "Email verified." : "Phone verified.");
         return true;
       })
       .catch(function (e) { otpStatus(e.message); return false; });
@@ -1066,9 +1101,29 @@
       state.otpRequired = cfg.required_channels || [];
       if (!state.otpRequired.length) return;
       show($("otp-verify"));
-      if (state.otpRequired.indexOf("phone") < 0) hide($("otp-phone-row"));
+      if (state.otpRequired.indexOf("email") < 0) hide($("otp-email-row"));
+      if (state.otpRequired.indexOf("phone") >= 0) show($("otp-phone-row"));
     }).catch(function () { /* verification UI stays hidden */ });
+  $("otp-email-send").addEventListener("click", function () { otpSend("email"); });
   $("otp-phone-send").addEventListener("click", function () { otpSend("phone"); });
+  /* Typing the full 6-digit code verifies it right away. */
+  ["email", "phone"].forEach(function (channel) {
+    var input = $(channel === "email" ? "otp-email-code" : "otp-phone-code");
+    if (!input) return;
+    input.addEventListener("input", function () {
+      input.value = input.value.replace(/\D/g, "").slice(0, 6);
+      if (input.value.length === 6) otpVerify(channel);
+    });
+  });
+  /* Changing the email after verifying means verifying again. */
+  $("bk-email").addEventListener("input", function () {
+    if (state.otpDestinations.email &&
+        state.otpDestinations.email !== otpDestination("email")) {
+      delete state.otpTokens.email;
+      delete state.otpDestinations.email;
+      otpStatus("Email changed — please send a new code.");
+    }
+  });
 
   /* ---------- Create a booking ---------- */
   $("booking-form").addEventListener("submit", function (e) {

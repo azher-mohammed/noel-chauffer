@@ -6244,19 +6244,19 @@ def _send_payment_confirmation_email(booking, test=False):
 
 
 # ------------------------------------------------ contact OTP (2026-12-20)
-# Customer email + phone verification. Email codes go through the
-# existing Resend sender (free tier). Phone codes go through Twilio
-# once the owner adds credentials to Render (sms_sender.py); until
-# then the phone channel reports not-configured and is NOT required,
-# so bookings never break waiting on a paid signup. Which channels
-# are required is REQUIRE_CONTACT_OTP (comma list, default "phone";
-# owner 2026-12-20: SMS only, no email code);
-# a channel is only ever required when its sender is configured.
-# Enforcement applies to clients that opt in with
+# Customer email verification (owner order 2026-12-23: email code
+# now, SMS later). A 6-digit code is emailed through the existing
+# Resend sender and is valid for 5 minutes only. Phone codes go
+# through Twilio once the owner adds credentials to Render
+# (sms_sender.py); until then the phone channel is NOT required.
+# Which channels are required is REQUIRE_CONTACT_OTP (comma list,
+# default "email"); a channel is only ever required when its
+# sender is configured, so bookings never break waiting on a
+# paid signup. Enforcement applies to clients that opt in with
 # contact_verification_required=true (the website does; the current
 # customer app build does not yet, so it keeps booking until its
 # next build carries the code screens).
-OTP_EXPIRY_MINUTES = 10
+OTP_EXPIRY_MINUTES = 5
 OTP_MAX_ATTEMPTS = 5
 OTP_SEND_LIMIT = 3          # per destination per 10 minutes
 OTP_TOKEN_MINUTES = 60
@@ -6264,7 +6264,14 @@ OTP_TOKEN_MINUTES = 60
 
 def _otp_required_channels():
     wanted = [c.strip() for c in
-              os.environ.get("REQUIRE_CONTACT_OTP", "phone").split(",")]
+              os.environ.get("REQUIRE_CONTACT_OTP", "email").split(",")]
+    # Owner order 2026-12-23 replaced the old SMS-only setting with
+    # email verification (SMS later). A stale "phone" value left in
+    # the hosting environment from before that order therefore
+    # means email now; set REQUIRE_CONTACT_OTP explicitly to
+    # "phone" again only once SMS is live and wanted.
+    if wanted == ["phone"] and not sms_is_configured():
+        wanted = ["email"]
     configured = {"email": email_is_configured(),
                   "phone": sms_is_configured()}
     return [c for c in wanted if configured.get(c)]
@@ -6322,8 +6329,8 @@ def contact_otp_config():
 def contact_otp_send():
     data = request.get_json(silent=True) or {}
     channel = str(data.get("channel") or "").strip().lower()
-    if channel != "phone":
-        return err("Only phone verification is available.")
+    if channel not in ("email", "phone"):
+        return err("Unknown verification channel.")
     destination = _otp_destination(channel, data.get("destination"))
     if not destination:
         return err("Please enter a valid email address." if channel == "email"
@@ -6363,8 +6370,8 @@ def contact_otp_send():
 def contact_otp_verify():
     data = request.get_json(silent=True) or {}
     channel = str(data.get("channel") or "").strip().lower()
-    if channel != "phone":
-        return err("Only phone verification is available.")
+    if channel not in ("email", "phone"):
+        return err("Unknown verification channel.")
     destination = _otp_destination(channel, data.get("destination"))
     code = str(data.get("code") or "").strip()
     if not destination or not code:

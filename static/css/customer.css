@@ -1380,9 +1380,11 @@ html[dir="rtl"] .noel-lang-search { text-align: right; }
 #support-chat-panel .welcome-chauffer { color:#b8860b; font-weight:800; }
 @keyframes support-welcome-slide { from { transform:translateX(0); } to { transform:translateX(-100%); } }
 
-/* Airport pickup choice (owner order 2026-12-23): Inside / Curbside */
+/* Airport pickup choice (owner order 2026-12-23): Inside / Curbside.
+   No white box (owner 2026-12-23): transparent, same as the dark
+   booking-card background behind it; white text stays readable. */
 .pickup-type-options { display:flex; gap:10px; flex-wrap:wrap; }
-.pickup-type-option { flex:1 1 200px; text-align:left; padding:12px 14px; border:1px solid #d8d2c4; border-radius:12px; background:#fff; color:#17202a; cursor:pointer; font:inherit; }
-.pickup-type-option b { display:block; font-size:16px; margin-bottom:4px; }
-.pickup-type-option span { display:block; font-size:13.5px; color:#5a6470; line-height:1.4; }
-.pickup-type-option.selected { border-color:#b8860b; box-shadow:inset 0 0 0 1px #b8860b; background:#fffaf0; }
+.pickup-type-option { flex:1 1 200px; text-align:left; padding:12px 14px; border:1px solid rgba(255,255,255,0.45); border-radius:12px; background:transparent; color:#fff; cursor:pointer; font:inherit; }
+.pickup-type-option b { display:block; font-size:16px; margin-bottom:4px; color:#fff; }
+.pickup-type-option span { display:block; font-size:13.5px; color:rgba(255,255,255,0.8); line-height:1.4; }
+.pickup-type-option.selected { border-color:#c9a227; box-shadow:inset 0 0 0 1px #c9a227; background:transparent; }

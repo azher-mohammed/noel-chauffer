@@ -445,8 +445,8 @@
       <!-- ============ SUPPORT ============ -->
       <section class="tab-panel hidden" id="tab-support" data-panel="support" aria-label="Support">
         <div class="page-head"><div>
-          <h1>Customer <span class="gold">support</span></h1>
-          <div class="sub">Typed messages from the 'Chat with us' box on the website — sent before booking, no booking needed. Flagged messages mention a problem or a lost item and need your attention first.</div>
+          <h1>Support <span class="gold">chat</span></h1>
+          <div class="sub">Chat with customers and drivers. Clara Reed answers first, then you can open any thread and reply yourself.</div>
         </div></div>
 
         <div class="card" id="owner-chatbot-card">
@@ -462,14 +462,24 @@
         <div class="toolbar">
           <div class="chips" id="support-chips">
             <button type="button" class="chip active" data-support-filter="all">All</button>
+            <button type="button" class="chip" data-support-filter="customer">Customer</button>
+            <button type="button" class="chip" data-support-filter="driver">Driver</button>
             <button type="button" class="chip" data-support-filter="unread">Unread</button>
-            <button type="button" class="chip" data-support-filter="flagged">Flagged</button>
-            <button type="button" class="chip" data-support-filter="lost">Lost items</button>
           </div>
         </div>
 
         <div class="card"><div class="feed" id="support-feed"><div class="empty">Loading…</div></div></div>
-        <p class="section-note">Replies are stored with the message. These chat messages carry no customer contact details, so a reply cannot be sent to the customer from here.</p>
+        <div class="card hidden" id="support-thread-card">
+          <h2 class="section-title" style="margin-top:0" id="support-thread-title">Chat</h2>
+          <div id="support-thread-messages" style="display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow:auto"></div>
+          <div class="reply-box" style="margin-top:12px">
+            <textarea id="support-thread-input" aria-label="Reply in this chat" placeholder="Write your reply…"></textarea>
+            <div class="feed-actions" style="margin:0">
+              <button type="button" class="btn sm" id="support-thread-send">Send reply</button>
+              <span class="reply-note" id="support-thread-result"></span>
+            </div>
+          </div>
+        </div>
 
         <h2 class="section-title">Messages outbox</h2>
         <p class="section-note">Outbox — messages are recorded here. Email rows show Sent once delivered, otherwise Queued.</p>

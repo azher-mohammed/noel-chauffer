@@ -2910,6 +2910,25 @@ class DriverSupportTicket(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
 
+class SupportChatMessage(db.Model):
+    """One bubble in an owner-visible support thread (owner order
+    2026-12-23: owner can chat with customer/driver, Clara answers
+    first). thread_key: c-<uuid> customer, c-legacy-<id> old customer
+    message, d-<driver_id> driver. sender: customer|driver|clara|owner.
+    source_key is unique so backfill never duplicates a bubble."""
+    __tablename__ = "support_chat_messages"
+    id = db.Column(db.Integer, primary_key=True)
+    thread_key = db.Column(db.String(80), nullable=False, index=True)
+    audience = db.Column(db.String(20), nullable=False, default="customer")
+    sender = db.Column(db.String(20), nullable=False)
+    text = db.Column(db.Text, nullable=False)
+    title = db.Column(db.String(160), nullable=False, default="")
+    flagged = db.Column(db.Boolean, nullable=False, default=False)
+    source_key = db.Column(db.String(80), nullable=True, unique=True)
+    read_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
 class OwnerDismissedNotification(db.Model):
     """One owner notification/alert the owner deleted from the
     dashboard (owner decision 2026-12-22: 🗑 button on each alert
@@ -2974,6 +2993,7 @@ def _ensure_support_schema():
 
     SupportMessage.__table__.create(bind=db.engine, checkfirst=True)
     DriverSupportTicket.__table__.create(bind=db.engine, checkfirst=True)
+    SupportChatMessage.__table__.create(bind=db.engine, checkfirst=True)
     cols = {c["name"] for c in _sa_inspect(db.engine).get_columns("support_messages")}
     adds = {
         "text": "ALTER TABLE support_messages ADD COLUMN text TEXT",
@@ -2989,6 +3009,77 @@ def _ensure_support_schema():
             with db.engine.begin() as conn:
                 conn.execute(_sa_text(ddl))
     db.session.remove()
+
+
+def _chat_add(thread_key, audience, sender, text, title="", flagged=False,
+              source_key=None, created_at=None, read_at=None):
+    """Add one support-thread bubble (idempotent on source_key).
+    Caller commits. Returns the row or None if already present."""
+    if source_key and SupportChatMessage.query.filter_by(
+            source_key=source_key).first():
+        return None
+    row = SupportChatMessage(
+        thread_key=thread_key, audience=audience, sender=sender,
+        text=(text or "")[:4000], title=(title or "")[:160],
+        flagged=bool(flagged), source_key=source_key,
+        created_at=created_at or utcnow(), read_at=read_at)
+    db.session.add(row)
+    return row
+
+
+def _backfill_chat_threads():
+    """Mirror existing customer messages + driver tickets into
+    threads so the owner sees old conversations too. Idempotent."""
+    try:
+        _ensure_support_schema()
+        for m in SupportMessage.query.order_by(SupportMessage.id).limit(500).all():
+            text = m.text or ""
+            audience = "driver" if text.startswith("[Driver]") else "customer"
+            clean = text.split("] ", 1)[1] if text.startswith("[") and "] " in text else text
+            key = f"c-legacy-{m.id}"
+            _chat_add(key, audience, audience, clean,
+                      title="Customer" if audience == "customer" else "Driver",
+                      flagged=m.flagged, source_key=f"sm-{m.id}",
+                      created_at=m.created_at, read_at=m.read_at)
+            if m.reply_text:
+                _chat_add(key, audience, "owner", m.reply_text,
+                          source_key=f"sm-reply-{m.id}",
+                          created_at=m.replied_at or m.created_at,
+                          read_at=m.replied_at or m.created_at)
+        for t in DriverSupportTicket.query.order_by(DriverSupportTicket.id).limit(500).all():
+            key = f"d-{t.driver_id}"
+            _chat_add(key, "driver", "driver", t.message,
+                      title=t.driver_name or "Driver", flagged=t.flagged,
+                      source_key=f"dt-{t.id}", created_at=t.created_at,
+                      read_at=t.read_at)
+            if t.reply_text:
+                _chat_add(key, "driver", "clara", t.reply_text,
+                          title=t.driver_name or "Driver",
+                          source_key=f"dt-reply-{t.id}",
+                          created_at=t.replied_at or t.created_at,
+                          read_at=t.replied_at or t.created_at)
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        log.warning("chat thread backfill failed: %s", exc)
+
+
+def _chat_thread_row(thread_key, rows):
+    rows = sorted(rows, key=lambda r: (r.created_at or utcnow(), r.id))
+    last = rows[-1]
+    title = next((r.title for r in reversed(rows) if r.title), "")
+    if not title:
+        title = "Driver" if last.audience == "driver" else "Customer"
+    return {
+        "thread_key": thread_key, "audience": last.audience,
+        "title": title, "last_text": last.text,
+        "last_sender": last.sender, "last_at": iso(last.created_at),
+        "unread": sum(1 for r in rows if r.sender in ("customer", "driver")
+                      and r.read_at is None),
+        "flagged": any(r.flagged for r in rows),
+        "messages": [{"id": r.id, "sender": r.sender, "text": r.text,
+                      "created_at": iso(r.created_at)} for r in rows],
+    }
 
 with app.app_context():
     db.create_all()
@@ -8378,24 +8469,54 @@ def support_chat():
     flagged = _support_flagged(text) or any(
         w in text.lower() for w in ("cancel", "change", "edit", "refund"))
     message_id = None
+    thread_key = str(data.get("thread_key") or "").strip()
+    if not re.fullmatch(r"c-[A-Za-z0-9-]{8,64}", thread_key):
+        thread_key = "c-" + uuid.uuid4().hex
     try:
         _ensure_support_schema()
         stored = f"[{audience.capitalize()}] {text}"[:500]
         message = SupportMessage(text=stored, flagged=flagged,
                                  category=_support_category(text, flagged))
         db.session.add(message)
-        db.session.commit()
+        db.session.flush()
         message_id = message.id
+        # Clara answers first, in the same thread the owner can open
+        # and reply in (owner order 2026-12-23).
+        _chat_add(thread_key, audience, audience, text,
+                  title="Customer" if audience == "customer" else "Driver",
+                  flagged=flagged, source_key=f"sm-{message.id}")
+        _chat_add(thread_key, audience, "clara", answer,
+                  source_key=f"clara-{message.id}",
+                  read_at=utcnow())
+        db.session.commit()
     except Exception as exc:  # answer must never fail on storage
         db.session.rollback()
         log.warning("support-chat store failed: %s", exc)
     return jsonify({
         "answer": answer,
         "audience": audience,
+        "thread_key": thread_key,
         "booking_number": (booking.booking_code if booking else None),
         "status": (booking.status if booking else None),
         "message_id": message_id,
     }), 200
+
+
+@app.route("/api/support-chat/thread/<thread_key>", methods=["GET"])
+def support_chat_thread(thread_key):
+    """Customer polls her own thread (key is an unguessable uuid the
+    browser keeps) to see Clara + owner replies."""
+    if not re.fullmatch(r"c-[A-Za-z0-9-]{8,64}", thread_key or ""):
+        return err("thread not found", 404)
+    try:
+        _ensure_support_schema()
+        rows = (SupportChatMessage.query.filter_by(thread_key=thread_key)
+                .order_by(SupportChatMessage.id).limit(200).all())
+    except Exception:
+        db.session.rollback(); rows = []
+    return jsonify({"thread_key": thread_key, "messages": [
+        {"id": r.id, "sender": r.sender, "text": r.text,
+         "created_at": iso(r.created_at)} for r in rows]}), 200
 
 
 @app.route("/api/support-lead", methods=["POST"])
@@ -11204,7 +11325,15 @@ def driver_support_list():
                .filter_by(driver_id=driver.id)
                .order_by(DriverSupportTicket.id.desc())
                .limit(100).all())
-    return jsonify({"tickets": [_driver_support_row(t) for t in tickets]})
+    _backfill_chat_threads()
+    rows = (SupportChatMessage.query.filter_by(thread_key=f"d-{driver.id}")
+            .order_by(SupportChatMessage.id).limit(200).all())
+    return jsonify({"tickets": [_driver_support_row(t) for t in tickets],
+                    "thread_key": f"d-{driver.id}",
+                    "messages": [{"id": r.id, "sender": r.sender,
+                                  "text": r.text,
+                                  "created_at": iso(r.created_at)}
+                                 for r in rows]})
 
 
 @app.route("/api/drivers/me/emergency", methods=["POST"])
@@ -13930,6 +14059,79 @@ def owner_support_message_reply(message_id):
     })
 
 
+@app.route("/api/owner/support-threads", methods=["GET"])
+def owner_support_threads():
+    """All customer + driver chat threads for the owner, newest
+    first, with full bubbles. Clara's automatic answer is already
+    in each thread; the owner replies in the same thread."""
+    error = require_owner()
+    if error:
+        return error
+    _auto_reply_open_driver_tickets()
+    _backfill_chat_threads()
+    rows = (SupportChatMessage.query
+            .order_by(SupportChatMessage.id.desc()).limit(2000).all())
+    grouped = {}
+    for r in rows:
+        grouped.setdefault(r.thread_key, []).append(r)
+    threads = [_chat_thread_row(k, v) for k, v in grouped.items()]
+    threads.sort(key=lambda t: t["last_at"] or "", reverse=True)
+    return jsonify({"threads": threads[:200]})
+
+
+@app.route("/api/owner/support-threads/<thread_key>/reply", methods=["POST"])
+def owner_support_thread_reply(thread_key):
+    """Owner replies inside a customer/driver thread. Driver sees
+    it in his support list; customer sees it in Talk to Support
+    (her browser polls the thread)."""
+    error = require_owner()
+    if error:
+        return error
+    data = request.get_json(silent=True) or {}
+    text = data.get("text")
+    if not isinstance(text, str) or not text.strip():
+        return err("text is required.")
+    _backfill_chat_threads()
+    rows = SupportChatMessage.query.filter_by(thread_key=thread_key).all()
+    if not rows:
+        return err("Thread not found.", 404)
+    audience = rows[0].audience
+    title = next((r.title for r in rows if r.title), "")
+    now = utcnow()
+    _chat_add(thread_key, audience, "owner", text.strip(), title=title,
+              read_at=now)
+    for r in rows:
+        if r.read_at is None:
+            r.read_at = now
+    # Keep legacy records in step.
+    if thread_key.startswith("d-"):
+        try:
+            driver_id = int(thread_key[2:])
+        except ValueError:
+            driver_id = None
+        if driver_id:
+            ticket = (DriverSupportTicket.query.filter_by(driver_id=driver_id)
+                      .order_by(DriverSupportTicket.id.desc()).first())
+            if ticket:
+                ticket.reply_text = text.strip()[:4000]
+                ticket.replied_at = now
+                ticket.read_at = now
+                ticket.status = "replied"
+    elif thread_key.startswith("c-legacy-"):
+        try:
+            message = db.session.get(SupportMessage, int(thread_key[9:]))
+        except ValueError:
+            message = None
+        if message:
+            message.reply_text = text.strip()
+            message.replied_at = now
+            message.read_at = now
+    db.session.commit()
+    rows = SupportChatMessage.query.filter_by(thread_key=thread_key).all()
+    return jsonify({"ok": True, "delivered": True,
+                    "thread": _chat_thread_row(thread_key, rows)})
+
+
 @app.route("/api/owner/driver-support", methods=["GET"])
 def owner_driver_support():
     """Driver support tickets for the owner (driver portal redesign
@@ -13982,6 +14184,10 @@ def owner_driver_support_reply(ticket_id):
     ticket.replied_at = now
     ticket.read_at = now
     ticket.status = "replied"
+    _backfill_chat_threads()
+    _chat_add(f"d-{ticket.driver_id}", "driver", "owner",
+              text.strip(), title=ticket.driver_name or "Driver",
+              read_at=now)
     db.session.commit()
     return jsonify({"ok": True, "delivered": True,
                     "ticket": _driver_support_row(ticket, owner=True)})
@@ -14138,6 +14344,8 @@ def owner_notifications():
     except Exception:
         db.session.rollback(); unread = []
     for m in unread:
+        _bubble = SupportChatMessage.query.filter_by(
+            source_key=f"sm-{m.id}").first()
         add("urgent" if m.flagged else "normal", m.created_at, {
             "id": f"support-{m.id}",
             "type": "support_flagged" if m.flagged else "support_unread",
@@ -14145,6 +14353,8 @@ def owner_notifications():
                       else "Unread support message"),
             "message": m.text,
             "support_message_id": m.id,
+            "thread_key": (_bubble.thread_key if _bubble
+                           else f"c-legacy-{m.id}"),
         })
 
     # Unread driver support tickets (portal redesign 2026-12-10):
@@ -14168,6 +14378,7 @@ def owner_notifications():
             "message": f"{name}: {t.message}",
             "driver_id": t.driver_id,
             "ticket_id": t.id,
+            "thread_key": f"d-{t.driver_id}",
             "category": t.category,
             "booking_id": t.booking_id,
         })

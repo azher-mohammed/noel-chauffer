@@ -2623,10 +2623,35 @@
     } catch (e) { /* voice is optional */ }
   }
 
+  /* Support thread (owner 2026-12-23): Clara answers first, owner
+     can reply in the same thread; browser keeps the thread key and
+     polls for owner replies while the panel is open. */
+  var seenOwnerMsgIds = {};
+  function supportThreadKey() {
+    try { return localStorage.getItem("noel-support-thread") || ""; }
+    catch (e) { return ""; }
+  }
+  function pollOwnerReplies() {
+    var key = supportThreadKey();
+    if (!key || chatPanel.classList.contains("hidden")) return;
+    fetch("/api/support-chat/thread/" + encodeURIComponent(key))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        (j.messages || []).forEach(function (m) {
+          if (m.sender === "owner" && !seenOwnerMsgIds[m.id]) {
+            seenOwnerMsgIds[m.id] = true;
+            addMsg("bot", m.text);
+          }
+        });
+      }).catch(function () {});
+  }
+  setInterval(pollOwnerReplies, 8000);
+
   function openChat() {
     show(chatPanel);
     chatOpened = true; /* Clara stays silent until customer writes (owner 2026-12-22) */
     $("support-chat-input").focus();
+    pollOwnerReplies();
   }
   function closeChat() { hide(chatPanel); }
   function addMsg(who, text) {
@@ -2960,9 +2985,14 @@
     fetch("/api/support-chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: q, audience: supportAudience, booking_id: state.bookingId || null })
+      body: JSON.stringify({ text: q, audience: supportAudience, booking_id: state.bookingId || null, thread_key: supportThreadKey() })
     }).then(function (r) { return r.json(); })
-      .then(function (j) { var a = (j && j.answer) || answer(q); addMsg("bot", firstMsg ? "Hi, I am Clara Reed. " + a : a); })
+      .then(function (j) {
+        if (j && j.thread_key) {
+          try { localStorage.setItem("noel-support-thread", j.thread_key); } catch (e) {}
+        }
+        var a = (j && j.answer) || answer(q); addMsg("bot", firstMsg ? "Hi, I am Clara Reed. " + a : a);
+      })
       .catch(function () { addMsg("bot", firstMsg ? "Hi, I am Clara Reed. " + answer(q) : answer(q)); });
   }
   /* Typed messages also reach the owner (owner dashboard, "Support

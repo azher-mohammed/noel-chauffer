@@ -1670,6 +1670,18 @@
       'aria-label="Delete this alert" title="Delete">🗑</button>';
   }
   document.addEventListener("click", function (ev) {
+    var threadEl = ev.target.closest
+      ? ev.target.closest("[data-open-thread]") : null;
+    if (threadEl && !(ev.target.closest &&
+        ev.target.closest("[data-delete-notification]"))) {
+      showTab("support");
+      loadSupportMessages();
+      setTimeout(function () {
+        if (window.openSupportThread)
+          window.openSupportThread(threadEl.getAttribute("data-open-thread"));
+      }, 600);
+      return;
+    }
     var btn = ev.target.closest
       ? ev.target.closest("[data-delete-notification]") : null;
     if (!btn) return;
@@ -1735,7 +1747,8 @@
           var urgentItem = p === "urgent" || p === "high";
           var title = n.title || n.message || n.type || "Notification";
           var detail = n.title ? (n.message || "") : "";
-          return '<div class="feed-item">' +
+          return '<div class="feed-item"' +
+            (n.thread_key ? ' data-open-thread="' + esc(String(n.thread_key)) + '" style="cursor:pointer" title="Open chat"' : "") + '>' +
             '<div class="feed-ico' + (urgentItem ? " urgent" : p === "normal" ? "" : " warn") + '">' +
               esc(notificationIcon(n.type, p)) + "</div>" +
             '<div class="grow">' +
@@ -1802,138 +1815,122 @@
       .catch(function () { $("outbox-feed").innerHTML = '<div class="empty">Could not load the outbox.</div>'; });
   }
 
-  /* ---------- Support messages ----------
-     Filters: All / Unread / Flagged / Lost items. Mark-read and a
-     reply box per message; replies are stored with the message —
-     chat messages carry no customer contact details, so nothing is
-     delivered to the customer (the server says so in its note). */
-  var supportMessages = [];
+  /* ---------- Support chat threads (owner 2026-12-23) ----------
+     Customer + driver threads; Clara answers first, owner opens a
+     thread and replies in the same conversation. */
+  var supportThreads = [];
   var supportFilter = "all";
+  var openThreadKey = null;
 
-  function isLostItem(m) {
-    var cat = String(m.category || "").toLowerCase();
-    if (cat.indexOf("lost") !== -1) return true;
-    return /\b(lost|forgot|left behind|left my|left in)\b/i.test(String(m.text || ""));
+  function senderLabel(sender) {
+    if (sender === "clara") return "Clara Reed";
+    if (sender === "owner") return "You";
+    if (sender === "driver") return "Driver";
+    return "Customer";
   }
 
   function loadSupportMessages() {
-    api("/api/owner/support-messages")
+    api("/api/owner/support-threads")
       .then(function (res) {
         if (!res.ok) throw new Error("support");
-        supportMessages = asList(res.j, "messages");
-        attention.support = supportMessages.filter(function (m) { return !!m.flagged; }).length;
-        var unread = supportMessages.filter(function (m) { return !m.read; }).length;
+        supportThreads = asList(res.j, "threads");
+        attention.support = supportThreads.filter(function (t) { return !!t.flagged; }).length;
+        var unread = supportThreads.reduce(function (n, t) { return n + (t.unread || 0); }, 0);
         setBadge(["nav-support-badge", "bottom-support-badge"], unread);
         renderAttention();
         renderSupportMessages();
+        if (openThreadKey) openSupportThread(openThreadKey, true);
       })
       .catch(function () {
-        $("support-feed").innerHTML = '<div class="empty">Could not load support messages.</div>';
+        $("support-feed").innerHTML = '<div class="empty">Could not load support chat.</div>';
       });
   }
 
   function renderSupportMessages() {
     var feed = $("support-feed");
-    var list = supportMessages.filter(function (m) {
-      if (supportFilter === "unread") return !m.read;
-      if (supportFilter === "flagged") return !!m.flagged;
-      if (supportFilter === "lost") return isLostItem(m);
+    var list = supportThreads.filter(function (t) {
+      if (supportFilter === "unread") return (t.unread || 0) > 0;
+      if (supportFilter === "customer" || supportFilter === "driver")
+        return t.audience === supportFilter;
       return true;
     });
     if (!list.length) {
-      feed.innerHTML = '<div class="empty">' +
-        (supportMessages.length
-          ? "No messages in this filter."
-          : "No support messages yet.") + "</div>";
+      feed.innerHTML = '<div class="empty">No chats here yet.</div>';
       return;
     }
     feed.innerHTML = "";
-    list.forEach(function (m) {
-      var item = document.createElement("div");
+    list.forEach(function (t) {
+      var item = document.createElement("button");
+      item.type = "button";
       item.className = "feed-item";
-      var tags = [];
-      if (m.flagged) tags.push('<span class="pill cancelled">Flagged</span>');
-      if (isLostItem(m)) tags.push('<span class="pill offered">Lost item</span>');
-      if (!m.read) tags.push('<span class="pill active">Unread</span>');
-      if (m.category && !isLostItem(m)) {
-        tags.push('<span class="pill">' + esc(String(m.category).replace(/_/g, " ")) + "</span>");
-      }
+      item.style.cssText = "width:100%;text-align:left;cursor:pointer;background:none;border:none;color:inherit;font:inherit";
       item.innerHTML =
-        '<div class="feed-ico' + (m.flagged ? " urgent" : "") + '">✉</div>' +
+        '<div class="feed-ico' + (t.flagged ? " urgent" : "") + '">✉</div>' +
         '<div class="grow">' +
-          (tags.length ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">' +
-            tags.join("") + "</div>" : "") +
-          '<div class="body">' + esc(m.text || "") + "</div>" +
-          (m.reply_text
-            ? '<div class="stored-reply"><span class="small">Your stored reply' +
-              (m.replied_at ? " · " + esc(fmtWhen(m.replied_at)) : "") + "</span><br>" +
-              esc(m.reply_text) + "</div>"
-            : "") +
-          '<div class="feed-actions">' +
-            (!m.read ? '<button type="button" class="btn ghost sm mark-read-btn">Mark read</button>' : "") +
-            '<button type="button" class="btn sm reply-toggle-btn">Reply</button>' +
+          '<div class="t">' + esc(t.title || (t.audience === "driver" ? "Driver" : "Customer")) +
+            ' <span class="pill">' + esc(t.audience) + "</span>" +
+            ((t.unread || 0) ? ' <span class="pill active">' + t.unread + " unread</span>" : "") +
           "</div>" +
-          '<div class="reply-box hidden">' +
-            '<textarea aria-label="Reply to this support message" placeholder="Write your reply…"></textarea>' +
-            '<div class="reply-note">Stored with the message only — this chat carries no customer ' +
-            "contact details, so the reply cannot be delivered to the customer.</div>" +
-            '<div class="feed-actions" style="margin:0">' +
-              '<button type="button" class="btn sm send-reply-btn">Save reply</button>' +
-              '<span class="reply-note reply-result"></span>' +
-            "</div>" +
-          "</div>" +
+          '<div class="d">' + esc(senderLabel(t.last_sender)) + ": " + esc(t.last_text || "") + "</div>" +
         "</div>" +
-        "<time>" + esc(fmtWhen(m.created_at)) + "</time>";
-
-      var readBtn = item.querySelector(".mark-read-btn");
-      if (readBtn) {
-        readBtn.addEventListener("click", function () {
-          readBtn.disabled = true;
-          api("/api/owner/support-messages/" + encodeURIComponent(m.id) + "/read",
-              { method: "POST", body: {} })
-            .then(function (res) {
-              if (res.ok) { loadSupportMessages(); loadNotifications(); }
-              else { readBtn.disabled = false; toast("Could not mark that message read."); }
-            })
-            .catch(function () {
-              readBtn.disabled = false;
-              toast("Could not mark that message read.");
-            });
-        });
-      }
-      var replyBox = item.querySelector(".reply-box");
-      item.querySelector(".reply-toggle-btn").addEventListener("click", function () {
-        replyBox.classList.toggle("hidden");
-        if (!replyBox.classList.contains("hidden")) {
-          replyBox.querySelector("textarea").focus();
-        }
-      });
-      item.querySelector(".send-reply-btn").addEventListener("click", function () {
-        var text = replyBox.querySelector("textarea").value.trim();
-        var result = replyBox.querySelector(".reply-result");
-        if (!text) { result.textContent = "Write a reply first."; return; }
-        var btn = item.querySelector(".send-reply-btn");
-        btn.disabled = true;
-        api("/api/owner/support-messages/" + encodeURIComponent(m.id) + "/reply",
-            { body: { text: text } })
-          .then(function (res) {
-            btn.disabled = false;
-            if (res.ok) {
-              var note = (res.j && res.j.note) ||
-                "Reply stored. No customer contact on file, so it was not delivered.";
-              toast(note);
-              loadSupportMessages();
-              loadNotifications();
-            } else {
-              result.textContent = (res.j && res.j.error) || "Could not save the reply.";
-            }
-          })
-          .catch(function () {
-            btn.disabled = false;
-            result.textContent = "Could not save the reply.";
-          });
-      });
+        "<time>" + esc(fmtWhen(t.last_at)) + "</time>";
+      item.addEventListener("click", function () { openSupportThread(t.thread_key); });
       feed.appendChild(item);
+    });
+  }
+
+  function openSupportThread(threadKey, keepScroll) {
+    var t = null;
+    supportThreads.forEach(function (x) { if (x.thread_key === threadKey) t = x; });
+    if (!t) return;
+    openThreadKey = threadKey;
+    var card = $("support-thread-card");
+    card.classList.remove("hidden");
+    $("support-thread-title").textContent =
+      (t.title || "Chat") + " · " + t.audience;
+    var box = $("support-thread-messages");
+    box.innerHTML = (t.messages || []).map(function (m) {
+      var mine = m.sender === "owner";
+      var clara = m.sender === "clara";
+      return '<div style="align-self:' + (mine ? "flex-end" : "flex-start") +
+        ';max-width:85%;padding:8px 12px;border-radius:14px;' +
+        (mine ? "background:#c9a227;color:#111" :
+          clara ? "background:#2a2a2a;color:#e8d9a0" :
+                  "background:#1c1c1c;color:#fff;border:1px solid #444") + '">' +
+        '<div style="font-size:11px;opacity:.75">' + esc(senderLabel(m.sender)) +
+          " · " + esc(fmtWhen(m.created_at)) + "</div>" +
+        '<div style="white-space:pre-wrap">' + esc(m.text || "") + "</div></div>";
+    }).join("");
+    box.scrollTop = box.scrollHeight;
+    if (!keepScroll) card.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  window.openSupportThread = openSupportThread;
+
+  var threadSend = $("support-thread-send");
+  if (threadSend) {
+    threadSend.addEventListener("click", function () {
+      var text = $("support-thread-input").value.trim();
+      var result = $("support-thread-result");
+      if (!openThreadKey) { result.textContent = "Open a chat first."; return; }
+      if (!text) { result.textContent = "Write a reply first."; return; }
+      threadSend.disabled = true;
+      api("/api/owner/support-threads/" + encodeURIComponent(openThreadKey) + "/reply",
+          { body: { text: text } })
+        .then(function (res) {
+          threadSend.disabled = false;
+          if (res.ok) {
+            $("support-thread-input").value = "";
+            result.textContent = "Reply sent.";
+            loadSupportMessages();
+            loadNotifications();
+          } else {
+            result.textContent = (res.j && res.j.error) || "Could not send the reply.";
+          }
+        })
+        .catch(function () {
+          threadSend.disabled = false;
+          result.textContent = "Could not send the reply.";
+        });
     });
   }
 

@@ -6,7 +6,7 @@
 <title>Noel Chauffer — Owner Dashboard</title>
 <meta name="description" content="Owner-only dashboard for Noel Chauffer.">
 <meta name="robots" content="noindex, nofollow">
-<link rel="stylesheet" href="/static/css/owner.css?v=20261222-photo">
+<link rel="stylesheet" href="/static/css/owner.css?v=20261222-dashboard-menu">
 </head>
 <body>
 
@@ -26,19 +26,22 @@
 
 <!-- DASHBOARD -->
 <div class="hidden" id="dashboard">
+  <button type="button" class="menu-toggle" id="menu-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="owner-sidebar">☰</button>
+  <div class="menu-overlay" id="menu-overlay"></div>
   <div class="layout">
-    <aside class="sidebar">
+    <aside class="sidebar" id="owner-sidebar">
       <div class="brand crown-brand"><div class="crown">♛</div><div class="crown-noel">NOEL</div><div class="crown-chauffer">CHAUFFEUR</div></div>
+      <h2 class="dashboard-menu-heading">Dashboard</h2>
       <nav aria-label="Dashboard sections">
-        <button type="button" class="tab-btn nav-btn active" data-tab="overview" aria-selected="true"><span class="ico">⌂</span>Dashboard</button>
-        <button type="button" class="tab-btn nav-btn" data-tab="bookings" aria-selected="false"><span class="ico">▤</span>Bookings</button>
+        <button type="button" class="tab-btn nav-btn active" data-tab="overview" aria-selected="true"><span class="ico">⌂</span>Home</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="analytics" aria-selected="false"><span class="ico">▥</span>Charts</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="bookings" aria-selected="false"><span class="ico">▤</span>Rides</button>
         <button type="button" class="tab-btn nav-btn" data-tab="drivers" aria-selected="false"><span class="ico">◎</span>Drivers</button>
         <button type="button" class="tab-btn nav-btn" data-tab="fleet" aria-selected="false"><span class="ico">🚘</span>Fleet</button>
-        <button type="button" class="tab-btn nav-btn" data-tab="customers" aria-selected="false"><span class="ico">♟</span>Customers</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="customers" aria-selected="false"><span class="ico">♟</span>Clients</button>
         <button type="button" class="tab-btn nav-btn" data-tab="payments" aria-selected="false"><span class="ico">▦</span>Payments</button>
-        <button type="button" class="tab-btn nav-btn" data-tab="finance" aria-selected="false"><span class="ico">▥</span>Reports</button>
+        <button type="button" class="tab-btn nav-btn" data-tab="finance" aria-selected="false"><span class="ico">≡</span>Reports</button>
         <button type="button" class="tab-btn nav-btn" data-tab="notifications" aria-selected="false"><span class="ico">♪</span>Notifications<span class="badge hidden" id="nav-notif-badge"></span></button>
-        <button type="button" class="tab-btn nav-btn" data-tab="analytics" aria-selected="false"><span class="ico">⚙</span>Settings</button>
         <button type="button" class="tab-btn nav-btn" data-tab="support" aria-selected="false"><span class="ico">?</span>Support<span class="badge hidden" id="nav-support-badge"></span></button>
         <button type="button" class="tab-btn nav-btn nav-extra" data-tab="profit" aria-selected="false"><span class="ico">✦</span>Profit</button>
       </nav>
@@ -537,6 +540,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="/static/js/owner.js?v=20261222-photo"></script>
+<script src="/static/js/owner.js?v=20261222-dashboard-menu"></script>
 </body>
 </html>

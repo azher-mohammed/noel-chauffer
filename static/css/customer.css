@@ -644,7 +644,7 @@ input, select, textarea { font: inherit; }
 /* ---- Blacklane-style top of homepage (owner decision 2026-11-20) ---- */
 /* Dark premium hero: Noel's own airport photo, white headline, grey subline. */
 .hero-band {
-  background: linear-gradient(rgba(11,11,12,0.78), rgba(11,11,12,0.60)), url(/static/img/airport.jpg) center 65%/cover no-repeat;
+  background: linear-gradient(rgba(11,11,12,0.78), rgba(11,11,12,0.60)), url(/static/img/hero-relax.jpg) center 35%/cover no-repeat;
   color: var(--white);
 }
 .hero-band-inner { padding: 52px 20px 44px; }
@@ -798,7 +798,7 @@ body.in-booking-flow .footer-cols { display: none; }
    the Blacklane blue is retired. */
 :root { --blue: #c9a227; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.hero-band { min-height: 340px; background: linear-gradient(rgba(11,11,12,0.55), rgba(11,11,12,0.35)), url(/static/img/airport.jpg) center 65%/cover no-repeat; }
+.hero-band { min-height: 340px; background: linear-gradient(rgba(11,11,12,0.55), rgba(11,11,12,0.35)), url(/static/img/hero-relax.jpg) center 35%/cover no-repeat; }
 .hero-band-inner { min-height: 340px; display: flex; align-items: flex-end; justify-content: center; padding: 40px 20px 118px; }
 .booking-section { margin-top: -100px; position: relative; z-index: 2; background: transparent; scroll-margin-top: 80px; }
 .booking-wrap { max-width: 560px; }

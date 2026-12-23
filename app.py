@@ -11102,9 +11102,44 @@ def _auto_driver_support_reply(driver, category, message):
         body = ("thank you for asking. I cannot confirm base "
                 "registration details here. Your question has been "
                 "passed to the team, who will reply to you.")
-    elif any(w in text for w in ("online", "no job", "not get",
-                                 "didn't get", "didnt get", "no ride",
-                                 "no booking", "available")):
+    elif re.search(r"(no.?show|passenger (is )?not (here|coming)|"
+                   r"customer (is )?not (here|coming)|not at pickup|"
+                   r"waiting at|been waiting|how long.*wait)", text):
+        body = ("thank you for telling us. Please wait at the pickup "
+                "point — 60 minutes at airports and 15 minutes at "
+                "other pickups — and try calling the passenger from "
+                "the app. If they still do not come, reply here and "
+                "the team will mark it and help you.")
+    elif re.search(r"\b(cancel|cancelled|canceled)\b", text):
+        body = ("thank you for writing. If the passenger cancelled, "
+                "you do not need to go to pickup and the job will "
+                "leave your app. If you need to cancel a job you "
+                "accepted, please do it in the app as early as "
+                "possible so another driver can take it — cancelling "
+                "inside 2 hours of pickup can pause your account "
+                "for 48 hours.")
+    elif re.search(r"(notification|alert|sound|ring|tone).{0,30}"
+                   r"(not|no |n't|miss|silent|off)|"
+                   r"(not|n't).{0,20}(notification|alert)", text):
+        body = ("thank you for telling us. Please check that "
+                "notifications are turned on for the app in your "
+                "phone settings, the app is updated, and battery "
+                "saver is not stopping it. Job offers also show "
+                "inside the app, so please open it and check. If "
+                "alerts still do not come, reply here with your "
+                "phone model and the team will check.")
+    elif re.search(r"\b(toll|tolls|parking|ticket|fine)\b", text):
+        body = ("thank you for asking. Tolls on a ride are included "
+                "in the booking, so you do not pay them from your "
+                "earnings. If you paid a toll or parking charge "
+                "yourself on a ride, reply here with the date and "
+                "amount and the team will check it.")
+    elif re.search(r"\b(online|available|jobs?|rides?|bookings?|"
+                   r"trips?|work|offers?)\b", text) and re.search(
+                       r"(no |not |n't |never|still|why|when|receiv|"
+                       r"get|getting|got|come|coming|sent|send|"
+                       r"online|available|check|two days|2 days|"
+                       r"waiting|wait)", text):
         suspended = driver_suspension_end(driver) if driver else None
         if suspended and suspended > utcnow():
             body = ("thank you for checking. Your account is "
@@ -11118,15 +11153,17 @@ def _auto_driver_support_reply(driver, category, message):
                     "you are available, and keep notifications on.")
         else:
             body = ("thank you for checking. Yes, you are online and "
-                    "active in our system. You have not received a "
-                    "job yet because there has not been a booking "
-                    "for you in your area during this time — it is "
-                    "not a problem with your account. Please keep "
-                    "the app notifications turned on so you do not "
-                    "miss a job when one comes in. Thank you for "
-                    "your patience.")
-    elif category == "payment" or any(w in text for w in (
-            "pay", "payout", "earning", "money", "bank", "deposit")):
+                    "active in our system, so your account is fine. "
+                    "You have not received a job yet because no "
+                    "booking has come in for your area and car class "
+                    "during this time. When a booking comes near "
+                    "you, it is offered to drivers and the first "
+                    "driver to accept gets it. Please keep the app "
+                    "notifications turned on so you do not miss it. "
+                    "Thank you for your patience.")
+    elif category == "payment" or re.search(
+            r"\b(pay|paid|payment|payout|earnings?|money|bank|"
+            r"deposit|salary|wages?)\b", text):
         body = ("thank you for writing. Driver payouts are due 14 "
                 "days after the Monday–Sunday week starts. Please "
                 "check the Earnings section in your app for your "
@@ -11146,17 +11183,63 @@ def _auto_driver_support_reply(driver, category, message):
                 "same phone number or email you registered with. If "
                 "you still cannot get in, reply here with what the "
                 "app shows and the team will help you.")
+    elif re.search(r"(how much|earn|earning|make|salary|income)"
+                   r".{0,25}(week|month|day|per|make|earn)|"
+                   r"how much (can|will) i", text):
+        body = ("thank you for asking. You can make $2,500 per week. "
+                "Your exact earnings for each job show in the app "
+                "before you accept it, and your weeks and amounts "
+                "show in the Earnings section.")
+    elif re.search(r"\b(car|vehicle|plate|colour|color)\b.{0,30}"
+                   r"(change|update|new|different|wrong)|"
+                   r"(change|update).{0,20}\b(car|vehicle|plate)\b",
+                   text):
+        body = ("thank you for writing. To change your car, please "
+                "reply here with the new car's year, model, colour "
+                "and plate number, and upload its documents in the "
+                "Documents section. The team will update your "
+                "account — please do not take jobs in a car that "
+                "is not on your account.")
+    elif re.search(r"(approved|approval|registered|registration|"
+                   r"when can i start|start driving|activate)", text):
+        body = ("thank you for asking. Registration is completed "
+                "within 24 hours after your documents and car "
+                "details are received and checked. If anything is "
+                "missing, it shows in the app — please upload a "
+                "clear photo of it and the team will review it.")
+    elif re.search(r"\b(app|phone)\b.{0,30}(not working|crash|"
+                   r"freeze|stuck|error|blank|slow|open)|"
+                   r"(cannot|can't|cant) open", text):
+        body = ("thank you for telling us. Please close the app "
+                "fully, check your internet, update the app, and "
+                "open it again. If it still does not work, reply "
+                "here with what the screen shows and your phone "
+                "model, and the team will check it.")
+    elif re.search(r"^(hi|hello|hey|salam|assalam|good morning|"
+                   r"good afternoon|good evening)\b[!. ]*$", text.strip()):
+        body = ("thank you for writing. How can I help you today? "
+                "You can ask me about jobs, your pay, documents, "
+                "your account, or a ride.")
+    elif re.search(r"\b(thank|thanks|shukriya)\b", text):
+        body = ("you are welcome. Please write here any time you "
+                "need help with jobs, pay, documents or a ride.")
+    elif re.search(r"\b(human|owner|manager|call me|talk to|"
+                   r"speak to|real person)\b", text):
+        body = ("thank you for writing. I have passed your message "
+                "to the team, who will reply to you here. Please "
+                "tell me what it is about — jobs, pay, documents "
+                "or a ride — so they can help you faster.")
     elif category in ("ride", "booking", "passenger") or any(
-            w in text for w in ("passenger", "customer", "pickup",
-                                "cancel")):
+            w in text for w in ("passenger", "customer", "pickup")):
         body = ("thank you for writing. Your message about this "
                 "ride has been noted for the team. Please keep the "
                 "app open for updates, and reply here if anything "
                 "changes at pickup.")
     else:
-        body = ("thank you for writing. Your message has been "
-                "received and passed to the team, who will reply "
-                "here. Please keep the app notifications turned on.")
+        body = ("thank you for writing. I have passed your message "
+                "to the team, who will reply here. To help you "
+                "faster, please tell me if it is about jobs, your "
+                "pay, documents, your account, or a ride.")
     return hello + body + "\n— Noel Chauffer Support"
 
 
@@ -11188,6 +11271,29 @@ def _auto_reply_open_driver_tickets(driver_id=None):
         for ticket in query.limit(200).all():
             driver = db.session.get(Driver, ticket.driver_id)
             changed = _apply_auto_driver_reply(ticket, driver) or changed
+        # Tickets Clara already answered with the old generic
+        # fallback get the specific answer their question now
+        # matches (owner 2026-12-23: same answer every time).
+        # Only that exact template is replaced — an owner reply
+        # is never touched.
+        generic = ("Your message has been received and passed to "
+                   "the team, who will reply here. Please keep the "
+                   "app notifications turned on.")
+        stale = DriverSupportTicket.query.filter(
+            DriverSupportTicket.reply_text.like("%" + generic + "%"))
+        if driver_id is not None:
+            stale = stale.filter_by(driver_id=driver_id)
+        for ticket in stale.limit(200).all():
+            driver = db.session.get(Driver, ticket.driver_id)
+            fresh = _auto_driver_support_reply(
+                driver, ticket.category, ticket.message)
+            if generic not in fresh and fresh != ticket.reply_text:
+                ticket.reply_text = fresh
+                bubble = SupportChatMessage.query.filter_by(
+                    source_key=f"dt-reply-{ticket.id}").first()
+                if bubble is not None:
+                    bubble.text = fresh
+                changed = True
         if changed:
             db.session.commit()
     except Exception as exc:
@@ -11315,16 +11421,18 @@ def driver_support_create():
 
 @app.route("/api/drivers/me/support", methods=["GET"])
 def driver_support_list():
-    """The signed-in driver's own support tickets, newest first,
+    """The signed-in driver's own support tickets in chat order —
+    oldest at the top, newest at the bottom (owner 2026-12-23) —
     including any owner reply. Never another driver's tickets."""
     driver, error = require_driver()
     if error:
         return error
     _auto_reply_open_driver_tickets(driver_id=driver.id)
-    tickets = (DriverSupportTicket.query
-               .filter_by(driver_id=driver.id)
-               .order_by(DriverSupportTicket.id.desc())
-               .limit(100).all())
+    tickets = list(reversed(
+        DriverSupportTicket.query
+        .filter_by(driver_id=driver.id)
+        .order_by(DriverSupportTicket.id.desc())
+        .limit(100).all()))
     _backfill_chat_threads()
     rows = (SupportChatMessage.query.filter_by(thread_key=f"d-{driver.id}")
             .order_by(SupportChatMessage.id).limit(200).all())

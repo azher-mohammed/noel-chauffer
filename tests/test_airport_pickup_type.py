@@ -99,6 +99,15 @@ class PickupTypeTest(unittest.TestCase):
         # Owner order 2026-12-23: the choice comes before Date.
         self.assertLess(html.index('id="field-pickup-type"'),
                         html.index('id="bk-date"'))
+        # Owner order 2026-12-23: tapping one option hides the
+        # other; only the chosen one stays visible.
+        customer_js = open(os.path.join(root, "static/js/customer.js")).read()
+        self.assertIn("pickupTypeChosen", customer_js)
+        self.assertIn("state.pickupTypeChosen && state.pickupType !== v",
+                      customer_js)
+        self.assertIn(
+            "state.returnPickupTypeChosen && state.returnPickupType !== v",
+            customer_js)
         driver_js = open(os.path.join(root, "static/js/driver.js")).read()
         self.assertIn("pickupTypeHtml", driver_js)
         self.assertIn("Meet the customer inside the terminal", driver_js)

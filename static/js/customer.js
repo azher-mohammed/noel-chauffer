@@ -41,6 +41,12 @@
        pickup, same price either way. */
     pickupType: "curbside",
     returnPickupType: "curbside",
+    /* Owner order 2026-12-23: both options show first; once the
+       customer taps one, the other disappears and only the chosen
+       one stays. Tapping the chosen one again brings both back so
+       the customer can change their mind. */
+    pickupTypeChosen: false,
+    returnPickupTypeChosen: false,
     pendingPayload: null,
     selectedClass: "sedan",
     /* Blacklane-style hourly (owner decision 2026-11-20): the class
@@ -681,22 +687,37 @@
       if (btn) {
         btn.classList.toggle("selected", state.pickupType === v);
         btn.setAttribute("aria-checked", state.pickupType === v ? "true" : "false");
+        /* Only the chosen option stays visible (owner 2026-12-23). */
+        btn.classList.toggle("hidden",
+          state.pickupTypeChosen && state.pickupType !== v);
       }
       var rbtn = $("return-pickup-type-" + v);
       if (rbtn) {
         rbtn.classList.toggle("selected", state.returnPickupType === v);
         rbtn.setAttribute("aria-checked", state.returnPickupType === v ? "true" : "false");
+        rbtn.classList.toggle("hidden",
+          state.returnPickupTypeChosen && state.returnPickupType !== v);
       }
     });
   }
   ["inside", "curbside"].forEach(function (v) {
     var btn = $("pickup-type-" + v);
     if (btn) btn.addEventListener("click", function () {
-      state.pickupType = v; paintPickupType();
+      if (state.pickupTypeChosen && state.pickupType === v) {
+        state.pickupTypeChosen = false; /* tap again: show both */
+      } else {
+        state.pickupType = v; state.pickupTypeChosen = true;
+      }
+      paintPickupType();
     });
     var rbtn = $("return-pickup-type-" + v);
     if (rbtn) rbtn.addEventListener("click", function () {
-      state.returnPickupType = v; paintPickupType();
+      if (state.returnPickupTypeChosen && state.returnPickupType === v) {
+        state.returnPickupTypeChosen = false;
+      } else {
+        state.returnPickupType = v; state.returnPickupTypeChosen = true;
+      }
+      paintPickupType();
     });
   });
   /* Red "This field is required" under the field + red underline. */
@@ -760,6 +781,8 @@
     $("bk-flight").value = "";
     state.pickupType = "curbside";
     state.returnPickupType = "curbside";
+    state.pickupTypeChosen = false;
+    state.returnPickupTypeChosen = false;
     paintPickupType();
     hide($("field-pickup-type"));
     hide($("field-return-pickup-type"));

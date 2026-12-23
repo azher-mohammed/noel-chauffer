@@ -1175,10 +1175,11 @@ html[dir="rtl"] .noel-lang-search { text-align: right; }
   font-size: 20px; margin: 0 0 22px; color: var(--gold-soft);
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
 }
-.hero-band .ride-tabs { margin-top: 0; }
+.hero-band .ride-tabs { margin-top: 40px; /* Owner 2026-12-23: tabs a little lower. */ }
 @media (max-width: 760px) {
   .hero-band, .hero-band-inner { min-height: 0; }
   .hero-band-inner { padding: 96px 16px 104px; }
+  .hero-band .ride-tabs { margin-top: 28px; }
   .hero-band h1 { font-size: 36px; }
   .hero-band .hero-sub { font-size: 17px; }
 }

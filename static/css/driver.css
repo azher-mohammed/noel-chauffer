@@ -1443,3 +1443,6 @@ body:not(.portal-signed-in) .portal-main { max-width: 560px; margin: 0 auto; }
 .support-send:disabled { opacity: .4; }
 .support-chat-card .form-note, .support-chat-card .form-error { padding: 0 16px; }
 
+
+/* Airport pickup choice on the job (owner order 2026-12-23) */
+.pickup-type-line { margin:8px 0; padding:9px 12px; border:1px solid #b8860b; border-radius:10px; background:#fffaf0; color:#17202a; font-size:14.5px; line-height:1.4; }

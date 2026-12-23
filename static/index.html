@@ -63,7 +63,7 @@
 </script>
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="/static/css/customer.css?v=20261222-clara-welcome">
+<link rel="stylesheet" href="/static/css/customer.css?v=20261223-pickup-type">
 <script src="/static/js/i18n.js?v=20261213-square"></script>
 <script type="application/ld+json">
 {
@@ -290,6 +290,25 @@
             <label for="bk-flight" data-i18n="form.flight_number">Flight number</label>
             <input id="bk-flight" name="flight_number" type="text" autocomplete="off" placeholder="e.g. LH202, BA2490" data-i18n-ph="form.flight_ph" maxlength="20">
           </div>
+          <!-- Airport pickup choice (owner order 2026-12-23):
+               shown only when the pickup is an airport. Inside =
+               chauffeur meets the customer inside the terminal
+               with a name board; Curbside = meet outside at the
+               curb. Same price either way; the driver sees the
+               choice on the job automatically. -->
+          <div class="field hidden" id="field-pickup-type">
+            <label id="pickup-type-label">How should your chauffeur meet you?</label>
+            <div class="pickup-type-options" role="radiogroup" aria-labelledby="pickup-type-label">
+              <button type="button" class="pickup-type-option" id="pickup-type-inside" data-pickup-type="inside" role="radio" aria-checked="false">
+                <b>Inside pickup</b>
+                <span>Your chauffeur meets you inside the terminal with a name board</span>
+              </button>
+              <button type="button" class="pickup-type-option selected" id="pickup-type-curbside" data-pickup-type="curbside" role="radio" aria-checked="true">
+                <b>Curbside pickup</b>
+                <span>Meet your chauffeur outside at the curb</span>
+              </button>
+            </div>
+          </div>
           <div class="field-row">
             <div class="field field-wide field-time">
               <label for="bk-time" data-i18n="form.pickup_time">Pickup time</label>
@@ -316,6 +335,19 @@
               <input id="bk-return-dropoff" name="return_dropoff" type="text" autocomplete="off" placeholder="Where are you going?" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="bk-return-dropoff-list">
               <ul class="places-list hidden" id="bk-return-dropoff-list" role="listbox" aria-label="Return destination suggestions"></ul>
               <p class="field-error hidden" id="bk-return-dropoff-error" role="alert">This field is required</p>
+            </div>
+            <div class="field hidden" id="field-return-pickup-type">
+              <label id="return-pickup-type-label">Return ride — how should your chauffeur meet you?</label>
+              <div class="pickup-type-options" role="radiogroup" aria-labelledby="return-pickup-type-label">
+                <button type="button" class="pickup-type-option" id="return-pickup-type-inside" data-return-pickup-type="inside" role="radio" aria-checked="false">
+                  <b>Inside pickup</b>
+                  <span>Your chauffeur meets you inside the terminal with a name board</span>
+                </button>
+                <button type="button" class="pickup-type-option selected" id="return-pickup-type-curbside" data-return-pickup-type="curbside" role="radio" aria-checked="true">
+                  <b>Curbside pickup</b>
+                  <span>Meet your chauffeur outside at the curb</span>
+                </button>
+              </div>
             </div>
             <div class="field-row">
             <div class="field field-date">
@@ -931,6 +963,6 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/static/js/flight.js"></script>
-<script src="/static/js/customer.js?v=20261222-clara-human"></script>
+<script src="/static/js/customer.js?v=20261223-pickup-type"></script>
 </body>
 </html>

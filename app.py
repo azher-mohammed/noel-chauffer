@@ -2485,6 +2485,12 @@ class Booking(db.Model):
     # live flight tracking: the airline name is derived from the IATA
     # code in flights.py.
     flight_number = db.Column(db.String(20), nullable=True)
+    # Airport pickup choice (owner order 2026-12-23): "inside"
+    # (chauffeur meets the customer inside the terminal with a
+    # name board) or "curbside" (customer meets the chauffeur
+    # outside at the curb). NULL for non-airport pickups and rows
+    # created before the choice existed. No price difference.
+    pickup_type = db.Column(db.String(10), nullable=True)
     # Receipt code: NC-<random 6 digits> (owner 2026-11-23, final
     # spec — random, never sequential; one booking one code, never
     # reused). Generated once, when the payment receipt is sent,
@@ -3098,6 +3104,20 @@ with app.app_context():
                 )
     except Exception as exc:  # logged, never fatal at startup
         log.warning("flight_number column check failed: %s", exc)
+    # Same pattern for the airport pickup_type column (owner order
+    # 2026-12-23). Nullable: old rows read as no choice made.
+    try:
+        from sqlalchemy import inspect as _sa_inspect
+        from sqlalchemy import text as _sa_text
+
+        _cols = [c["name"] for c in _sa_inspect(db.engine).get_columns("bookings")]
+        if "pickup_type" not in _cols:
+            with db.engine.begin() as _conn:
+                _conn.execute(
+                    _sa_text("ALTER TABLE bookings ADD COLUMN pickup_type VARCHAR(10)")
+                )
+    except Exception as exc:  # logged, never fatal at startup
+        log.warning("pickup_type column check failed: %s", exc)
     # Same pattern for the receipt booking code (owner 2026-11-23).
     # Nullable, so existing rows keep working with no code on file
     # (one is generated when their receipt is sent).
@@ -5594,6 +5614,29 @@ def fare_preview():
 
 # ------------------------------------------------------- customer booking ---
 
+PICKUP_TYPE_LABELS = {
+    "inside": "Inside pickup",
+    "curbside": "Curbside pickup",
+}
+
+
+def normalize_pickup_type(value):
+    """Airport pickup choice from a payload: "inside"/"curbside",
+    anything else (or absent) stores as None — never blocks a
+    booking, and never changes the price."""
+    value = (value or "").strip().lower() if isinstance(value, str) else ""
+    return value if value in PICKUP_TYPE_LABELS else None
+
+
+def pickup_type_fields(booking):
+    """pickup_type + human label for every booking view (customer,
+    driver job/trip, owner), so the customer's choice reaches the
+    driver automatically."""
+    value = normalize_pickup_type(getattr(booking, "pickup_type", None))
+    return {"pickup_type": value,
+            "pickup_type_label": PICKUP_TYPE_LABELS.get(value)}
+
+
 def _booking_create_view(booking, referral_code=None):
     """The booking shape returned on create and on class selection:
     single total (+ class totals and per-class fare breakdowns for
@@ -5615,6 +5658,7 @@ def _booking_create_view(booking, referral_code=None):
         "hours": num(booking.hours),
         "vehicle_class": booking_vehicle_class(booking),
         "vehicle_class_label": class_label(booking_vehicle_class(booking)),
+        **pickup_type_fields(booking),
         **flight_info(booking.flight_number, booking.pickup, booking.dropoff),
     }
     if booking.ride_type == "one_way":
@@ -5769,6 +5813,13 @@ def _booking_received_rows(booking):
     ]
     if getattr(booking, "dropoff", None):
         rows.append(("To", booking.dropoff))
+    _pt_label = PICKUP_TYPE_LABELS.get(
+        normalize_pickup_type(getattr(booking, "pickup_type", None)))
+    if _pt_label:
+        rows.append(("Pickup", _pt_label + (
+            " — your chauffeur will meet you inside the terminal "
+            "with a name board" if _pt_label == "Inside pickup" else
+            " — please meet your chauffeur outside at the curb")))
     if class_text:
         rows.append(("Class", class_text))
     rows.append(("Total", f"${booking.fare_total}"))
@@ -6102,6 +6153,13 @@ def _chauffeur_assigned_rows(driver, booking):
     ]
     if getattr(booking, "dropoff", None):
         rows.append(("To", booking.dropoff))
+    _pt_label = PICKUP_TYPE_LABELS.get(
+        normalize_pickup_type(getattr(booking, "pickup_type", None)))
+    if _pt_label:
+        rows.append(("Meeting point", _pt_label + (
+            " — your chauffeur will meet you inside the terminal "
+            "with a name board" if _pt_label == "Inside pickup" else
+            " — please meet your chauffeur outside at the curb")))
     return rows
 
 
@@ -6416,6 +6474,14 @@ def create_booking():
     # booking still goes through.
     flight_number = normalize_flight_number(data.get("flight_number"))
 
+    # Airport pickup choice (owner order 2026-12-23): inside vs
+    # curbside, only kept for an airport pickup, no price change.
+    # The return leg gets its own choice (return_pickup_type) when
+    # the return pickup is the airport.
+    pickup_type = (normalize_pickup_type(data.get("pickup_type"))
+                   if is_airport_pickup(data.get("pickup") or "") else None)
+    return_pickup_type = normalize_pickup_type(data.get("return_pickup_type"))
+
     # Return-trip flag (owner decision 2026-11-20): only a
     # one-way booking made through "Book your return trip"
     # carries it, so it displays as "Return trip" instead of
@@ -6436,6 +6502,7 @@ def create_booking():
         toll=Decimal("0.00"),
         referral_code_used=referral_code_used,
         flight_number=flight_number,
+        pickup_type=pickup_type,
         status="awaiting_payment",
     )
 
@@ -6629,6 +6696,8 @@ def create_booking():
             miles=ret_miles, date=return_date, time=return_time,
             passengers=booking.passengers, ride_type="one_way",
             is_return=True, toll=return_toll, vehicle_class="sedan",
+            pickup_type=(return_pickup_type
+                         if is_airport_pickup(ret_pickup) else None),
             status="awaiting_payment",
             fare_total=return_result["total"],
             driver_earnings=return_result["driver_earnings"],
@@ -6813,6 +6882,7 @@ def get_booking(booking_id):
         "hours": num(booking.hours),
         "vehicle_class": booking_vehicle_class(booking),
         "vehicle_class_label": class_label(booking_vehicle_class(booking)),
+        **pickup_type_fields(booking),
         **flight_info(booking.flight_number, booking.pickup, booking.dropoff),
         "driver": None if driver is None else {
             "name": driver.name,
@@ -8281,6 +8351,17 @@ def _bot_answer(text, booking):
                 "owner to look into personally. Tell me what happened here"
                 + (f" for booking {code}." if booking else " with your pickup date and time.")
                 + " You can also email info@noelchauffer.com.")
+    if has("inside pickup", "curbside", "curb pickup", "meet inside",
+           "inside the terminal", "outside pickup"):
+        _pt = PICKUP_TYPE_LABELS.get(normalize_pickup_type(
+            getattr(booking, "pickup_type", None))) if booking else None
+        return ("For airport pickups you can choose Inside pickup — "
+                "your chauffeur meets you inside the terminal with a "
+                "name board — or Curbside pickup, where you meet your "
+                "chauffeur outside at the curb. You choose it in the "
+                "booking form when your pickup is an airport, and your "
+                "chauffeur sees your choice on the job."
+                + (f" On booking {code} you chose {_pt}." if _pt else ""))
     if has("wait", "waiting", "waited", "flight", "delayed", "delay",
            "meet", "terminal", "no-show", "no show", "name board",
            "sign with", "i am late", "running late", "late coming",
@@ -10386,6 +10467,7 @@ def driver_active_trip():
         "route_waze_url": waze_url_for(booking),
         "free_waiting_minutes": free_waiting_minutes(booking.pickup),
         "airport_pickup": is_airport_pickup(booking.pickup),
+        **pickup_type_fields(booking),
         "status": booking.status,
         **flight_info(booking.flight_number, booking.pickup, booking.dropoff),
     }})
@@ -10522,6 +10604,7 @@ def driver_offers():
             "suv_fallback": bool(
                 booking_vehicle_class(b) == "sedan"
                 and driver_vehicle_class(driver) == "suv"),
+            **pickup_type_fields(b),
             "earnings": num(money(b.driver_earnings)),
             "toll": num(money(b.toll)),
             "route_url": route_url_for(b),
@@ -10568,6 +10651,7 @@ def driver_next_jobs():
         "hours": num(b.hours),
         "vehicle_class": booking_vehicle_class(b),
         "vehicle_class_label": class_label(booking_vehicle_class(b)),
+        **pickup_type_fields(b),
         "earnings": num(money(b.driver_earnings)),
         "toll": num(money(b.toll)),
         "route_url": route_url_for(b),
@@ -10668,6 +10752,7 @@ def driver_accept(booking_id):
         "route_waze_url": waze_url_for(booking),
         "free_waiting_minutes": free_waiting_minutes(booking.pickup),
         "airport_pickup": is_airport_pickup(booking.pickup),
+        **pickup_type_fields(booking),
         "status": booking.status,
         **flight_info(booking.flight_number, booking.pickup, booking.dropoff),
     }})
@@ -12922,6 +13007,7 @@ def _owner_booking_row(b):
         "assigned_driver_name": b.assigned_driver.name if b.assigned_driver else None,
         "payout_paid": bool(b.payout_paid),
     }
+    row.update(pickup_type_fields(b))
     row.update(flight_info(b.flight_number, b.pickup, b.dropoff))
     return row
 
@@ -13217,6 +13303,11 @@ def owner_edit_booking(booking_id):
         if booking.flight_number != value:
             booking.flight_number = value
             changes.append("flight_number")
+    if "pickup_type" in data:
+        value = normalize_pickup_type(data.get("pickup_type"))
+        if getattr(booking, "pickup_type", None) != value:
+            booking.pickup_type = value
+            changes.append("pickup_type")
     if "date" in data:
         parsed = _parse_owner_date(data.get("date"))
         if parsed is None:

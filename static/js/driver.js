@@ -986,12 +986,16 @@
       hours: b.hours,
       vehicle_class: b.vehicle_class,
       vehicle_class_label: b.vehicle_class_label,
+      pickup_type: b.pickup_type || null,
+      pickup_type_label: b.pickup_type_label || null,
       route_url: b.route_url,
       route_waze_url: b.route_waze_url,
       free_waiting_minutes: b.free_waiting_minutes,
       airport_pickup: b.airport_pickup,
       customer_name: b.customer_name,
       customer_phone: b.customer_phone,
+      pickup_type: b.pickup_type || null,
+      pickup_type_label: b.pickup_type_label || null,
       flight_number: b.flight_number || null,
       airline_name: b.airline_name || null,
       terminal: b.terminal || null,
@@ -1990,6 +1994,20 @@
       .catch(function () { /* keep the current list on a failed check */ });
   }
   function offerId(o) { return o.booking_id || o.id; }
+  /* Airport pickup choice (owner order 2026-12-23): the customer's
+     Inside / Curbside choice shows on the job automatically, so
+     the driver knows whether to go inside with a name board or
+     wait outside at the curb. */
+  function pickupTypeHtml(o) {
+    if (!o || !o.pickup_type) return "";
+    var label = o.pickup_type_label ||
+      (o.pickup_type === "inside" ? "Inside pickup" : "Curbside pickup");
+    var note = o.pickup_type === "inside"
+      ? "Meet the customer inside the terminal with a name board"
+      : "Meet the customer outside at the curb";
+    return '<div class="pickup-type-line"><b>' + esc(label) + "</b> — " +
+      esc(note) + "</div>";
+  }
   /* One offer card, shared by the home list and the trip-screen
      list: pickup / drop-off as separate blocks, date / time / class,
      map links, Accept / Decline. Your earnings (slab pay plus
@@ -2009,6 +2027,7 @@
       (cls ? '<span class="pill pill-info">' + esc(cls) + "</span>" : "") +
       '<span class="pill pill-warn">New request</span></div>' +
       '<div class="route">' + route + "</div>" +
+      pickupTypeHtml(o) +
       '<div class="when">' + esc(when) + "</div>" +
       (earn !== null ? '<div class="offer-earnings"><span class="mut">Your earnings</span> <b>' + money(earn) + "</b></div>" : "");
     if (o.route_url) {
@@ -2088,6 +2107,7 @@
       else if (o.is_return) when += (when ? " · " : "") + "Return trip";
       card.innerHTML = '<div class="next-job-tag">Accepted — after this trip</div>' +
         '<div class="route">' + route + "</div>" +
+        pickupTypeHtml(o) +
         '<div class="when">' + esc(when) + "</div>";
       box.appendChild(card);
     });
@@ -2280,7 +2300,10 @@
        The track link appears only for airport pickups, so the driver
        can check when the flight lands. */
     var flightEl = $("trip-flight");
-    if (t.flight_number) {
+    if (t.pickup_type && !t.flight_number) {
+      flightEl.innerHTML = pickupTypeHtml(t);
+      show(flightEl);
+    } else if (t.flight_number) {
       var flightText = "Flight: " + t.flight_number;
       if (t.airline_name) flightText += " · " + t.airline_name;
       if (t.terminal) flightText += " · " + t.terminal;
@@ -2288,7 +2311,7 @@
       if (t.airport_pickup) {
         flightHtml += ' <a class="flight-track-link" href="' + esc("https://www.google.com/search?q=" + encodeURIComponent(t.flight_number + " flight status")) + '" target="_blank" rel="noopener">Track flight ↗</a>';
       }
-      flightEl.innerHTML = flightHtml;
+      flightEl.innerHTML = flightHtml + pickupTypeHtml(t);
       show(flightEl);
     } else {
       flightEl.textContent = "";

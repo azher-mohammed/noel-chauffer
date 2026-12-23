@@ -36,6 +36,11 @@
     passengers: 1,
     flightNumber: null,
     flightResolved: false,
+    /* Airport pickup choice (owner order 2026-12-23): inside vs
+       curbside, curbside pre-selected; sent only for an airport
+       pickup, same price either way. */
+    pickupType: "curbside",
+    returnPickupType: "curbside",
     pendingPayload: null,
     selectedClass: "sedan",
     /* Blacklane-style hourly (owner decision 2026-11-20): the class
@@ -661,7 +666,39 @@
       : (isAirportPlace(state.pickupPlace) || isAirportPlace(state.dropoffPlace));
     if (showIt) { show($("field-flight")); }
     else { hide($("field-flight")); $("bk-flight").value = ""; }
+    /* Inside / Curbside choice: only when the PICKUP is an
+       airport (owner order 2026-12-23). The return choice shows
+       only on a round trip whose return pickup is an airport. */
+    if (isAirportPlace(state.pickupPlace)) { show($("field-pickup-type")); }
+    else { hide($("field-pickup-type")); }
+    if (state.rideType === "round_trip" && isAirportPlace(state.returnPickupPlace)) {
+      show($("field-return-pickup-type"));
+    } else { hide($("field-return-pickup-type")); }
   }
+  function paintPickupType() {
+    ["inside", "curbside"].forEach(function (v) {
+      var btn = $("pickup-type-" + v);
+      if (btn) {
+        btn.classList.toggle("selected", state.pickupType === v);
+        btn.setAttribute("aria-checked", state.pickupType === v ? "true" : "false");
+      }
+      var rbtn = $("return-pickup-type-" + v);
+      if (rbtn) {
+        rbtn.classList.toggle("selected", state.returnPickupType === v);
+        rbtn.setAttribute("aria-checked", state.returnPickupType === v ? "true" : "false");
+      }
+    });
+  }
+  ["inside", "curbside"].forEach(function (v) {
+    var btn = $("pickup-type-" + v);
+    if (btn) btn.addEventListener("click", function () {
+      state.pickupType = v; paintPickupType();
+    });
+    var rbtn = $("return-pickup-type-" + v);
+    if (rbtn) rbtn.addEventListener("click", function () {
+      state.returnPickupType = v; paintPickupType();
+    });
+  });
   /* Red "This field is required" under the field + red underline. */
   function setFieldError(inputId, errorId, on) {
     var input = $(inputId), errorEl = $(errorId);
@@ -721,6 +758,11 @@
     state.passengers = 1;
     $("bk-passengers").value = "1 passenger";
     $("bk-flight").value = "";
+    state.pickupType = "curbside";
+    state.returnPickupType = "curbside";
+    paintPickupType();
+    hide($("field-pickup-type"));
+    hide($("field-return-pickup-type"));
     setFieldError("bk-pickup", "bk-pickup-error", false);
     setFieldError("bk-dropoff", "bk-dropoff-error", false);
     hide($("field-flight"));
@@ -1084,6 +1126,12 @@
        it is sent only when filled in. */
     var flightInput = $("bk-flight");
     if (flightInput && flightInput.value.trim()) payload.flight_number = flightInput.value.trim();
+    /* Airport pickup choice (owner order 2026-12-23): sent only
+       for an airport pickup; the driver sees it on the job. */
+    if (isAirportPlace(state.pickupPlace)) payload.pickup_type = state.pickupType;
+    if (state.rideType === "round_trip" && isAirportPlace(state.returnPickupPlace)) {
+      payload.return_pickup_type = state.returnPickupType;
+    }
     /* A suggestion must be picked, not just typed (owner decision
        2026-11-22, Blacklane-style): typed-but-unselected text does
        not count — View options stops with a red "This field is
@@ -1667,7 +1715,11 @@
       var flightText = T("status.flight_prefix", "Flight: ") + b.flight_number;
       if (b.airline_name) flightText += " · " + b.airline_name;
       if (b.terminal) flightText += " · " + b.terminal;
+      if (b.pickup_type_label) flightText += " · " + b.pickup_type_label;
       flightEl.textContent = flightText;
+      show(flightEl);
+    } else if (b.pickup_type_label) {
+      flightEl.textContent = b.pickup_type_label;
       show(flightEl);
     } else {
       flightEl.textContent = "";
@@ -2757,7 +2809,8 @@
     ["time", "What time should the chauffeur arrive? (for example 5:00 PM)"],
     ["passengers", "How many passengers?"],
     ["bags", "How many bags?"],
-    ["flight", "Last one — if it is an airport pickup, what is your flight number? Type skip if not."]
+    ["flight", "If it is an airport pickup, what is your flight number? Type skip if not."],
+    ["pickup_type", "Last one — for an airport pickup, should your chauffeur meet you inside the terminal with a name board, or outside at the curb? Type inside or curbside. Type skip if it is not an airport pickup."]
   ];
   var bookingCapture = null;
   var claraGreeted = false;
@@ -2787,6 +2840,9 @@
   function finishBookingCapture() {
     var d = bookingCapture.data;
     if (/^skip$/i.test(d.flight || "")) d.flight = "";
+    var pt = String(d.pickup_type || "").toLowerCase();
+    d.pickupType = pt.indexOf("inside") !== -1 ? "inside"
+      : (pt.indexOf("curb") !== -1 ? "curbside" : null);
     addMsg("bot", "One moment, I am creating your booking…");
     fetch("/api/bookings", {
       method: "POST",
@@ -2795,7 +2851,8 @@
         pickup: d.pickup, dropoff: d.dropoff, date: d.isoDate, time: d.isoTime,
         ride_type: "one_way", customer_name: d.name, phone: d.phone,
         email: d.email, passengers: parseInt(d.passengers, 10) || 1,
-        flight_number: d.flight || null
+        flight_number: d.flight || null,
+        pickup_type: d.pickupType
       })
     }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {

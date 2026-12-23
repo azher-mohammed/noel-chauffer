@@ -1024,6 +1024,7 @@
       ["Vehicle class", b.vehicle_class_label || "—"],
       ["Passengers", (b.passengers !== null && b.passengers !== undefined) ? String(b.passengers) : "—"],
       ["Miles", (b.miles !== null && b.miles !== undefined) ? String(b.miles) : "—"],
+      ["Airport pickup", b.pickup_type_label || "—"],
       ["Flight", b.flight_number
         ? (b.flight_number + (b.airline_name ? " · " + b.airline_name : "") +
            (b.terminal ? " · " + b.terminal : "")) : "—"],
@@ -1113,6 +1114,11 @@
         '<option value="first"' + (cls === "first" ? " selected" : "") + '>First Class</option>' +
         "</select></div>" +
         '<div><label>Flight number</label><input class="e-flight" value="' + esc(b.flight_number || "") + '"></div>' +
+        '<div><label>Airport pickup</label><select class="e-pickup-type">' +
+        '<option value=""' + (!b.pickup_type ? " selected" : "") + '>Not set</option>' +
+        '<option value="inside"' + (b.pickup_type === "inside" ? " selected" : "") + '>Inside pickup</option>' +
+        '<option value="curbside"' + (b.pickup_type === "curbside" ? " selected" : "") + '>Curbside pickup</option>' +
+        "</select></div>" +
         "</div>" +
         '<div class="edit-actions"><button type="button" class="btn sm e-save">Save changes</button></div>' +
         '<p class="zero-note">Changing pickup/drop-off or class recalculates the fare.</p>';
@@ -1123,7 +1129,8 @@
           passengers: Number(q(".e-passengers")) || 1,
           pickup: q(".e-pickup"), dropoff: q(".e-dropoff"),
           date: q(".e-date"), time: q(".e-time"),
-          vehicle_class: q(".e-class"), flight_number: q(".e-flight")
+          vehicle_class: q(".e-class"), flight_number: q(".e-flight"),
+          pickup_type: q(".e-pickup-type")
         } }).then(function (res) {
           if (res.ok) {
             toast("Booking " + (b.booking_number || ("#" + b.id)) + " updated.");

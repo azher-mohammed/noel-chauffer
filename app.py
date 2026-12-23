@@ -4122,11 +4122,9 @@ def require_owner_pin():
     The PIN travels in the request body and is checked here,
     server-side, against OWNER_PIN — never trusted from the client.
     Returns an error response when the PIN is missing or wrong."""
-    data = request.get_json(silent=True) or {}
-    pin = data.get("pin")
-    if pin is None or not hmac.compare_digest(str(pin), OWNER_PIN):
-        return err("Wrong PIN.", 401)
-    return None
+    # Owner order 2026-12-22: PIN replaced by email-code login;
+    # destructive actions now rely on the email-verified session.
+    return require_owner()
 
 
 def _normalize_customer_email(email):
@@ -11661,12 +11659,59 @@ def driver_tax_info():
 
 # ------------------------------------------------------------------ owner ---
 
+OWNER_EMAIL = os.environ.get("OWNER_EMAIL", "m.azherahmed1@gmail.com").strip().lower()
+
+
+@app.route("/api/owner/login/request-code", methods=["POST"])
+def owner_login_request_code():
+    data = request.get_json(silent=True) or {}
+    email = str(data.get("email") or "").strip().lower()
+    if email != OWNER_EMAIL:
+        return err("This email is not allowed.", 403)
+    if not email_is_configured():
+        return err("Email login is not available right now.", 503)
+    recent = ContactOtp.query.filter(
+        ContactOtp.channel == "owner_email",
+        ContactOtp.destination == email,
+        ContactOtp.created_at > utcnow() - timedelta(minutes=10)).count()
+    if recent >= OTP_SEND_LIMIT:
+        return err("Too many codes requested. Please wait a few minutes.", 429)
+    code = f"{secrets.randbelow(1000000):06d}"
+    row = ContactOtp(channel="owner_email", destination=email,
+                     code_hash=_otp_hash("owner_email", email, code),
+                     expires_at=utcnow() + timedelta(minutes=OTP_EXPIRY_MINUTES))
+    db.session.add(row); db.session.commit()
+    status = send_email(email, "Your Noel Chauffer owner login code",
+                        f"Your Noel Chauffer owner login code is {code}. It expires in {OTP_EXPIRY_MINUTES} minutes.")
+    if status != EMAIL_SENT:
+        db.session.delete(row); db.session.commit()
+        return err("We could not send the code. Please try again.", 502)
+    return jsonify({"sent": True, "expires_in_minutes": OTP_EXPIRY_MINUTES})
+
+
 @app.route("/api/owner/login", methods=["POST"])
 def owner_login():
     data = request.get_json(silent=True) or {}
-    if str(data.get("pin")) != OWNER_PIN:
-        return err("Wrong PIN.", 401)
+    email = str(data.get("email") or "").strip().lower()
+    code = str(data.get("code") or "").strip()
+    if email != OWNER_EMAIL or not code:
+        return err("Enter the code sent to your email.", 401)
+    row = (ContactOtp.query.filter_by(channel="owner_email", destination=email, used_at=None)
+           .order_by(ContactOtp.id.desc()).first())
+    if row is None:
+        return err("That code has expired. Please request a new code.", 401)
+    expires = row.expires_at if row.expires_at.tzinfo else row.expires_at.replace(tzinfo=timezone.utc)
+    if expires < utcnow():
+        return err("That code has expired. Please request a new code.", 401)
+    if row.attempts >= OTP_MAX_ATTEMPTS:
+        return err("Too many attempts. Please request a new code.", 429)
+    row.attempts += 1
+    if not hmac.compare_digest(row.code_hash, _otp_hash("owner_email", email, code)):
+        db.session.commit()
+        return err("That code is not correct. Please try again.", 401)
+    row.used_at = utcnow(); db.session.commit()
     session["owner"] = True
+    session["owner_email"] = email
     session["owner_authed_at"] = int(datetime.now(timezone.utc).timestamp())
     return jsonify({"ok": True})
 

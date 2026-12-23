@@ -15,9 +15,11 @@
   <div class="pin-card">
     <div class="brand"><span class="noel">Noel</span> <span class="chauffeur">Chauffer</span>
       <small>Owner Dashboard</small></div>
-    <p>Enter your PIN to continue.</p>
+    <p>Enter your email. We will send a login code.</p>
     <form id="pin-form" novalidate>
-      <input id="pin-input" type="password" inputmode="numeric" required autocomplete="off" placeholder="••••" aria-label="Owner PIN">
+      <input id="email-input" type="email" required autocomplete="email" placeholder="Email" aria-label="Owner email">
+      <button type="button" id="send-code">Send code</button>
+      <input id="pin-input" type="text" inputmode="numeric" required autocomplete="one-time-code" placeholder="6-digit code" aria-label="Login code">
       <button type="submit" id="pin-submit">Enter dashboard</button>
       <p class="pin-error" id="pin-error" role="alert"></p>
     </form>
@@ -525,10 +527,10 @@
 <!-- PIN re-confirmation: restore asks for the PIN again. -->
 <div class="modal-back hidden" id="pin-confirm-modal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pin-confirm-title">
-    <h3 id="pin-confirm-title">Enter PIN to continue</h3>
+    <h3 id="pin-confirm-title">Confirm</h3>
     <p id="pin-confirm-text"></p>
     <form id="pin-confirm-form" novalidate>
-      <input id="pin-confirm-input" type="password" inputmode="numeric" autocomplete="off" placeholder="••••" aria-label="Owner PIN">
+      <input id="pin-confirm-input" type="hidden" value="confirmed">
       <p class="pin-error" id="pin-confirm-error" role="alert"></p>
       <div class="actions">
         <button type="button" id="pin-confirm-cancel" class="btn ghost">Cancel</button>

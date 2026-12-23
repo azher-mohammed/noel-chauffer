@@ -321,25 +321,36 @@
     if (input) { input.value = ""; input.focus(); }
   }
 
+  $("send-code").addEventListener("click", function () {
+    var err = $("pin-error"); err.textContent = "";
+    var email = $("email-input").value.trim();
+    if (!email) { err.textContent = "Enter your email first."; return; }
+    fetch("/api/owner/login/request-code", {method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({email:email})})
+      .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j};});})
+      .then(function(res){ err.textContent = res.ok ? "Code sent. Check your email." : ((res.j&&res.j.error)||"Could not send code."); if(res.ok) $("pin-input").focus(); })
+      .catch(function(){ err.textContent = "Could not reach the service."; });
+  });
+
   $("pin-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var err = $("pin-error");
     err.textContent = "";
     var pin = $("pin-input").value.trim();
-    if (!pin) { err.textContent = "Please enter your PIN."; return; }
+    var email = $("email-input").value.trim();
+    if (!email || !pin) { err.textContent = "Enter your email and the code."; return; }
     var btn = $("pin-submit");
     btn.disabled = true;
     fetch("/api/owner/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify({ pin: pin })
+      body: JSON.stringify({ email: email, code: pin })
     })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }).catch(function () { return { ok: r.ok, j: {} }; }); })
       .then(function (res) {
         btn.disabled = false;
         if (!res.ok) {
-          err.textContent = "Wrong PIN. Please try again.";
+          err.textContent = (res.j && res.j.error) || "Wrong code. Please try again.";
           $("pin-input").value = "";
           $("pin-input").focus();
           return;

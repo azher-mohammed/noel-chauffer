@@ -450,38 +450,26 @@
     <div class="empty-state hidden" id="notifications-empty"><div class="big">✦</div><p>No notifications right now.</p></div>
   </section>
 
-  <!-- ============ SUPPORT ============ -->
+  <!-- ============ SUPPORT (chat, owner 2026-12-23) ============ -->
   <section class="screen hidden" id="screen-support">
     <h2 class="page-title">Driver <span class="gold-word">Support</span></h2>
-    <div class="support-grid">
-      <div class="portal-card">
-        <div class="section-title">New support request</div>
-        <form id="support-form" novalidate>
-          <div class="field">
-            <label for="support-category">Category</label>
-            <select id="support-category">
-              <option value="booking">Booking issue</option>
-              <option value="payment">Payment dispute</option>
-              <option value="passenger">Passenger issue</option>
-              <option value="vehicle">Vehicle issue</option>
-              <option value="admin">Contact administration</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="support-message">Describe the issue</label>
-            <textarea id="support-message" rows="4" maxlength="2000" placeholder="Describe the issue"></textarea>
-          </div>
-          <button class="btn-primary" type="submit" id="support-submit">Send request</button>
-          <p class="form-note" id="support-result" role="status"></p>
-          <p class="form-error" id="support-error" role="alert"></p>
-        </form>
+    <div class="portal-card support-chat-card">
+      <div class="support-chat-head">
+        <div class="support-avatar" aria-hidden="true">CR</div>
+        <div class="support-chat-who">
+          <b>Clara Reed</b>
+          <span>Noel Chauffer Support</span>
+        </div>
+        <button class="btn-emergency support-emergency" type="button" data-emergency>Emergency</button>
       </div>
-      <div class="portal-card">
-        <div class="section-title">Your requests</div>
-        <div id="support-list"><p class="mut">Loading…</p></div>
-        <button class="btn-emergency" type="button" data-emergency>Emergency assistance</button>
-        <button class="btn-chat" type="button" data-chat-us>Chat with us</button>
-      </div>
+      <div id="support-list" class="support-thread" aria-live="polite"><p class="mut">Loading…</p></div>
+      <form id="support-form" class="support-composer" novalidate>
+        <input id="support-message" type="text" maxlength="2000" autocomplete="off"
+               placeholder="Message" aria-label="Message">
+        <button class="support-send" type="submit" id="support-submit" aria-label="Send message">↑</button>
+      </form>
+      <p class="form-note" id="support-result" role="status"></p>
+      <p class="form-error" id="support-error" role="alert"></p>
     </div>
   </section>
 

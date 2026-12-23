@@ -1410,3 +1410,36 @@ body:not(.portal-signed-in) .portal-main { max-width: 560px; margin: 0 auto; }
 #screen-documents .section-title, #screen-profile .section-title,
 #screen-support .section-title, #screen-notifications .section-title,
 #screen-login .section-title, #screen-register .section-title { color: var(--portal-gold2); }
+/* Support chat (owner 2026-12-23): bubbles, newest bottom, composer bottom */
+.support-chat-card { padding: 0; overflow: hidden; max-width: 760px; }
+.support-chat-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px;
+  border-bottom: 1px solid var(--portal-line); background: #0a1220; }
+.support-avatar { width: 42px; height: 42px; border-radius: 50%; flex: 0 0 auto;
+  background: var(--portal-gold); color: #14100a; font-weight: 800;
+  display: flex; align-items: center; justify-content: center; }
+.support-chat-who { flex: 1; display: flex; flex-direction: column; }
+.support-chat-who b { color: var(--portal-txt); font-size: 17px; }
+.support-chat-who span { color: var(--portal-mut); font-size: 13px; }
+.support-emergency { width: auto; margin: 0; padding: 8px 14px; border-radius: 999px; }
+.support-thread { display: flex; flex-direction: column; gap: 10px;
+  padding: 16px; max-height: 58vh; min-height: 300px; overflow-y: auto; }
+.support-bubble { max-width: 82%; border-radius: 20px; padding: 10px 14px; }
+.support-bubble p { margin: 0; font-size: 16px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+.support-bubble.mine { align-self: flex-end; background: var(--portal-gold);
+  color: #14100a; border-bottom-right-radius: 6px; }
+.support-bubble.theirs { align-self: flex-start; background: var(--portal-card2);
+  color: var(--portal-txt); border: 1px solid var(--portal-line);
+  border-bottom-left-radius: 6px; }
+.support-sender { font-size: 12px; font-weight: 700; color: var(--portal-gold2); margin-bottom: 3px; }
+.support-time { font-size: 11px; opacity: .65; margin-top: 5px; text-align: right; }
+.support-composer { display: flex; gap: 10px; align-items: center;
+  padding: 12px; border-top: 1px solid var(--portal-line); background: #0a1220; }
+.support-composer input { flex: 1; height: 46px; border-radius: 23px;
+  border: 1px solid var(--portal-line); background: #0a1424;
+  color: var(--portal-txt); font-size: 16px; padding: 0 16px; }
+.support-send { width: 46px; height: 46px; flex: 0 0 auto; border: 0; border-radius: 50%;
+  background: var(--portal-gold); color: #14100a; font-size: 22px; font-weight: 800;
+  cursor: pointer; }
+.support-send:disabled { opacity: .4; }
+.support-chat-card .form-note, .support-chat-card .form-error { padding: 0 16px; }
+

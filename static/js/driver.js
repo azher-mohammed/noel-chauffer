@@ -3999,61 +3999,88 @@
     }).catch(function () { renderNotifications(); });
   }
 
-  /* ---------- Support ---------- */
-  function renderSupport(list) {
+  /* ---------- Support (chat, owner 2026-12-23) ---------- */
+  function supportBubble(mine, name, text, at) {
+    return '<div class="support-bubble ' + (mine ? "mine" : "theirs") + '">' +
+      (mine ? "" : '<div class="support-sender">' + esc(name) + "</div>") +
+      "<p>" + esc(text) + "</p>" +
+      (at ? '<div class="support-time">' + esc(at) + "</div>" : "") + "</div>";
+  }
+  function supportStamp(iso) {
+    var d = new Date(iso);
+    if (isNaN(d)) return "";
+    return d.toLocaleDateString("en-US") + " · " +
+      d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  }
+  function renderSupport(data) {
     var box = $("support-list");
     if (!box) return;
-    if (list === null) {
-      box.innerHTML = '<p class="mut">Support requests are not available yet. Use Chat with us below.</p>';
+    if (data === null) {
+      box.innerHTML = supportBubble(false, "Clara Reed",
+        "Support chat is not available right now. Please try again in a little while.", "");
       return;
     }
-    if (!list.length) {
-      box.innerHTML = '<p class="mut">No open requests.</p>';
-      return;
+    var bubbles = [];
+    var msgs = (data && data.messages) || [];
+    if (msgs.length) {
+      msgs.forEach(function (m) {
+        var mine = m.sender === "driver";
+        bubbles.push(supportBubble(mine,
+          m.sender === "owner" ? "Noel Chauffer" : "Clara Reed",
+          m.text || "", supportStamp(m.created_at)));
+      });
+    } else {
+      ((data && data.tickets) || []).forEach(function (r) {
+        bubbles.push(supportBubble(true, "You", r.message || r.body || "",
+          supportStamp(r.created_at)));
+        if (r.reply_text || r.reply) {
+          bubbles.push(supportBubble(false, "Clara Reed", r.reply_text || r.reply, ""));
+        }
+      });
     }
-    box.innerHTML = list.map(function (r) {
-      var status = String(r.status || "open");
-      return '<div class="support-item"><b>' + esc(r.category || "Support request") + "</b> " +
-        '<span class="pill ' + (status === "closed" || status === "resolved" ? "pill-ok" : "pill-warn") + '">' + esc(status) + "</span>" +
-        '<p class="mut">' + esc(r.message || r.body || "") + "</p>" +
-        ((r.reply_text || r.reply) ? '<p class="support-reply">' + esc(r.reply_text || r.reply) + "</p>" : "") + "</div>";
-    }).join("");
+    if (!bubbles.length) {
+      bubbles.push(supportBubble(false, "Clara Reed",
+        "Hello, I am Clara Reed from Noel Chauffer Support. Message us about a ride, your documents or your pay.", ""));
+    }
+    box.innerHTML = bubbles.join("");
+    box.scrollTop = box.scrollHeight;
   }
   function loadSupport() {
     if (!state.token) return;
     apiJson("/api/drivers/me/support").then(function (res) {
-      if (res.ok) {
-        renderSupport(Array.isArray(res.j) ? res.j : (res.j.tickets || res.j.requests || res.j.support || []));
-      } else {
-        renderSupport(null);
-      }
+      renderSupport(res.ok ? res.j : null);
     }).catch(function () { renderSupport(null); });
   }
   if ($("support-form")) $("support-form").addEventListener("submit", function (e) {
     e.preventDefault();
-    var msg = $("support-message").value.trim();
+    var input = $("support-message");
+    var msg = input.value.trim();
     $("support-error").textContent = "";
     $("support-result").textContent = "";
-    if (!msg) { $("support-error").textContent = "Please describe the issue."; return; }
+    if (!msg) return;
     var btn = $("support-submit");
     btn.disabled = true;
+    var box = $("support-list");
+    box.insertAdjacentHTML("beforeend", supportBubble(true, "You", msg, ""));
+    box.scrollTop = box.scrollHeight;
+    input.value = "";
     apiJson("/api/drivers/me/support", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ category: $("support-category").value, message: msg })
+      body: JSON.stringify({ category: "general", message: msg })
     }).then(function (res) {
       btn.disabled = false;
       if (res.ok) {
-        $("support-message").value = "";
-        $("support-result").textContent = "Request sent. We will reply here.";
         loadSupport();
       } else {
         $("support-error").textContent = (res.j && (res.j.error || res.j.message)) ||
-          "Support requests are not available yet. Please use Chat with us.";
+          "Your message could not be sent. Please try again.";
+        loadSupport();
       }
     }).catch(function () {
       btn.disabled = false;
       $("support-error").textContent = "Could not reach the service. Please try again.";
+      loadSupport();
     });
   });
 

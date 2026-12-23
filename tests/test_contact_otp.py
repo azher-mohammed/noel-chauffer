@@ -187,6 +187,79 @@ class ContactOtpCase(unittest.TestCase):
         self.assertIn("Resend code", js)
         self.assertIn('otpSend("email")', js)
 
+    def test_verify_without_code_sent_is_400_not_500(self):
+        # Owner screenshot 2026-12-23: typing a code showed
+        # "Something went wrong" (500) when no unused code row
+        # existed. It must be a plain expired-code message.
+        r = self.client.post("/api/contact-otp/verify",
+                             json={"channel": "email",
+                                   "destination": "nobody@example.com",
+                                   "code": "123456"})
+        self.assertEqual(r.status_code, 400, r.get_json())
+        self.assertIn("expired", r.get_json()["error"])
+
+    def test_same_correct_code_twice_still_verifies(self):
+        # Auto-verify on the 6th digit + autofill double-fire sent
+        # the same good code twice; the second send must not error.
+        self.client.post("/api/contact-otp/send",
+                         json={"channel": "email",
+                               "destination": "test@example.com"})
+        code = self.code_from_email()
+        for _ in range(2):
+            ok = self.client.post("/api/contact-otp/verify",
+                                  json={"channel": "email",
+                                        "destination": "test@example.com",
+                                        "code": code})
+            self.assertEqual(ok.status_code, 200, ok.get_json())
+            self.assertTrue(ok.get_json()["verified"])
+
+    def test_blacklane_email_login_code_flow(self):
+        # Email -> Continue (code sent) -> code -> logged in.
+        r = self.client.post("/api/contact-otp/send",
+                             json={"channel": "email",
+                                   "destination": "Test@Example.com"})
+        self.assertEqual(r.status_code, 200, r.get_json())
+        code = self.code_from_email()
+        bad = self.client.post("/api/customers/login-code",
+                               json={"email": "test@example.com",
+                                     "code": "000000" if code != "000000"
+                                     else "111111"})
+        self.assertEqual(bad.status_code, 400)
+        self.assertFalse(
+            self.client.get("/api/customers/me").get_json()["signed_in"])
+        ok = self.client.post("/api/customers/login-code",
+                              json={"email": "test@example.com",
+                                    "code": code})
+        self.assertEqual(ok.status_code, 200, ok.get_json())
+        self.assertTrue(ok.get_json()["signed_in"])
+        self.assertEqual(ok.get_json()["email"], "test@example.com")
+        self.assertTrue(ok.get_json()["verification_token"])
+        me = self.client.get("/api/customers/me").get_json()
+        self.assertTrue(me["signed_in"])
+        self.assertEqual(me["email"], "test@example.com")
+
+    def test_login_code_without_code_sent_is_400_not_500(self):
+        r = self.client.post("/api/customers/login-code",
+                             json={"email": "nobody@example.com",
+                                   "code": "123456"})
+        self.assertEqual(r.status_code, 400, r.get_json())
+
+    def test_website_has_blacklane_login_dialog(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "static", "index.html")) as f:
+            html = f.read()
+        with open(os.path.join(root, "static", "js", "customer.js")) as f:
+            js = f.read()
+        for ident in ("menu-signin-email", "menu-signin-submit",
+                      "menu-signin-code-view", "menu-signin-code",
+                      "menu-signin-code-submit", "menu-signin-resend",
+                      "menu-signin-back"):
+            self.assertIn('id="%s"' % ident, html, ident)
+        self.assertIn(">Continue</button>", html)
+        self.assertIn("Resend code", html)
+        self.assertIn("/api/customers/login-code", js)
+        self.assertIn("/api/contact-otp/send", js)
+
     def test_send_rate_limit(self):
         with mock.patch.object(app_module, "sms_is_configured", lambda: True), \
              mock.patch.object(app_module, "send_sms", lambda to, body: "sent"):

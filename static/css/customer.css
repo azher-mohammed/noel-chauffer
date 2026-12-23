@@ -814,6 +814,29 @@ body.in-booking-flow .footer-cols { display: none; }
 .booking-card .field input, .booking-card .field select { background: transparent; border: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.45); border-radius: 0; padding: 8px 2px; color: #fff; color-scheme: dark; box-shadow: none; }
 .booking-card .field input::placeholder { color: #c6c6c6; }
 .booking-card .field input:focus, .booking-card .field select:focus { outline: none; border-bottom-color: #fff; box-shadow: none; }
+/* Autofill (owner 2026-12-23): tapping the email box / browser
+   autofill painted a light box over the dark booking card. Keep
+   it background-like: dark fill, white text, no light flash. */
+.booking-card .field input:-webkit-autofill,
+.booking-card .field input:-webkit-autofill:hover,
+.booking-card .field input:-webkit-autofill:focus,
+.booking-card .field input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #2b2b2c inset;
+  box-shadow: 0 0 0 1000px #2b2b2c inset;
+  -webkit-text-fill-color: #fff;
+  caret-color: #fff;
+  transition: background-color 9999s ease-in-out 0s;
+}
+.signin-dialog .field input:-webkit-autofill,
+.signin-dialog .field input:-webkit-autofill:hover,
+.signin-dialog .field input:-webkit-autofill:focus,
+.signin-dialog .field input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #fff inset;
+  box-shadow: 0 0 0 1000px #fff inset;
+  -webkit-text-fill-color: #111;
+  caret-color: #111;
+  transition: background-color 9999s ease-in-out 0s;
+}
 .booking-card .field .hint { color: rgba(255, 255, 255, 0.7); }
 .booking-card .form-note { color: rgba(255, 255, 255, 0.75); }
 .booking-card .form-error { color: #fff; }
@@ -938,6 +961,9 @@ body.in-booking-flow .footer-cols { display: none; }
 .signin-dialog-card h2 { font-size: 22px; margin: 0 0 18px; }
 .signin-dialog-close { position: absolute; top: 8px; right: 12px; background: none; border: 0; color: #666; font-size: 22px; padding: 8px; line-height: 1; cursor: pointer; }
 .signin-dialog .btn-primary { width: 100%; }
+.signin-dialog .btn-secondary { width: 100%; margin-top: 10px; padding: 12px; background: none; border: 1px solid #ccc; border-radius: 8px; color: #111; font: inherit; cursor: pointer; }
+.signin-dialog .btn-secondary:disabled { opacity: 0.55; cursor: default; }
+#menu-signin-code { letter-spacing: 4px; font-size: 20px; text-align: center; }
 .signin-signedin-line { font-size: 15px; margin: 0 0 16px; overflow-wrap: anywhere; }
 
 /* Field-required error (Blacklane-style): red message under the

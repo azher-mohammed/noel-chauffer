@@ -6366,6 +6366,44 @@ def contact_otp_send():
                     "expires_in_minutes": OTP_EXPIRY_MINUTES})
 
 
+def _otp_check(channel, destination, code):
+    """Check a typed code. Returns (True, None) when correct, else
+    (False, error_response). Shared by booking email verification
+    and the Blacklane-style email login (owner order 2026-12-23).
+    A correct code typed twice in a row (auto-verify on the 6th
+    digit plus a tap, or an autofill double-fire) still verifies
+    while it is inside its 5 minutes — it must never 500 with
+    "Something went wrong" (owner screenshot 2026-12-23: the old
+    code read row.expires_at when no unused row existed)."""
+    row = (ContactOtp.query
+           .filter_by(channel=channel, destination=destination)
+           .order_by(ContactOtp.id.desc()).first())
+    if row is None:
+        return False, err(
+            "That code has expired. Please request a new code.")
+    expires = (row.expires_at if row.expires_at.tzinfo
+               else row.expires_at.replace(tzinfo=timezone.utc))
+    if expires < utcnow():
+        return False, err(
+            "That code has expired. Please request a new code.")
+    if (row.used_at is None
+            and (row.attempts or 0) >= OTP_MAX_ATTEMPTS):
+        return False, err(
+            "Too many attempts. Please request a new code.", 429)
+    if hmac.compare_digest(row.code_hash,
+                           _otp_hash(channel, destination, code)):
+        if row.used_at is None:
+            row.used_at = utcnow()
+            db.session.commit()
+        return True, None
+    if row.used_at is not None:
+        return False, err(
+            "That code has expired. Please request a new code.")
+    row.attempts = (row.attempts or 0) + 1
+    db.session.commit()
+    return False, err("That code is not correct. Please try again.")
+
+
 @app.route("/api/contact-otp/verify", methods=["POST"])
 def contact_otp_verify():
     data = request.get_json(silent=True) or {}
@@ -6376,23 +6414,9 @@ def contact_otp_verify():
     code = str(data.get("code") or "").strip()
     if not destination or not code:
         return err("Please enter the verification code.")
-    row = (ContactOtp.query
-           .filter_by(channel=channel, destination=destination, used_at=None)
-           .order_by(ContactOtp.id.desc()).first())
-    expires = row.expires_at if row is None else (
-        row.expires_at if row.expires_at.tzinfo
-        else row.expires_at.replace(tzinfo=timezone.utc))
-    if row is None or expires < utcnow():
-        return err("That code has expired. Please request a new code.")
-    if row.attempts >= OTP_MAX_ATTEMPTS:
-        return err("Too many attempts. Please request a new code.", 429)
-    row.attempts += 1
-    if not hmac.compare_digest(row.code_hash,
-                               _otp_hash(channel, destination, code)):
-        db.session.commit()
-        return err("That code is not correct. Please try again.")
-    row.used_at = utcnow()
-    db.session.commit()
+    ok, error = _otp_check(channel, destination, code)
+    if not ok:
+        return error
     return jsonify({"verified": True, "channel": channel,
                     "verification_token": _otp_token(channel, destination)})
 
@@ -7307,6 +7331,34 @@ def customer_signin():
     session["customer_email"] = email
     session["customer_phone"] = phone
     return jsonify({"signed_in": True, "email": email, "phone": phone})
+
+
+@app.route("/api/customers/login-code", methods=["POST"])
+def customer_login_code():
+    """Blacklane-style email login (owner order 2026-12-23): the
+    customer types their email, taps Continue, a 6-digit code is
+    emailed (POST /api/contact-otp/send, valid 5 minutes, Resend
+    option in the dialog), then typing that code here signs them
+    in — permanent session, same as the old sign-in. The reply
+    also carries the booking verification token, so a customer who
+    just logged in is not asked for a second code to book."""
+    data = request.get_json(silent=True) or {}
+    email = _otp_destination("email", data.get("email"))
+    code = str(data.get("code") or "").strip()
+    if not email:
+        return err("Please enter a valid email address.")
+    if not code:
+        return err("Please enter the verification code.")
+    ok, error = _otp_check("email", email, code)
+    if not ok:
+        return error
+    if _customer_signin_email() != email:
+        session.pop("customer_phone", None)
+    session.permanent = True
+    session["customer_email"] = email
+    return jsonify({"signed_in": True, "email": email,
+                    "phone": _customer_signin_phone(),
+                    "verification_token": _otp_token("email", email)})
 
 
 @app.route("/api/payments/config", methods=["GET"])

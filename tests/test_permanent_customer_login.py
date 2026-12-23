@@ -139,27 +139,28 @@ class PermanentLoginFrontendCase(unittest.TestCase):
         self.assertNotIn(
             '<span class="menu-link menu-plain" data-i18n="menu.sign_in">Sign in</span>',
             html)
-        # The dialog exists with email + phone fields, both required
-        # by the JS validation (see wiring test), a submit button,
-        # an error line, and a signed-in view with Sign out.
+        # Blacklane-style email login (owner order 2026-12-23):
+        # email + Continue, then the 6-digit code screen with
+        # Resend code, plus a signed-in view with Sign out.
         for ident in ("menu-signin-dialog", "menu-signin-form",
-                      "menu-signin-email", "menu-signin-phone",
+                      "menu-signin-email",
                       "menu-signin-submit", "menu-signin-error",
+                      "menu-signin-code-view", "menu-signin-code",
+                      "menu-signin-code-submit", "menu-signin-resend",
                       "menu-signedin-view", "menu-signedin-email",
                       "menu-signout", "menu-signin-close"):
             self.assertIn('id="%s"' % ident, html, ident)
         dialog = html[html.index('id="menu-signin-dialog"'):
-                      html.index('id="menu-signin-dialog"') + 2500]
+                      html.index('id="menu-signin-dialog"') + 3500]
         self.assertIn('type="email"', dialog)
-        self.assertIn('type="tel"', dialog)
-        # No code, no password, no social buttons in the dialog.
+        self.assertIn(">Continue</button>", dialog)
+        self.assertIn("6-digit code", dialog)
+        self.assertIn("Resend code", dialog)
+        # No password, no social buttons in the dialog.
         self.assertNotIn("password", dialog.lower())
         self.assertNotIn("Google", dialog)
         self.assertNotIn("Apple", dialog)
         self.assertNotIn("Facebook", dialog)
-        self.assertNotIn("6-digit", dialog)
-        self.assertNotIn("signin-code", dialog)
-        self.assertNotIn("Verify code", dialog)
         # The dialog lives outside the class-step sign-in panel:
         # the class step keeps its own ONE Continue button, with no
         # sign-out inside it (owner 2026-11-22).
@@ -170,8 +171,9 @@ class PermanentLoginFrontendCase(unittest.TestCase):
 
     def test_website_menu_signin_wiring(self):
         js = _read("static/js/customer.js")
-        # The menu button opens the dialog; the dialog signs in
-        # (email + phone) and signs out; the label refreshes from
+        # The menu button opens the dialog; Continue emails a
+        # 6-digit code and typing it signs in (Blacklane-style,
+        # owner 2026-12-23); the label refreshes from
         # /api/customers/me and on every language change.
         for marker in ("menu-signin-btn", "menu-signin-dialog",
                        "/api/customers/signout", "noel-language-changed",

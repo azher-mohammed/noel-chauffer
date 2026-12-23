@@ -243,28 +243,40 @@
       if (langSlot) window.NoelI18n.buildPicker(langSlot);
     }
   })();
-  /* ---------- Menu "Sign in" + permanent login (owner 2026-11-23) ------
-     The menu item opens the sign-in dialog: email + phone, BOTH
-     compulsory, no code, no password, no Google/Apple/Facebook.
-     Once signed in, the customer stays signed in on this browser
-     (~365 days, permanent session cookie) until Sign out — the
-     menu item then reads "Signed in as <email>" and the dialog
-     shows Sign out instead of the form. The label is set by JS
-     (no data-i18n on it) and re-set on every language change, so
-     a language switch never wipes the signed-in email. */
+  /* ---------- Menu "Sign in": Blacklane-style email login ----------
+     Owner order 2026-12-23, like Blacklane: type email, tap
+     Continue, a 6-digit code is emailed (valid 5 minutes), the
+     code screen asks for it, typing it signs the customer in.
+     Resend code option on the code screen. No password, no
+     Google/Apple/Facebook. Permanent login (owner 2026-11-23):
+     once signed in, the customer stays signed in on this browser
+     (~365 days) until Sign out — the menu item then reads
+     "Signed in as <email>" and the dialog shows Sign out. The
+     label is set by JS (no data-i18n on it) and re-set on every
+     language change, so a language switch never wipes it. */
   (function initMenuSignin() {
     var btn = $("menu-signin-btn");
     var label = $("menu-signin-label");
     var dialog = $("menu-signin-dialog");
     if (!btn || !label || !dialog) return;
     var formView = $("menu-signin-form");
+    var codeView = $("menu-signin-code-view");
     var signedView = $("menu-signedin-view");
     var emailInput = $("menu-signin-email");
-    var phoneInput = $("menu-signin-phone");
+    var codeInput = $("menu-signin-code");
+    var codeHint = $("menu-signin-code-hint");
     var err = $("menu-signin-error");
+    var codeErr = $("menu-signin-code-error");
     var submitBtn = $("menu-signin-submit");
+    var codeSubmitBtn = $("menu-signin-code-submit");
+    var resendBtn = $("menu-signin-resend");
+    var backBtn = $("menu-signin-back");
     var signoutBtn = $("menu-signout");
     var signedEmail = $("menu-signedin-email");
+    var loginEmail = "";
+    var sending = false;
+    var verifying = false;
+    var resendTimer = null;
     function openDialog() {
       show(dialog);
       document.body.style.overflow = "hidden";
@@ -273,6 +285,11 @@
       hide(dialog);
       document.body.style.overflow = "";
     }
+    function showStep(step) {
+      hide(formView); hide(codeView); hide(signedView);
+      show(step === "code" ? codeView :
+           step === "signed" ? signedView : formView);
+    }
     function refresh() {
       return fetch("/api/customers/me")
         .then(function (r) { return r.json(); })
@@ -280,17 +297,125 @@
           if (j && j.signed_in && j.email) {
             label.textContent = T("app.signed_in_as", "Signed in as") + " " + j.email;
             if (signedEmail) signedEmail.textContent = j.email;
-            show(signedView);
-            hide(formView);
+            showStep("signed");
           } else {
             label.textContent = T("menu.sign_in", "Sign in");
-            show(formView);
-            hide(signedView);
+            if (!loginEmail) showStep("email");
           }
           if (err) err.textContent = "";
         })
         .catch(function () {
           label.textContent = T("menu.sign_in", "Sign in");
+        });
+    }
+    function postJson(path, body) {
+      return fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }).then(function (r) {
+        return r.json().then(function (j) { return { ok: r.ok, j: j }; });
+      });
+    }
+    function startResendWait() {
+      if (!resendBtn) return;
+      var wait = 30;
+      resendBtn.disabled = true;
+      resendBtn.textContent = "Resend code (" + wait + "s)";
+      clearInterval(resendTimer);
+      resendTimer = setInterval(function () {
+        wait -= 1;
+        if (wait <= 0) {
+          clearInterval(resendTimer);
+          resendBtn.disabled = false;
+          resendBtn.textContent = "Resend code";
+        } else {
+          resendBtn.textContent = "Resend code (" + wait + "s)";
+        }
+      }, 1000);
+    }
+    function sendCode(isResend) {
+      var email = (isResend ? loginEmail : emailInput.value.trim());
+      if (!email || email.indexOf("@") === -1) {
+        err.textContent = "Please enter a valid email address.";
+        return;
+      }
+      if (sending) return;
+      sending = true;
+      if (submitBtn) submitBtn.disabled = true;
+      if (resendBtn) resendBtn.disabled = true;
+      (isResend ? codeErr : err).textContent = "";
+      postJson("/api/contact-otp/send",
+               { channel: "email", destination: email })
+        .then(function (res) {
+          sending = false;
+          if (submitBtn) submitBtn.disabled = false;
+          if (!res.ok) {
+            (isResend ? codeErr : err).textContent =
+              (res.j && (res.j.error || res.j.message)) ||
+              "We could not send the code. Please try again.";
+            if (resendBtn) resendBtn.disabled = false;
+            return;
+          }
+          loginEmail = email;
+          if (codeHint) {
+            codeHint.textContent =
+              "Enter the 6-digit code we sent to " + email +
+              ". It is valid for 5 minutes.";
+          }
+          if (codeInput) { codeInput.value = ""; }
+          if (codeErr) codeErr.textContent = "";
+          showStep("code");
+          startResendWait();
+          if (codeInput) codeInput.focus();
+        })
+        .catch(function () {
+          sending = false;
+          if (submitBtn) submitBtn.disabled = false;
+          if (resendBtn) resendBtn.disabled = false;
+          (isResend ? codeErr : err).textContent =
+            T("status.reach_booking",
+              "Could not reach the booking service. Please try again.");
+        });
+    }
+    function verifyCode() {
+      var code = codeInput ? codeInput.value.trim() : "";
+      if (!loginEmail || code.length !== 6 || verifying) return;
+      verifying = true;
+      if (codeSubmitBtn) codeSubmitBtn.disabled = true;
+      if (codeErr) codeErr.textContent = "";
+      postJson("/api/customers/login-code",
+               { email: loginEmail, code: code })
+        .then(function (res) {
+          verifying = false;
+          if (codeSubmitBtn) codeSubmitBtn.disabled = false;
+          if (!res.ok) {
+            codeErr.textContent =
+              (res.j && (res.j.error || res.j.message)) ||
+              "That code is not correct. Please try again.";
+            return;
+          }
+          /* Logged in. The same code also verifies the email for
+             booking, so no second code is asked in the form. */
+          if (res.j.verification_token) {
+            state.otpTokens.email = res.j.verification_token;
+            state.otpDestinations.email = loginEmail;
+            var bkEmail = $("bk-email");
+            if (bkEmail && !bkEmail.value.trim()) {
+              bkEmail.value = loginEmail;
+            }
+            var otpEl = $("otp-status");
+            if (otpEl) otpEl.textContent = "Email verified.";
+          }
+          loginEmail = "";
+          refresh();
+        })
+        .catch(function () {
+          verifying = false;
+          if (codeSubmitBtn) codeSubmitBtn.disabled = false;
+          codeErr.textContent =
+            T("status.reach_booking",
+              "Could not reach the booking service. Please try again.");
         });
     }
     btn.addEventListener("click", function () {
@@ -306,44 +431,31 @@
       if (e.target === dialog) closeDialog();
     });
     if (submitBtn) submitBtn.addEventListener("click", function () {
-      var email = emailInput.value.trim();
-      var phone = phoneInput.value.trim();
-      var digits = phone.replace(/\D/g, "");
-      if (!email || email.indexOf("@") === -1 || !phone || digits.length < 7) {
-        err.textContent = T("menu.signin_fill", "Please enter your email and phone number.");
-        return;
-      }
-      submitBtn.disabled = true;
-      fetch("/api/customers/signin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email, phone: phone })
-      })
-        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
-        .then(function (res) {
-          submitBtn.disabled = false;
-          if (!res.ok) {
-            err.textContent = (res.j && (res.j.error || res.j.message)) || T("class.signin_failed", "Sign-in did not work. Please try again.");
-            return;
-          }
-          /* Stay in the dialog, now showing the signed-in view —
-             the menu label updates with it. */
-          refresh();
-        })
-        .catch(function () {
-          submitBtn.disabled = false;
-          err.textContent = T("status.reach_booking", "Could not reach the booking service. Please try again.");
-        });
+      sendCode(false);
+    });
+    if (emailInput) emailInput.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); sendCode(false); }
+    });
+    if (codeSubmitBtn) codeSubmitBtn.addEventListener("click", verifyCode);
+    if (resendBtn) resendBtn.addEventListener("click", function () {
+      sendCode(true);
+    });
+    if (backBtn) backBtn.addEventListener("click", function () {
+      loginEmail = "";
+      if (codeErr) codeErr.textContent = "";
+      showStep("email");
+      if (emailInput) emailInput.focus();
+    });
+    if (codeInput) codeInput.addEventListener("input", function () {
+      codeInput.value = codeInput.value.replace(/\D/g, "").slice(0, 6);
+      if (codeInput.value.length === 6) verifyCode();
     });
     if (signoutBtn) signoutBtn.addEventListener("click", function () {
       fetch("/api/customers/signout", { method: "POST" })
-        .then(function () { refresh(); })
+        .then(function () { loginEmail = ""; refresh(); })
         .catch(function () { refresh(); });
     });
     document.addEventListener("noel-language-changed", refresh);
-    /* Let the class-step sign-in refresh the menu label too (after
-       a class-page sign-in the menu must read "Signed in as…"
-       without waiting for the next menu open). */
     window.NoelMenuSignin = { refresh: refresh };
     refresh();
   })();
@@ -1079,6 +1191,7 @@
         if (btn) { btn.disabled = false; btn.textContent = "Resend code"; }
       });
   }
+  var otpVerifying = {};
   function otpVerify(channel) {
     var dest = otpDestination(channel);
     var code = $(channel === "email" ? "otp-email-code" : "otp-phone-code").value.trim();
@@ -1086,7 +1199,12 @@
       return Promise.resolve(true);
     }
     if (!code) return Promise.resolve(false);
-    return otpPost("/api/contact-otp/verify",
+    /* One verify at a time: auto-verify on the 6th digit plus an
+       autofill/paste double-fire must not send the same code
+       twice (owner screenshot 2026-12-23: the second send showed
+       "Something went wrong" over a good code). */
+    if (otpVerifying[channel]) return otpVerifying[channel];
+    otpVerifying[channel] = otpPost("/api/contact-otp/verify",
                    { channel: channel, destination: dest, code: code })
       .then(function (j) {
         state.otpTokens[channel] = j.verification_token;
@@ -1094,7 +1212,9 @@
         otpStatus(channel === "email" ? "Email verified." : "Phone verified.");
         return true;
       })
-      .catch(function (e) { otpStatus(e.message); return false; });
+      .catch(function (e) { otpStatus(e.message); return false; })
+      .then(function (ok) { delete otpVerifying[channel]; return ok; });
+    return otpVerifying[channel];
   }
   fetch("/api/contact-otp/config").then(function (r) { return r.json(); })
     .then(function (cfg) {

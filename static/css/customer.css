@@ -1174,10 +1174,13 @@ html[dir="rtl"] .noel-lang-search { text-align: right; }
   font-size: 20px; margin: 0 0 22px; color: var(--gold-soft);
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
 }
-.hero-cta {
-  display: inline-block; width: auto; text-decoration: none;
-  padding: 14px 34px; font-size: 17px; margin: 0 0 26px;
+/* Owner order 2026-12-23: heading is plain text, not a button/box. */
+.hero-heading {
+  margin: 0 0 26px; padding: 0; background: none; border: none;
+  color: var(--white); font-size: 40px; font-weight: 600; line-height: 1.15;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.45);
 }
+@media (max-width: 760px) { .hero-heading { font-size: 30px; } }
 .hero-band .ride-tabs { margin-top: 0; }
 @media (max-width: 760px) {
   .hero-band, .hero-band-inner { min-height: 0; }

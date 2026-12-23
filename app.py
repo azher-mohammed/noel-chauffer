@@ -80,7 +80,7 @@ from car_models import (
     validate_car_model,
     validate_car_year,
 )
-from email_sender import SENT as EMAIL_SENT, is_configured as email_is_configured, send_email
+from email_sender import SENT as EMAIL_SENT, send_email
 from sms_sender import SENT as SMS_SENT, is_configured as sms_is_configured, send_sms
 from flights import flight_info, normalize_flight_number
 from payouts import completion_date, payout_amounts, week_bounds, week_for
@@ -2779,13 +2779,12 @@ class PasswordResetToken(db.Model):
 
 
 class ContactOtp(db.Model):
-    """Customer email/phone verification code (owner order
-    2026-12-20). Only an HMAC hash of the 6-digit code is stored,
-    never the code itself. 10-minute expiry, max 5 attempts,
-    single use. New table, so create_all() creates it live too."""
+    """Customer phone verification code (SMS, for later — email
+    verification was removed by owner order 2026-12-23). Only an
+    HMAC hash of the code is stored, never the code itself."""
     __tablename__ = "contact_otps"
     id = db.Column(db.Integer, primary_key=True)
-    channel = db.Column(db.String(10), nullable=False)  # email | phone
+    channel = db.Column(db.String(10), nullable=False)  # phone
     destination = db.Column(db.String(200), nullable=False)
     code_hash = db.Column(db.String(64), nullable=False)
     attempts = db.Column(db.Integer, nullable=False, default=0)
@@ -6243,19 +6242,14 @@ def _send_payment_confirmation_email(booking, test=False):
         html=payment_confirmation_html(booking, test=test, payment=payment))
 
 
-# ------------------------------------------------ contact OTP (2026-12-20)
-# Customer email verification (owner order 2026-12-23: email code
-# now, SMS later). A 6-digit code is emailed through the existing
-# Resend sender and is valid for 5 minutes only. Phone codes go
-# through Twilio once the owner adds credentials to Render
-# (sms_sender.py); until then the phone channel is NOT required.
-# Which channels are required is REQUIRE_CONTACT_OTP (comma list,
-# default "email"); a channel is only ever required when its
-# sender is configured, so bookings never break waiting on a
-# paid signup. Enforcement applies to clients that opt in with
-# contact_verification_required=true (the website does; the current
-# customer app build does not yet, so it keeps booking until its
-# next build carries the code screens).
+# ------------------------------------------------ contact OTP (phone only)
+# Email verification was REMOVED by owner order 2026-12-23: no
+# code is emailed, booking needs only name + phone + email typed
+# in the form, and menu Sign in is email + Continue with no code.
+# What remains here is the phone (SMS) code path for later: it is
+# required only when REQUIRE_CONTACT_OTP=phone AND Twilio
+# credentials are configured (sms_sender.py); until then no
+# channel is required and bookings never wait on a code.
 OTP_EXPIRY_MINUTES = 5
 OTP_MAX_ATTEMPTS = 5
 OTP_SEND_LIMIT = 3          # per destination per 10 minutes
@@ -6264,23 +6258,16 @@ OTP_TOKEN_MINUTES = 60
 
 def _otp_required_channels():
     wanted = [c.strip() for c in
-              os.environ.get("REQUIRE_CONTACT_OTP", "email").split(",")]
-    # Owner order 2026-12-23 replaced the old SMS-only setting with
-    # email verification (SMS later). A stale "phone" value left in
-    # the hosting environment from before that order therefore
-    # means email now; set REQUIRE_CONTACT_OTP explicitly to
-    # "phone" again only once SMS is live and wanted.
-    if wanted == ["phone"] and not sms_is_configured():
-        wanted = ["email"]
-    configured = {"email": email_is_configured(),
-                  "phone": sms_is_configured()}
-    return [c for c in wanted if configured.get(c)]
+              os.environ.get("REQUIRE_CONTACT_OTP", "").split(",")]
+    # Email is never a verification channel any more (owner order
+    # 2026-12-23), whatever a stale hosting setting says.
+    if "phone" in wanted and sms_is_configured():
+        return ["phone"]
+    return []
 
 
 def _otp_destination(channel, raw):
     raw = str(raw or "").strip()
-    if channel == "email":
-        return raw.lower() if "@" in raw and "." in raw.split("@")[-1] else None
     digits = "".join(ch for ch in raw if ch.isdigit())
     if len(digits) == 10:
         digits = "1" + digits
@@ -6319,7 +6306,6 @@ def _otp_token_valid(channel, destination, token):
 @app.route("/api/contact-otp/config", methods=["GET"])
 def contact_otp_config():
     return jsonify({
-        "email_configured": email_is_configured(),
         "phone_configured": sms_is_configured(),
         "required_channels": _otp_required_channels(),
     })
@@ -6327,17 +6313,17 @@ def contact_otp_config():
 
 @app.route("/api/contact-otp/send", methods=["POST"])
 def contact_otp_send():
+    """Phone (SMS) code only, for later. Email codes are gone
+    (owner order 2026-12-23) — an email channel request is
+    refused, no code email is ever sent."""
     data = request.get_json(silent=True) or {}
     channel = str(data.get("channel") or "").strip().lower()
-    if channel not in ("email", "phone"):
+    if channel != "phone":
         return err("Unknown verification channel.")
     destination = _otp_destination(channel, data.get("destination"))
     if not destination:
-        return err("Please enter a valid email address." if channel == "email"
-                   else "Please enter a valid phone number.")
-    if channel == "email" and not email_is_configured():
-        return err("Email verification is not available right now.", 503)
-    if channel == "phone" and not sms_is_configured():
+        return err("Please enter a valid phone number.")
+    if not sms_is_configured():
         return err("Phone verification is not available right now.", 503)
     recent = ContactOtp.query.filter(
         ContactOtp.channel == channel,
@@ -6355,33 +6341,9 @@ def contact_otp_send():
     body = (f"Your Noel Chauffer sign-in code is {code}. "
             f"It expires in {OTP_EXPIRY_MINUTES} minutes.\n\n"
             f"Copy code: {code}\n\n"
-            "If you did not request this code, you can ignore this email.")
-    if channel == "email":
-        # Blacklane-style code email (owner order 2026-12-23):
-        # subject "Your Noel Chauffer sign-in code" and the code
-        # big and clear in the body so the customer can copy it
-        # easily (Gmail shows its "Copy code" chip for this).
-        html = (
-            "<div style=\"font-family:Arial,Helvetica,sans-serif;"
-            "max-width:480px;margin:0 auto;padding:32px 24px;"
-            "color:#111\">"
-            "<p style=\"font-size:22px;margin:0 0 8px\">"
-            "<strong>Noel</strong> "
-            "<span style=\"color:#b8860b\"><strong>Chauffer</strong></span></p>"
-            "<p style=\"font-size:16px;line-height:1.5;margin:0 0 24px\">"
-            "Your sign-in code is:</p>"
-            f"<p style=\"font-size:40px;font-weight:bold;letter-spacing:8px;"
-            f"text-align:center;background:#f4f4f4;border-radius:12px;"
-            f"padding:20px 12px;margin:0 0 24px\">{code}</p>"
-            f"<p style=\"font-size:14px;line-height:1.5;color:#444;margin:0\">"
-            f"This code expires in {OTP_EXPIRY_MINUTES} minutes. "
-            "If you did not request this code, you can ignore this email.</p>"
-            "</div>")
-        status = send_email(destination, "Your Noel Chauffer sign-in code",
-                            body, html=html)
-    else:
-        status = send_sms(destination, body)
-    if status != (EMAIL_SENT if channel == "email" else SMS_SENT):
+            "If you did not request this code, you can ignore this message.")
+    status = send_sms(destination, body)
+    if status != SMS_SENT:
         db.session.delete(row)
         db.session.commit()
         return err("We could not send the code. Please try again.", 502)
@@ -6390,14 +6352,10 @@ def contact_otp_send():
 
 
 def _otp_check(channel, destination, code):
-    """Check a typed code. Returns (True, None) when correct, else
-    (False, error_response). Shared by booking email verification
-    and the Blacklane-style email login (owner order 2026-12-23).
-    A correct code typed twice in a row (auto-verify on the 6th
-    digit plus a tap, or an autofill double-fire) still verifies
-    while it is inside its 5 minutes — it must never 500 with
-    "Something went wrong" (owner screenshot 2026-12-23: the old
-    code read row.expires_at when no unused row existed)."""
+    """Check a typed phone code. Returns (True, None) when
+    correct, else (False, error_response). A correct code typed
+    twice in a row still verifies while it is inside its
+    5 minutes — it must never 500."""
     row = (ContactOtp.query
            .filter_by(channel=channel, destination=destination)
            .order_by(ContactOtp.id.desc()).first())
@@ -6431,7 +6389,7 @@ def _otp_check(channel, destination, code):
 def contact_otp_verify():
     data = request.get_json(silent=True) or {}
     channel = str(data.get("channel") or "").strip().lower()
-    if channel not in ("email", "phone"):
+    if channel != "phone":
         return err("Unknown verification channel.")
     destination = _otp_destination(channel, data.get("destination"))
     code = str(data.get("code") or "").strip()
@@ -6460,19 +6418,18 @@ def create_booking():
             return err(f"Missing required field: {field}.")
     if "@" not in str(data.get("email") or ""):
         return err("Please enter a valid email address.")
-    # Contact OTP (owner order 2026-12-20): clients that opt in must
-    # carry a valid verification token for every required channel.
+    # No email verification (owner order 2026-12-23). Only a
+    # future phone (SMS) code could ever be required here, and
+    # only for clients that opt in with
+    # contact_verification_required=true while SMS is live.
     tokens = data.get("verification_tokens") or {}
     if data.get("contact_verification_required"):
         for channel in _otp_required_channels():
-            dest = _otp_destination(
-                channel, data.get("email") if channel == "email"
-                else data.get("phone"))
+            dest = _otp_destination(channel, data.get("phone"))
             if not dest or not _otp_token_valid(channel, dest,
                                                 tokens.get(channel)):
-                return err(f"Please verify your "
-                           f"{'email address' if channel == 'email' else 'phone number'} "
-                           f"before booking.", 403)
+                return err("Please verify your phone number "
+                           "before booking.", 403)
     ride_type = data["ride_type"]
     if ride_type not in ("one_way", "hourly", "round_trip"):
         return err("ride_type must be one_way, hourly or round_trip.")
@@ -7333,55 +7290,30 @@ def customer_signout():
 
 @app.route("/api/customers/signin", methods=["POST"])
 def customer_signin():
-    """Sign in with email + phone only (owner decision 2026-11-22,
-    corrected same day: NO CODES). The customer types their email
-    (and phone number, compulsory) and taps Continue — that is the
-    whole sign-in. No code is emailed, no code is typed back, and
-    nothing is stored except the Flask session.
-    PERMANENT LOGIN (owner decision 2026-11-23): the session is
-    marked permanent, so the browser keeps the customer signed in
-    for ~365 days across visits, until they sign out — the customer
-    is never asked to sign in again on that browser."""
+    """Sign in with email only — NO code (email verification
+    removed by owner order 2026-12-23). The customer types their
+    email and taps Continue; that is the whole sign-in. A phone
+    number may still be sent by older clients and is kept in the
+    session when valid, but it is not required. PERMANENT LOGIN
+    (owner decision 2026-11-23): the session is marked permanent,
+    so the browser keeps the customer signed in for ~365 days
+    across visits, until they sign out."""
     data = request.get_json(silent=True) or {}
     email = _normalize_customer_email(data.get("email"))
     phone = (data.get("phone") or "").strip()
     if not email or "@" not in email or len(email) > 200:
         return err("Please enter a valid email address.")
     digits = "".join(ch for ch in phone if ch.isdigit())
-    if not phone or len(digits) < 7:
+    if phone and len(digits) < 7:
         return err("Please enter a valid phone number.")
-    session.permanent = True
-    session["customer_email"] = email
-    session["customer_phone"] = phone
-    return jsonify({"signed_in": True, "email": email, "phone": phone})
-
-
-@app.route("/api/customers/login-code", methods=["POST"])
-def customer_login_code():
-    """Blacklane-style email login (owner order 2026-12-23): the
-    customer types their email, taps Continue, a 6-digit code is
-    emailed (POST /api/contact-otp/send, valid 5 minutes, Resend
-    option in the dialog), then typing that code here signs them
-    in — permanent session, same as the old sign-in. The reply
-    also carries the booking verification token, so a customer who
-    just logged in is not asked for a second code to book."""
-    data = request.get_json(silent=True) or {}
-    email = _otp_destination("email", data.get("email"))
-    code = str(data.get("code") or "").strip()
-    if not email:
-        return err("Please enter a valid email address.")
-    if not code:
-        return err("Please enter the verification code.")
-    ok, error = _otp_check("email", email, code)
-    if not ok:
-        return error
-    if _customer_signin_email() != email:
+    if _customer_signin_email() != email and not phone:
         session.pop("customer_phone", None)
     session.permanent = True
     session["customer_email"] = email
+    if phone:
+        session["customer_phone"] = phone
     return jsonify({"signed_in": True, "email": email,
-                    "phone": _customer_signin_phone(),
-                    "verification_token": _otp_token("email", email)})
+                    "phone": _customer_signin_phone()})
 
 
 @app.route("/api/payments/config", methods=["GET"])

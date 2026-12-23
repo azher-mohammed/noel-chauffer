@@ -974,7 +974,6 @@ body.in-booking-flow .footer-cols { display: none; }
 .signin-dialog .btn-primary { width: 100%; }
 .signin-dialog .btn-secondary { width: 100%; margin-top: 10px; padding: 12px; background: none; border: 1px solid #ccc; border-radius: 8px; color: #111; font: inherit; cursor: pointer; }
 .signin-dialog .btn-secondary:disabled { opacity: 0.55; cursor: default; }
-#menu-signin-code { letter-spacing: 4px; font-size: 20px; text-align: center; }
 .signin-signedin-line { font-size: 15px; margin: 0 0 16px; overflow-wrap: anywhere; }
 
 /* Field-required error (Blacklane-style): red message under the

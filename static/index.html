@@ -63,7 +63,7 @@
 </script>
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="/static/css/customer.css?v=20261223-autofilldark">
+<link rel="stylesheet" href="/static/css/customer.css?v=20261223-noemailverify">
 <script src="/static/js/i18n.js?v=20261213-square"></script>
 <script type="application/ld+json">
 {
@@ -205,18 +205,16 @@
   </nav>
 </div>
 
-<!-- Customer sign-in dialog (Blacklane-style email login, owner
-     order 2026-12-23; permanent login from 2026-11-23): opened
-     from the menu "Sign in" item. Step 1: email + Continue. Step
-     2: the 6-digit code emailed to that address (valid 5 minutes,
-     Resend code option) — typing it signs the customer in. No
-     password, no Google/Apple/Facebook. Once signed in, the
-     customer stays signed in on this browser (~365 days) until
-     Sign out; the menu item then reads "Signed in as <email>"
-     and this dialog shows Sign out. The label span carries no
-     data-i18n: its text is set by JS from the live sign-in state
-     (i18n.js would overwrite a data-i18n label on every language
-     switch). -->
+<!-- Customer sign-in dialog (permanent login from 2026-11-23;
+     email verification removed by owner order 2026-12-23):
+     opened from the menu "Sign in" item. Email + Continue signs
+     the customer in — no code is emailed or typed. No password,
+     no Google/Apple/Facebook. Once signed in, the customer stays
+     signed in on this browser (~365 days) until Sign out; the
+     menu item then reads "Signed in as <email>" and this dialog
+     shows Sign out. The label span carries no data-i18n: its text
+     is set by JS from the live sign-in state (i18n.js would
+     overwrite a data-i18n label on every language switch). -->
 <div class="signin-dialog hidden" id="menu-signin-dialog" role="dialog" aria-modal="true" aria-labelledby="menu-signin-title">
   <div class="signin-dialog-card">
     <button class="signin-dialog-close" type="button" id="menu-signin-close" aria-label="Close" data-i18n-aria="menu.close">&#10005;</button>
@@ -228,17 +226,6 @@
       </div>
       <button type="button" class="btn-primary" id="menu-signin-submit">Continue</button>
       <p class="form-error" id="menu-signin-error" role="alert"></p>
-    </div>
-    <div id="menu-signin-code-view" class="hidden">
-      <p class="hint" id="menu-signin-code-hint">Enter the 6-digit code we sent to your email. It is valid for 5 minutes.</p>
-      <div class="field">
-        <label for="menu-signin-code">Verification code</label>
-        <input id="menu-signin-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code">
-      </div>
-      <button type="button" class="btn-primary" id="menu-signin-code-submit">Sign in</button>
-      <button type="button" class="btn-secondary" id="menu-signin-resend">Resend code</button>
-      <button type="button" class="btn-secondary" id="menu-signin-back">Use a different email</button>
-      <p class="form-error" id="menu-signin-code-error" role="alert"></p>
     </div>
     <div id="menu-signedin-view" class="hidden">
       <p class="signin-signedin-line"><span data-i18n="app.signed_in_as">Signed in as</span> <b id="menu-signedin-email"></b></p>
@@ -406,30 +393,6 @@
               <label for="bk-email" data-i18n="class.email">Email</label>
               <input id="bk-email" name="email" type="email" autocomplete="email" placeholder="you@example.com">
             </div>
-          </div>
-          <!-- Email verification code (owner order 2026-12-23):
-               a 6-digit code is emailed, valid 5 minutes, with a
-               Resend code option; typing the code verifies it.
-               Phone row stays for later (SMS) and is shown only
-               if the server ever requires it. -->
-          <div id="otp-verify" class="hidden">
-            <div class="field-row" id="otp-email-row">
-              <div class="field">
-                <button type="button" class="btn-secondary" id="otp-email-send">Send code</button>
-              </div>
-              <div class="field">
-                <input id="otp-email-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-label="Email verification code">
-              </div>
-            </div>
-            <div class="field-row hidden" id="otp-phone-row">
-              <div class="field">
-                <button type="button" class="btn-secondary" id="otp-phone-send">Verify phone</button>
-              </div>
-              <div class="field">
-                <input id="otp-phone-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Phone code">
-              </div>
-            </div>
-            <p class="hint" id="otp-status" role="status"></p>
           </div>
           </div>
           <input type="hidden" id="bk-referral" name="referral_code" value="">
@@ -984,6 +947,6 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/static/js/flight.js"></script>
-<script src="/static/js/customer.js?v=20261223-emaillogin"></script>
+<script src="/static/js/customer.js?v=20261223-noemailverify"></script>
 </body>
 </html>

@@ -68,13 +68,15 @@ class PermanentLoginServerCase(unittest.TestCase):
             app_module.db.create_all()
         self.client = app_module.app.test_client()
 
-    def test_signin_requires_phone(self):
-        """Phone is COMPULSORY in sign-in (owner scope addition
-        2026-11-23): email alone cannot sign in, and neither can a
-        too-short phone number. No code is involved either way."""
+    def test_signin_email_only_phone_optional(self):
+        """Email alone signs in, no code (email verification
+        removed, owner order 2026-12-23). A phone sent by an
+        older client must still look like a phone number."""
         resp = self.client.post("/api/customers/signin",
                                 json={"email": EMAIL})
-        self.assertEqual(resp.status_code, 400, resp.get_data(as_text=True)[:200])
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True)[:200])
+        self.assertTrue(resp.get_json()["signed_in"])
+        self.client.post("/api/customers/signout")
         resp = self.client.post("/api/customers/signin",
                                 json={"email": EMAIL, "phone": "123"})
         self.assertEqual(resp.status_code, 400, resp.get_data(as_text=True)[:200])
@@ -139,14 +141,12 @@ class PermanentLoginFrontendCase(unittest.TestCase):
         self.assertNotIn(
             '<span class="menu-link menu-plain" data-i18n="menu.sign_in">Sign in</span>',
             html)
-        # Blacklane-style email login (owner order 2026-12-23):
-        # email + Continue, then the 6-digit code screen with
-        # Resend code, plus a signed-in view with Sign out.
+        # Email-only login, NO code (email verification removed,
+        # owner order 2026-12-23): email + Continue signs in,
+        # plus a signed-in view with Sign out.
         for ident in ("menu-signin-dialog", "menu-signin-form",
                       "menu-signin-email",
                       "menu-signin-submit", "menu-signin-error",
-                      "menu-signin-code-view", "menu-signin-code",
-                      "menu-signin-code-submit", "menu-signin-resend",
                       "menu-signedin-view", "menu-signedin-email",
                       "menu-signout", "menu-signin-close"):
             self.assertIn('id="%s"' % ident, html, ident)
@@ -154,8 +154,9 @@ class PermanentLoginFrontendCase(unittest.TestCase):
                       html.index('id="menu-signin-dialog"') + 3500]
         self.assertIn('type="email"', dialog)
         self.assertIn(">Continue</button>", dialog)
-        self.assertIn("6-digit code", dialog)
-        self.assertIn("Resend code", dialog)
+        self.assertNotIn("6-digit", dialog)
+        self.assertNotIn("Resend code", dialog)
+        self.assertNotIn("menu-signin-code", dialog)
         # No password, no social buttons in the dialog.
         self.assertNotIn("password", dialog.lower())
         self.assertNotIn("Google", dialog)
@@ -171,10 +172,10 @@ class PermanentLoginFrontendCase(unittest.TestCase):
 
     def test_website_menu_signin_wiring(self):
         js = _read("static/js/customer.js")
-        # The menu button opens the dialog; Continue emails a
-        # 6-digit code and typing it signs in (Blacklane-style,
-        # owner 2026-12-23); the label refreshes from
-        # /api/customers/me and on every language change.
+        # The menu button opens the dialog; Continue signs in
+        # with the email only, no code (owner order 2026-12-23);
+        # the label refreshes from /api/customers/me and on every
+        # language change.
         for marker in ("menu-signin-btn", "menu-signin-dialog",
                        "/api/customers/signout", "noel-language-changed",
                        "NoelMenuSignin"):

@@ -113,13 +113,14 @@ class SigninUiTest(unittest.TestCase):
     def test_website_signin_wiring(self):
         js = _read("static/js/customer.js")
         # The sign-in endpoints are referenced by the menu
-        # "Sign in" dialog (Blacklane-style email code login,
-        # owner order 2026-12-23) and the signed-in history
-        # lookup, NOT by the booking flow.
+        # "Sign in" dialog (email only, NO code — email
+        # verification removed, owner order 2026-12-23) and the
+        # signed-in history lookup, NOT by the booking flow.
         for endpoint in ("/api/customers/me",
-                         "/api/customers/login-code",
-                         "/api/contact-otp/send"):
+                         "/api/customers/signin"):
             self.assertIn('"%s"' % endpoint, js, endpoint)
+        self.assertNotIn("/api/customers/login-code", js)
+        self.assertNotIn("/api/contact-otp/send", js)
         # Sign-out IS wired now — but only in the menu sign-in
         # dialog (owner 2026-11-23, permanent login: the menu shows
         # "Signed in as <email>" + Sign out). It is still NOT on the
@@ -128,8 +129,8 @@ class SigninUiTest(unittest.TestCase):
         self.assertIn("/api/customers/signout", js)
         cont = js[js.index('$("class-signin-continue").addEventListener'):js.index('});\n\n  $("class-back")')]
         self.assertNotIn("/api/customers/signout", cont)
-        # The old code endpoints stay gone; the login code goes
-        # through /api/customers/login-code (owner 2026-12-23).
+        # All code endpoints stay gone (owner order 2026-12-23:
+        # no email verification code anywhere).
         self.assertNotIn("/api/customers/signin/request", js)
         self.assertNotIn("/api/customers/signin/verify", js)
         # ONE Continue, NO sign-in (owner 2026-12-05, reversal of

@@ -20,10 +20,10 @@ endpoints and session machinery stay (menu "Sign in" dialog and
 My Rides by email still use them); only the gates are gone.
 
 Server rules pinned here:
-- POST /api/customers/signin needs a valid email AND a phone
-  number; success signs the browser in (Flask session) so later
-  bookings skip the sign-in step. It sends NO email and stores
-  NO code anywhere.
+- POST /api/customers/signin needs a valid email only (email
+  verification removed, owner order 2026-12-23; phone optional
+  for older clients); success signs the browser in (Flask
+  session). It sends NO email and stores NO code anywhere.
 - POST /api/bookings/<id>/contact needs NO sign-in (owner decision
   2026-12-05 — REVERSAL of the 2026-11-22 compulsory sign-in,
   extended from payment to the contact step): the name, phone and
@@ -106,16 +106,19 @@ class CustomerSigninCase(unittest.TestCase):
         return resp.get_json()["booking"]
 
     # -- sign-in ---------------------------------------------------------
-    def test_signin_needs_email_and_phone(self):
+    def test_signin_needs_email_only_no_code(self):
         self.assertEqual(self.client.post(
             "/api/customers/signin",
             json={"email": "", "phone": PHONE}).status_code, 400)
         self.assertEqual(self.client.post(
             "/api/customers/signin",
             json={"email": "not-an-email", "phone": PHONE}).status_code, 400)
+        # Email only, no phone, no code (owner order 2026-12-23).
         self.assertEqual(self.client.post(
             "/api/customers/signin",
-            json={"email": EMAIL, "phone": ""}).status_code, 400)
+            json={"email": EMAIL}).status_code, 200)
+        self.client.post("/api/customers/signout")
+        # A phone, when sent, must still look like a phone number.
         self.assertEqual(self.client.post(
             "/api/customers/signin",
             json={"email": EMAIL, "phone": "123"}).status_code, 400)

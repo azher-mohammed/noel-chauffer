@@ -70,13 +70,7 @@
     payMode: null,
     testModePaid: false,
     payInitForBooking: null,
-    savedCards: [],
-    /* Contact OTP (owner order 2026-12-20): required channels come
-       from the server; tokens are earned by typing the emailed /
-       texted code and sent with the booking. */
-    otpRequired: [],
-    otpTokens: {},
-    otpDestinations: {}
+    savedCards: []
   };
 
   /* Customer-facing class names. Internal keys stay "sedan"/"suv". */
@@ -243,40 +237,29 @@
       if (langSlot) window.NoelI18n.buildPicker(langSlot);
     }
   })();
-  /* ---------- Menu "Sign in": Blacklane-style email login ----------
-     Owner order 2026-12-23, like Blacklane: type email, tap
-     Continue, a 6-digit code is emailed (valid 5 minutes), the
-     code screen asks for it, typing it signs the customer in.
-     Resend code option on the code screen. No password, no
-     Google/Apple/Facebook. Permanent login (owner 2026-11-23):
-     once signed in, the customer stays signed in on this browser
-     (~365 days) until Sign out — the menu item then reads
-     "Signed in as <email>" and the dialog shows Sign out. The
-     label is set by JS (no data-i18n on it) and re-set on every
-     language change, so a language switch never wipes it. */
+  /* ---------- Menu "Sign in": email only, no code ----------
+     Email verification removed by owner order 2026-12-23: type
+     email, tap Continue, signed in. No code is emailed or typed,
+     no password, no Google/Apple/Facebook. Permanent login
+     (owner 2026-11-23): once signed in, the customer stays
+     signed in on this browser (~365 days) until Sign out — the
+     menu item then reads "Signed in as <email>" and the dialog
+     shows Sign out. The label is set by JS (no data-i18n on it)
+     and re-set on every language change, so a language switch
+     never wipes it. */
   (function initMenuSignin() {
     var btn = $("menu-signin-btn");
     var label = $("menu-signin-label");
     var dialog = $("menu-signin-dialog");
     if (!btn || !label || !dialog) return;
     var formView = $("menu-signin-form");
-    var codeView = $("menu-signin-code-view");
     var signedView = $("menu-signedin-view");
     var emailInput = $("menu-signin-email");
-    var codeInput = $("menu-signin-code");
-    var codeHint = $("menu-signin-code-hint");
     var err = $("menu-signin-error");
-    var codeErr = $("menu-signin-code-error");
     var submitBtn = $("menu-signin-submit");
-    var codeSubmitBtn = $("menu-signin-code-submit");
-    var resendBtn = $("menu-signin-resend");
-    var backBtn = $("menu-signin-back");
     var signoutBtn = $("menu-signout");
     var signedEmail = $("menu-signedin-email");
-    var loginEmail = "";
-    var sending = false;
-    var verifying = false;
-    var resendTimer = null;
+    var signingIn = false;
     function openDialog() {
       show(dialog);
       document.body.style.overflow = "hidden";
@@ -286,9 +269,8 @@
       document.body.style.overflow = "";
     }
     function showStep(step) {
-      hide(formView); hide(codeView); hide(signedView);
-      show(step === "code" ? codeView :
-           step === "signed" ? signedView : formView);
+      hide(formView); hide(signedView);
+      show(step === "signed" ? signedView : formView);
     }
     function refresh() {
       return fetch("/api/customers/me")
@@ -300,7 +282,7 @@
             showStep("signed");
           } else {
             label.textContent = T("menu.sign_in", "Sign in");
-            if (!loginEmail) showStep("email");
+            showStep("email");
           }
           if (err) err.textContent = "";
         })
@@ -308,115 +290,41 @@
           label.textContent = T("menu.sign_in", "Sign in");
         });
     }
-    function postJson(path, body) {
-      return fetch(path, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body)
-      }).then(function (r) {
-        return r.json().then(function (j) { return { ok: r.ok, j: j }; });
-      });
-    }
-    function startResendWait() {
-      if (!resendBtn) return;
-      var wait = 30;
-      resendBtn.disabled = true;
-      resendBtn.textContent = "Resend code (" + wait + "s)";
-      clearInterval(resendTimer);
-      resendTimer = setInterval(function () {
-        wait -= 1;
-        if (wait <= 0) {
-          clearInterval(resendTimer);
-          resendBtn.disabled = false;
-          resendBtn.textContent = "Resend code";
-        } else {
-          resendBtn.textContent = "Resend code (" + wait + "s)";
-        }
-      }, 1000);
-    }
-    function sendCode(isResend) {
-      var email = (isResend ? loginEmail : emailInput.value.trim());
+    function signIn() {
+      var email = emailInput ? emailInput.value.trim() : "";
       if (!email || email.indexOf("@") === -1) {
         err.textContent = "Please enter a valid email address.";
         return;
       }
-      if (sending) return;
-      sending = true;
+      if (signingIn) return;
+      signingIn = true;
       if (submitBtn) submitBtn.disabled = true;
-      if (resendBtn) resendBtn.disabled = true;
-      (isResend ? codeErr : err).textContent = "";
-      postJson("/api/contact-otp/send",
-               { channel: "email", destination: email })
-        .then(function (res) {
-          sending = false;
-          if (submitBtn) submitBtn.disabled = false;
-          if (!res.ok) {
-            (isResend ? codeErr : err).textContent =
-              (res.j && (res.j.error || res.j.message)) ||
-              "We could not send the code. Please try again.";
-            if (resendBtn) resendBtn.disabled = false;
-            return;
-          }
-          loginEmail = email;
-          if (codeHint) {
-            codeHint.textContent =
-              "Enter the 6-digit code we sent to " + email +
-              ". It is valid for 5 minutes.";
-          }
-          if (codeInput) { codeInput.value = ""; }
-          if (codeErr) codeErr.textContent = "";
-          showStep("code");
-          startResendWait();
-          if (codeInput) codeInput.focus();
-        })
-        .catch(function () {
-          sending = false;
-          if (submitBtn) submitBtn.disabled = false;
-          if (resendBtn) resendBtn.disabled = false;
-          (isResend ? codeErr : err).textContent =
-            T("status.reach_booking",
-              "Could not reach the booking service. Please try again.");
-        });
-    }
-    function verifyCode() {
-      var code = codeInput ? codeInput.value.trim() : "";
-      if (!loginEmail || code.length !== 6 || verifying) return;
-      verifying = true;
-      if (codeSubmitBtn) codeSubmitBtn.disabled = true;
-      if (codeErr) codeErr.textContent = "";
-      postJson("/api/customers/login-code",
-               { email: loginEmail, code: code })
-        .then(function (res) {
-          verifying = false;
-          if (codeSubmitBtn) codeSubmitBtn.disabled = false;
-          if (!res.ok) {
-            codeErr.textContent =
-              (res.j && (res.j.error || res.j.message)) ||
-              "That code is not correct. Please try again.";
-            return;
-          }
-          /* Logged in. The same code also verifies the email for
-             booking, so no second code is asked in the form. */
-          if (res.j.verification_token) {
-            state.otpTokens.email = res.j.verification_token;
-            state.otpDestinations.email = loginEmail;
-            var bkEmail = $("bk-email");
-            if (bkEmail && !bkEmail.value.trim()) {
-              bkEmail.value = loginEmail;
-            }
-            var otpEl = $("otp-status");
-            if (otpEl) otpEl.textContent = "Email verified.";
-          }
-          loginEmail = "";
-          refresh();
-        })
-        .catch(function () {
-          verifying = false;
-          if (codeSubmitBtn) codeSubmitBtn.disabled = false;
-          codeErr.textContent =
-            T("status.reach_booking",
-              "Could not reach the booking service. Please try again.");
-        });
+      err.textContent = "";
+      fetch("/api/customers/signin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email })
+      }).then(function (r) {
+        return r.json().then(function (j) { return { ok: r.ok, j: j }; });
+      }).then(function (res) {
+        signingIn = false;
+        if (submitBtn) submitBtn.disabled = false;
+        if (!res.ok) {
+          err.textContent =
+            (res.j && (res.j.error || res.j.message)) ||
+            "Please enter a valid email address.";
+          return;
+        }
+        var bkEmail = $("bk-email");
+        if (bkEmail && !bkEmail.value.trim()) bkEmail.value = email;
+        refresh();
+      }).catch(function () {
+        signingIn = false;
+        if (submitBtn) submitBtn.disabled = false;
+        err.textContent =
+          T("status.reach_booking",
+            "Could not reach the booking service. Please try again.");
+      });
     }
     btn.addEventListener("click", function () {
       /* Close the mobile menu first, then open the dialog. */
@@ -430,29 +338,13 @@
     dialog.addEventListener("click", function (e) {
       if (e.target === dialog) closeDialog();
     });
-    if (submitBtn) submitBtn.addEventListener("click", function () {
-      sendCode(false);
-    });
+    if (submitBtn) submitBtn.addEventListener("click", signIn);
     if (emailInput) emailInput.addEventListener("keydown", function (e) {
-      if (e.key === "Enter") { e.preventDefault(); sendCode(false); }
-    });
-    if (codeSubmitBtn) codeSubmitBtn.addEventListener("click", verifyCode);
-    if (resendBtn) resendBtn.addEventListener("click", function () {
-      sendCode(true);
-    });
-    if (backBtn) backBtn.addEventListener("click", function () {
-      loginEmail = "";
-      if (codeErr) codeErr.textContent = "";
-      showStep("email");
-      if (emailInput) emailInput.focus();
-    });
-    if (codeInput) codeInput.addEventListener("input", function () {
-      codeInput.value = codeInput.value.replace(/\D/g, "").slice(0, 6);
-      if (codeInput.value.length === 6) verifyCode();
+      if (e.key === "Enter") { e.preventDefault(); signIn(); }
     });
     if (signoutBtn) signoutBtn.addEventListener("click", function () {
       fetch("/api/customers/signout", { method: "POST" })
-        .then(function () { loginEmail = ""; refresh(); })
+        .then(function () { refresh(); })
         .catch(function () { refresh(); });
     });
     document.addEventListener("noel-language-changed", refresh);
@@ -1132,119 +1024,6 @@
     return h + ":" + mi;
   }
 
-  /* ---------- Email verification code (owner 2026-12-23) ----------
-     A 6-digit code is emailed to the customer, valid 5 minutes.
-     Typing the full code verifies it at once; the same button
-     then offers Resend code (30-second wait between sends, the
-     server also limits sends). SMS comes later. */
-  function otpDestination(channel) {
-    return $(channel === "email" ? "bk-email" : "bk-phone").value.trim();
-  }
-  function otpStatus(msg) { var el = $("otp-status"); if (el) el.textContent = msg; }
-  function otpPost(path, body) {
-    return fetch(path, { method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body) })
-      .then(function (r) { return r.json().then(function (j) {
-        if (!r.ok) throw new Error(j.error || "Something went wrong.");
-        return j; }); });
-  }
-  var otpResendTimer = null;
-  function otpSend(channel) {
-    var dest = otpDestination(channel);
-    if (!dest || (channel === "email" && dest.indexOf("@") < 0)) {
-      otpStatus(channel === "email" ?
-        "Enter your email first." : "Enter your phone number first.");
-      return;
-    }
-    var btn = $(channel === "email" ? "otp-email-send" : "otp-phone-send");
-    if (btn) btn.disabled = true;
-    otpStatus("Sending code...");
-    otpPost("/api/contact-otp/send", { channel: channel, destination: dest })
-      .then(function (j) {
-        var mins = j.expires_in_minutes || 5;
-        otpStatus(channel === "email" ?
-          "Code sent to your email. It is valid for " + mins +
-            " minutes — enter the 6-digit code." :
-          "Code sent. It is valid for " + mins + " minutes.");
-        $(channel === "email" ? "otp-email-code" : "otp-phone-code").focus();
-        /* Resend code option: after a short wait the button
-           becomes Resend code so a fresh code can be asked for. */
-        if (btn) {
-          var wait = 30;
-          btn.textContent = "Resend code (" + wait + "s)";
-          clearInterval(otpResendTimer);
-          otpResendTimer = setInterval(function () {
-            wait -= 1;
-            if (wait <= 0) {
-              clearInterval(otpResendTimer);
-              btn.disabled = false;
-              btn.textContent = "Resend code";
-            } else {
-              btn.textContent = "Resend code (" + wait + "s)";
-            }
-          }, 1000);
-        }
-      })
-      .catch(function (e) {
-        otpStatus(e.message);
-        if (btn) { btn.disabled = false; btn.textContent = "Resend code"; }
-      });
-  }
-  var otpVerifying = {};
-  function otpVerify(channel) {
-    var dest = otpDestination(channel);
-    var code = $(channel === "email" ? "otp-email-code" : "otp-phone-code").value.trim();
-    if (state.otpTokens[channel] && state.otpDestinations[channel] === dest) {
-      return Promise.resolve(true);
-    }
-    if (!code) return Promise.resolve(false);
-    /* One verify at a time: auto-verify on the 6th digit plus an
-       autofill/paste double-fire must not send the same code
-       twice (owner screenshot 2026-12-23: the second send showed
-       "Something went wrong" over a good code). */
-    if (otpVerifying[channel]) return otpVerifying[channel];
-    otpVerifying[channel] = otpPost("/api/contact-otp/verify",
-                   { channel: channel, destination: dest, code: code })
-      .then(function (j) {
-        state.otpTokens[channel] = j.verification_token;
-        state.otpDestinations[channel] = dest;
-        otpStatus(channel === "email" ? "Email verified." : "Phone verified.");
-        return true;
-      })
-      .catch(function (e) { otpStatus(e.message); return false; })
-      .then(function (ok) { delete otpVerifying[channel]; return ok; });
-    return otpVerifying[channel];
-  }
-  fetch("/api/contact-otp/config").then(function (r) { return r.json(); })
-    .then(function (cfg) {
-      state.otpRequired = cfg.required_channels || [];
-      if (!state.otpRequired.length) return;
-      show($("otp-verify"));
-      if (state.otpRequired.indexOf("email") < 0) hide($("otp-email-row"));
-      if (state.otpRequired.indexOf("phone") >= 0) show($("otp-phone-row"));
-    }).catch(function () { /* verification UI stays hidden */ });
-  $("otp-email-send").addEventListener("click", function () { otpSend("email"); });
-  $("otp-phone-send").addEventListener("click", function () { otpSend("phone"); });
-  /* Typing the full 6-digit code verifies it right away. */
-  ["email", "phone"].forEach(function (channel) {
-    var input = $(channel === "email" ? "otp-email-code" : "otp-phone-code");
-    if (!input) return;
-    input.addEventListener("input", function () {
-      input.value = input.value.replace(/\D/g, "").slice(0, 6);
-      if (input.value.length === 6) otpVerify(channel);
-    });
-  });
-  /* Changing the email after verifying means verifying again. */
-  $("bk-email").addEventListener("input", function () {
-    if (state.otpDestinations.email &&
-        state.otpDestinations.email !== otpDestination("email")) {
-      delete state.otpTokens.email;
-      delete state.otpDestinations.email;
-      otpStatus("Email changed — please send a new code.");
-    }
-  });
-
   /* ---------- Create a booking ---------- */
   $("booking-form").addEventListener("submit", function (e) {
     e.preventDefault();
@@ -1381,27 +1160,13 @@
        Pickup time, airport picks only). The separate step code below
        (showFlightStep and friends) stays in place, unused; the
        server still accepts flight_number. */
-    /* Contact codes must verify before the booking is created
-       (owner order 2026-12-20). */
-    var proceed = function () {
-      if (state.otpRequired.length) {
-        payload.contact_verification_required = true;
-        payload.verification_tokens = state.otpTokens;
-      }
-      if (state.rideType === "hourly") {
-        showHourlyClassStep(payload);
-      } else {
-        sendBooking(payload);
-      }
-    };
-    if (!state.otpRequired.length) { proceed(); return; }
-    Promise.all(state.otpRequired.map(otpVerify)).then(function (oks) {
-      if (oks.every(Boolean)) { proceed(); return; }
-      err.textContent = "Please verify your " +
-        state.otpRequired.map(function (c) {
-          return c === "email" ? "email" : "phone number"; }).join(" and ") +
-        " with the code we sent.";
-    });
+    /* No email verification (owner order 2026-12-23): name,
+       phone and email typed in the form are enough to book. */
+    if (state.rideType === "hourly") {
+      showHourlyClassStep(payload);
+    } else {
+      sendBooking(payload);
+    }
   });
 
   /* Flight-number step: shown after the booking form for airport rides. */

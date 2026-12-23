@@ -143,9 +143,9 @@ class RoundTripCase(unittest.TestCase):
         self.assertNotIn("Travel in Comfort.", html)
         self.assertNotIn("Arrive in Style.", html)
         self.assertNotIn("Premium Chauffeur Services Across New York.", html)
-        # Owner 2026-12-23: plain heading, not in a button/box.
-        self.assertIn(
-            '<h2 class="hero-heading">Your chauffeur is awaiting</h2>', html)
+        # Owner 2026-12-23: no hero heading at all.
+        self.assertNotIn("Your chauffeur is awaiting", html)
+        self.assertNotIn("hero-heading", html)
         self.assertNotIn("hero-cta", html)
 
 
